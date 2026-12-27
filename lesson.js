@@ -1,0 +1,96 @@
+'use strict';
+// Shared rules for what a lesson may contain. Everything that reaches the
+// browser or the database goes through cleanLesson first.
+
+const PICTURES = ['home', 'tree', 'river', 'sun', 'moon', 'cow', 'bird', 'kite', 'food', 'diya', 'mango', 'rain'];
+const LANGUAGES = ['hi-IN', 'en-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN'];
+const ELDERS = ['nani', 'dadi', 'nana', 'dada'];
+
+const LIMITS = { title: 80, pages: 6, pageText: 300, words: 5, word: 30, meaning: 80, questions: 3, question: 150, choice: 60 };
+
+// Accept only real strings. Numbers, objects and arrays (including MongoDB
+// operators like {"$ne": ""}) are rejected, not converted.
+function cleanText(value, max) {
+  if (typeof value !== 'string') return null;
+  const text = value
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text) return null;
+  return [...text].slice(0, max).join('');
+}
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function cleanLesson(input) {
+  if (!isPlainObject(input)) return null;
+  const title = cleanText(input.title, LIMITS.title);
+  if (!title) return null;
+
+  if (!Array.isArray(input.pages) || input.pages.length === 0) return null;
+  const pages = [];
+  for (const p of input.pages.slice(0, LIMITS.pages)) {
+    if (!isPlainObject(p)) return null;
+    const text = cleanText(p.text, LIMITS.pageText);
+    if (!text) return null;
+    const picture = typeof p.picture === 'string' && PICTURES.includes(p.picture) ? p.picture : 'home';
+    pages.push({ text, picture });
+  }
+
+  const words = [];
+  if (input.words !== undefined) {
+    if (!Array.isArray(input.words)) return null;
+    for (const w of input.words.slice(0, LIMITS.words)) {
+      if (!isPlainObject(w)) return null;
+      const word = cleanText(w.word, LIMITS.word);
+      if (!word) return null;
+      const meaning = w.meaning === undefined || w.meaning === '' ? '' : cleanText(w.meaning, LIMITS.meaning);
+      if (meaning === null) return null;
+      words.push({ word, meaning });
+    }
+  }
+
+  if (!Array.isArray(input.questions) || input.questions.length === 0) return null;
+  const questions = [];
+  for (const q of input.questions.slice(0, LIMITS.questions)) {
+    if (!isPlainObject(q)) return null;
+    const text = cleanText(q.q, LIMITS.question);
+    if (!text || !Array.isArray(q.choices)) return null;
+    const choices = [];
+    for (const c of q.choices.slice(0, 3)) {
+      const choice = cleanText(c, LIMITS.choice);
+      if (!choice) return null;
+      choices.push(choice);
+    }
+    if (choices.length < 2) return null;
+    if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= choices.length) return null;
+    questions.push({ q: text, choices, answer: q.answer });
+  }
+
+  return { title, pages, words, questions };
+}
+
+// A translation must line up with the lesson it belongs to: same number of
+// pages, words and questions, and the same right answers.
+function cleanTranslation(input, lesson) {
+  if (input === null || input === undefined) return null;
+  const t = cleanLesson(input);
+  if (!t || !lesson) return undefined;
+  if (t.pages.length !== lesson.pages.length || t.questions.length !== lesson.questions.length || t.words.length !== lesson.words.length) return undefined;
+  for (let i = 0; i < t.questions.length; i++) {
+    if (t.questions[i].answer !== lesson.questions[i].answer || t.questions[i].choices.length !== lesson.questions[i].choices.length) return undefined;
+  }
+  t.pages.forEach((p, i) => { p.picture = lesson.pages[i].picture; });
+  return t;
+}
+
+function cleanNickname(value) {
+  if (value === undefined || value === '') return '';
+  const name = cleanText(value, 24);
+  if (name === null) return null;
+  return name;
+}
+
+module.exports = { PICTURES, LANGUAGES, ELDERS, LIMITS, cleanText, cleanLesson, cleanTranslation, cleanNickname, isPlainObject };

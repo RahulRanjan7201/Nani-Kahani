@@ -1,16 +1,19 @@
 {
-  "name": "sarvan-ai-hackthon",
+  "name": "nani-kahani",
   "version": "1.0.0",
-  "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "chat": "node --env-file=.env chat.js"
+    "test": "node --test test/",
+    "chat": "node --env-file=.env chat.js",
+    "start": "node server.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "A grandparent's spoken story becomes a picture lesson for a child.",
   "dependencies": {
     "sarvamai": "^1.1.25"
+  },
+  "engines": {
+    "node": ">=20.12"
   }
 }
