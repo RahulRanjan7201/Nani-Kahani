@@ -36,7 +36,7 @@ function startFakeSarvam(opts = {}) {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
-      const ok = (body) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+      const ok = (body) => setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); }, state.delay || 0);
       if (req.headers['api-subscription-key'] !== 'test-key') { res.writeHead(403); return res.end('{}'); }
       if (req.url === '/speech-to-text') { calls.stt++; return ok({ transcript: state.transcript, language_code: 'hi-IN' }); }
       if (req.url === '/v1/chat/completions') { calls.chat++; return ok({ choices: [{ message: { content: state.chatReply } }] }); }

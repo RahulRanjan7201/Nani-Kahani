@@ -1,0 +1,58 @@
+// Talking to our own server. Errors come back as short codes the screens
+// turn into friendly words.
+
+export class ApiError extends Error {
+  constructor(code, status = 0) { super(code); this.code = code; this.status = status; }
+}
+
+async function request(method, path, body, headers = {}) {
+  if (!navigator.onLine) throw new ApiError('offline');
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body !== undefined ? { 'content-type': 'application/json', ...headers } : headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new ApiError(navigator.onLine ? 'failed' : 'offline');
+  }
+  let json = null;
+  try { json = await res.json(); } catch { /* empty body */ }
+  if (!res.ok) throw new ApiError((json && json.error) || 'failed', res.status);
+  return json;
+}
+
+export async function blobToBase64(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function base64ToBlob(data, mime) {
+  const bin = atob(data);
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new Blob([buf], { type: mime });
+}
+const pieces = (recording) => Promise.all(recording.map(async (p) => ({ mime: p.mime, data: await blobToBase64(p.blob) })));
+
+export const getConfig = () => request('GET', '/api/config');
+export async function transcribe(recording, purpose = 'story') {
+  return request('POST', '/api/transcribe', { audio: await pieces(recording), purpose });
+}
+export const makeLesson = (body) => request('POST', '/api/lesson', body);
+export const speak = (text, lang) => request('POST', '/api/speak', { text, lang });
+
+export async function createShare(story) {
+  return request('POST', '/api/share', {
+    lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
+    elder: story.elder, nickname: story.nickname, recording: await pieces(story.recording),
+  });
+}
+export const openShare = (id) => request('GET', `/api/share/${encodeURIComponent(id)}`);
+export const sendResult = (id, result) => request('POST', `/api/share/${encodeURIComponent(id)}/result`, result);
+export const readResult = (id, ownerKey) => request('GET', `/api/share/${encodeURIComponent(id)}/result`, undefined, { 'x-owner-key': ownerKey });
+export const stopShare = (id, ownerKey) => request('DELETE', `/api/share/${encodeURIComponent(id)}`, undefined, { 'x-owner-key': ownerKey });

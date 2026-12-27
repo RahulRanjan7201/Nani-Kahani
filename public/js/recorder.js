@@ -1,0 +1,98 @@
+// Records the story in pieces of about 25 seconds, because Sarvam
+// speech-to-text takes clips under 30 seconds. Reports the real mic level.
+
+const PIECE_MS = 25000;
+const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
+
+export function canRecord() {
+  return Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+}
+
+export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1024, onLevel, onTick, onAutoStop } = {}) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+  const pieces = [];
+  let bytes = 0;
+  let recorder = null;
+  let stopped = false;
+  const started = performance.now();
+  let finish;
+  const done = new Promise((r) => { finish = r; });
+
+  // Mic level from the real signal.
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = AC ? new AC() : null;
+  let analyser = null;
+  if (ctx) {
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+  }
+  const data = analyser ? new Uint8Array(analyser.fftSize) : null;
+
+  function level() {
+    if (!analyser) return 0;
+    analyser.getByteTimeDomainData(data);
+    let sum = 0;
+    for (const v of data) { const x = (v - 128) / 128; sum += x * x; }
+    return Math.min(1, Math.sqrt(sum / data.length) * 4);
+  }
+
+  function nextPiece() {
+    recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      const type = (recorder.mimeType || mimeType || 'audio/webm').split(';')[0];
+      if (chunks.length) {
+        const blob = new Blob(chunks, { type });
+        bytes += blob.size;
+        pieces.push({ mime: type, blob });
+      }
+      if (stopped || bytes > maxBytes) { cleanup(); finish(); } else nextPiece();
+    };
+    recorder.start();
+  }
+
+  const timer = setInterval(() => {
+    const ms = performance.now() - started;
+    onTick && onTick(ms);
+    onLevel && onLevel(level());
+    if (ms >= maxMs) { onAutoStop && onAutoStop(); stop(); }
+  }, 200);
+  const cutter = setInterval(() => { if (!stopped && recorder && recorder.state === 'recording') recorder.stop(); }, PIECE_MS);
+
+  function cleanup() {
+    clearInterval(timer);
+    clearInterval(cutter);
+    stream.getTracks().forEach((t) => t.stop());
+    if (ctx) ctx.close().catch(() => {});
+  }
+
+  function stop() {
+    if (stopped) return done.then(() => result());
+    stopped = true;
+    if (recorder && recorder.state === 'recording') recorder.stop(); else { cleanup(); finish(); }
+    return done.then(() => result());
+  }
+  const result = () => ({ pieces, ms: performance.now() - started });
+
+  nextPiece();
+  return { stop, cancel: () => { stopped = true; try { recorder.stop(); } catch { cleanup(); } } };
+}
+
+// Plays the recording pieces one after another.
+export function playPieces(pieces, { onEnd } = {}) {
+  const audio = new Audio();
+  const urls = pieces.map((p) => URL.createObjectURL(p.blob));
+  let i = 0;
+  let stopped = false;
+  let ended = false;
+  const end = () => { if (ended) return; ended = true; urls.forEach((u) => URL.revokeObjectURL(u)); onEnd && onEnd(); };
+  audio.onended = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else end(); };
+  audio.onerror = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else end(); };
+  if (!urls.length) { end(); return { stop() {}, promise: Promise.resolve() }; }
+  audio.src = urls[0];
+  const promise = audio.play().catch(() => { end(); });
+  return { stop() { stopped = true; audio.pause(); end(); }, promise };
+}

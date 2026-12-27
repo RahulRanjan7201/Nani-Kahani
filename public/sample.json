@@ -1,0 +1,48 @@
+{
+  "elder": "nani",
+  "nickname": "",
+  "storyLang": "hi-IN",
+  "childLang": "en-IN",
+  "lesson": {
+    "title": "नानी की पतंग",
+    "pages": [
+      { "text": "नानी जब छोटी थीं, तो छत पर पतंग उड़ाती थीं।", "picture": "kite" },
+      { "text": "एक दिन तेज़ हवा चली और पतंग बहुत ऊँची उड़ गई।", "picture": "sun" },
+      { "text": "पतंग आम के पेड़ पर अटक गई।", "picture": "mango" },
+      { "text": "नानी के भाई ने पतंग उतारी, और दोनों ने मीठे आम खाए।", "picture": "food" }
+    ],
+    "words": [
+      { "word": "पतंग", "meaning": "kite" },
+      { "word": "छत", "meaning": "roof" },
+      { "word": "हवा", "meaning": "wind" },
+      { "word": "पेड़", "meaning": "tree" },
+      { "word": "भाई", "meaning": "brother" }
+    ],
+    "questions": [
+      { "q": "नानी छत पर क्या उड़ाती थीं?", "choices": ["पतंग", "चिड़िया", "गुब्बारा"], "answer": 0 },
+      { "q": "पतंग कहाँ अटक गई?", "choices": ["घर पर", "आम के पेड़ पर", "नदी में"], "answer": 1 },
+      { "q": "पतंग किसने उतारी?", "choices": ["माँ ने", "दोस्त ने", "भाई ने"], "answer": 2 }
+    ]
+  },
+  "translation": {
+    "title": "Nani's kite",
+    "pages": [
+      { "text": "When Nani was little, she flew kites on the roof.", "picture": "kite" },
+      { "text": "One day a strong wind blew and the kite flew very high.", "picture": "sun" },
+      { "text": "The kite got stuck in the mango tree.", "picture": "mango" },
+      { "text": "Nani's brother brought the kite down, and they both ate sweet mangoes.", "picture": "food" }
+    ],
+    "words": [
+      { "word": "पतंग", "meaning": "kite" },
+      { "word": "छत", "meaning": "roof" },
+      { "word": "हवा", "meaning": "wind" },
+      { "word": "पेड़", "meaning": "tree" },
+      { "word": "भाई", "meaning": "brother" }
+    ],
+    "questions": [
+      { "q": "What did Nani fly on the roof?", "choices": ["A kite", "A bird", "A balloon"], "answer": 0 },
+      { "q": "Where did the kite get stuck?", "choices": ["On the house", "In the mango tree", "In the river"], "answer": 1 },
+      { "q": "Who brought the kite down?", "choices": ["Mother", "A friend", "Her brother"], "answer": 2 }
+    ]
+  }
+}

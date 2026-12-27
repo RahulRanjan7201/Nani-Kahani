@@ -4,7 +4,8 @@
   "scripts": {
     "test": "node --test test/",
     "chat": "node --env-file=.env chat.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "e2e": "node e2e/run.js"
   },
   "keywords": [],
   "author": "",
@@ -16,5 +17,8 @@
   },
   "engines": {
     "node": ">=20.12"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
   }
 }

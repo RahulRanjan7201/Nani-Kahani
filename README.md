@@ -2,11 +2,102 @@
 
 Nani tells the story. Your child learns from it.
 
-A grandparent speaks a short story in their own language.
-Nani-Kahani turns it into a picture story, five new words
-and three questions the child can answer by voice.
+A grandparent speaks a short story in their own language. Nani-Kahani turns it
+into a picture story, five new words and three questions for a child aged 4 to 8.
+The grandparent sends it to the child's phone with a private link. When the child
+finishes, they tap "Tell Nani", and the stars show up on the grandparent's quilt.
 
-Planned Sarvam AI tools: Saaras, Sarvam-105B,
-Sarvam-Translate and Bulbul.
+Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 
-Status: building for the Sarvam Year-End Hackathon 2026.
+## Sarvam AI tools used
+
+| Step | Sarvam API | Model |
+| --- | --- | --- |
+| Hearing the story (and a child's spoken answer) | Speech to text | `saaras:v3` |
+| Making pages, words and questions | Chat completions | `sarvam-105b-conversations` |
+| Story in the child's reading language | Translate | `sarvam-translate:v1` |
+| Reading a new word aloud | Text to speech | `bulbul:v3` |
+
+A lesson costs one speech-to-text call per 25 seconds of recording, one chat call
+and at most one translate call. Opening a shared link never makes a lesson again.
+Words read aloud are cached on the server, so each word costs one call.
+
+## Run it
+
+Needs Node.js 20.12 or newer.
+
+```sh
+npm ci
+cp .env.example .env    # then put your SARVAM_API_KEY in .env
+npm start               # http://localhost:3000
+```
+
+`MONGODB_URI` is optional. Without it, everything works except sending to a
+child: the "Send to child" button is hidden.
+
+## Try it on two phones
+
+1. Deploy to Render with `render.yaml` and set `SARVAM_API_KEY` and `MONGODB_URI`
+   (a free MongoDB Atlas cluster works). Phones need HTTPS for the microphone.
+2. Grandparent's phone: open the site, tap **Family**, choose Nani/Dadi/Nana/Dada,
+   type the child's name and reading language, and tap **Save**.
+3. Tap **Tell a story**, tap the round button, speak for at least 5 seconds, tap **Stop**.
+4. When the lesson is ready, tap **Send to child**, read the message, tap **Send**,
+   then **Send on WhatsApp** (you pick the contact) or **Copy link**.
+5. Child's phone: open the link. Tap **Open**: the patch unfolds and the
+   grandparent's voice plays. Go through the pages, words and questions.
+   On the last screen tap **Tell Nani**.
+6. Grandparent's phone: go back to the quilt (or switch back to the tab).
+   The patch now says "Finished by" and the child's name, with a gold border.
+
+## Privacy
+
+- Stories and recordings live in the grandparent's browser (IndexedDB). Nothing
+  is uploaded until they tap **Send** after reading the consent message.
+- A share holds the lesson, its translation, the languages, Nani/Dadi/Nana/Dada,
+  the child's nickname and the recording. It is deleted 7 days after sending
+  (MongoDB TTL index; the server also checks the time itself, because TTL
+  deletion can run late), or at once with **Stop sharing** or **Delete story**.
+- The link id is 128 random bits. A separate random owner key stays on the
+  grandparent's phone; the server stores only its SHA-256 hash. Reading the
+  result or deleting the share needs the owner key.
+- "Tell Nani" sends only: words heard, right answers, total questions, and the
+  time (set by the server). The child's voice and spoken words are never saved.
+  A spoken answer goes to speech-to-text once and is then thrown away.
+- Shared pages and data are sent with `X-Robots-Tag: noindex` and
+  `Cache-Control: no-store`, and every page with `Referrer-Policy: no-referrer`.
+- The server never logs request bodies, keys, the database address or links.
+- Anyone who has the link can open the story while it lasts. Send it only to family.
+
+## Limits
+
+- Recording: up to 2 minutes and 3 MB, sent as pieces of about 25 seconds
+  (Sarvam speech-to-text takes clips under 30 seconds). Audio types: WebM, Ogg,
+  MP4/M4A, MP3, WAV, AAC, checked by their first bytes.
+- A lesson has up to 6 pages, 5 words and 3 questions; text is cut to set lengths.
+- Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls.
+- A spoken answer: one piece, up to 1 MB.
+- Story languages: the 11 that Sarvam supports. The app's own words: Hindi and English.
+- No login. Stories are on one phone: clearing the browser deletes them.
+
+## Tests
+
+```sh
+npm test               # server tests, with a pretend Sarvam server and an in-memory share store
+npx playwright install chromium   # once
+npm run e2e            # two browser profiles: make, send, open, finish, see the result
+npm run e2e -- --shots # also screenshots at 320, 390, 768 and 1280 px, English and Hindi
+```
+
+No test makes a real Sarvam call.
+
+## Files
+
+- `server.js`: plain Node.js HTTP server, request limits, security headers
+- `sarvam.js`: every Sarvam call
+- `lesson.js`, `audio.js`: input checks (`cleanLesson`, `cleanAudio`)
+- `db.js`, `share-routes.js`: private share links
+- `public/`: vanilla JS app (`js/art.js` has the quilt pictures)
+- `chat.js`: one chat call, to check that the Sarvam key works
+
+Fonts: Baloo 2 and Mukta, SIL Open Font License (`public/fonts/LICENSE.txt`).
