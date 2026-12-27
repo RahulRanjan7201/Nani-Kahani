@@ -44,12 +44,14 @@ export async function transcribe(recording, purpose = 'story') {
   return request('POST', '/api/transcribe', { audio: await pieces(recording), purpose });
 }
 export const makeLesson = (body) => request('POST', '/api/lesson', body);
-export const speak = (text, lang) => request('POST', '/api/speak', { text, lang });
+export const writeStory = (body) => request('POST', '/api/write-story', body);
+export const speak = (text, lang, elder) => request('POST', '/api/speak', elder ? { text, lang, elder } : { text, lang });
 
 export async function createShare(story) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
-    elder: story.elder, nickname: story.nickname, recording: await pieces(story.recording),
+    elder: story.elder, nickname: story.nickname,
+    ...(story.written ? { written: true } : { recording: await pieces(story.recording) }),
   });
 }
 export const openShare = (id) => request('GET', `/api/share/${encodeURIComponent(id)}`);

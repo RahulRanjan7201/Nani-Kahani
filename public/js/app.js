@@ -25,6 +25,9 @@ function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio
   return main;
 }
 
+// Like append, but skips missing parts (append would show them as "null").
+function put(parent, ...kids) { parent.append(...kids.flat().filter(Boolean)); }
+
 function focusHeading() {
   const h = main.querySelector('h1');
   if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -119,9 +122,10 @@ function patchFor(story, i) {
   const s = statusOf(story);
   const title = story.lesson.title;
   return el('li', { class: `patch cloth-${i % 5} ${s.key === 'finished' ? 'patch-finished' : ''}` },
-    el('button', { type: 'button', class: 'patch-btn', onclick: () => openLesson(story, 'grand'), 'aria-label': `${title}. ${s.text}` },
+    el('button', { type: 'button', class: 'patch-btn', onclick: () => openLesson(story, 'grand'), 'aria-label': `${title}. ${story.written ? t('written.tag') + '. ' : ''}${s.text}` },
       el('span', { class: 'patch-pic' }, picture(story.lesson.pages[0].picture)),
       el('span', { class: 'patch-title', text: title, lang: story.storyLang }),
+      story.written ? el('span', { class: 'patch-tag', text: t('written.tag') }) : null,
       el('span', { class: `patch-status status-${s.key}` }, icon(s.iconName), el('span', { text: s.text }))));
 }
 
@@ -231,7 +235,7 @@ function fmt(ms) {
 
 function showRecord() {
   if (!canRecord()) {
-    return messageScreen({ name: 'record', iconName: 'mic', title: 'record.unsupported', help: 'record.unsupportedHelp', actionLabel: 'action.home', action: showHome });
+    return messageScreen({ name: 'record', iconName: 'mic', title: 'record.unsupported', help: 'record.unsupportedHelp', actionLabel: 'write.open', action: showWrite, secondLabel: 'action.home', second: showHome });
   }
   const root = screen('record', { nav: false, rerender: showRecord });
   const ideas = el('div', { class: 'ideas' },
@@ -245,6 +249,7 @@ function showRecord() {
   const big = el('button', { type: 'button', class: 'rec-btn', 'aria-label': t('record.startLabel') },
     icon('mic'), el('span', { class: 'rec-word', text: t('record.start') }));
   const cancel = button(t('record.cancel'), { kind: 'quiet', onclick: () => { if (rec) { rec.cancel(); rec = null; } showHome(); } });
+  const write = button(t('write.open'), { kind: 'soft', iconName: 'pen', cls: 'btn-write', onclick: showWrite });
   let rec = null;
 
   async function stopNow() {
@@ -269,6 +274,7 @@ function showRecord() {
     }
     big.disabled = false;
     ideas.hidden = true;
+    write.hidden = true;
     root.classList.add('recording');
     big.setAttribute('aria-label', t('record.stopLabel'));
     big.replaceChildren(icon('stop'), el('span', { class: 'rec-word', text: t('record.stop') }));
@@ -285,7 +291,53 @@ function showRecord() {
   }
 
   root.append(el('section', { class: 'record' },
-    el('h1', { text: t('record.title') }), ideas, el('div', { class: 'rec-stage' }, big, timer, stitches), status, cancel));
+    el('h1', { text: t('record.title') }), ideas, el('div', { class: 'rec-stage' }, big, timer, stitches), status, write, cancel));
+  focusHeading();
+}
+
+// ---------- the app writes a story ----------
+
+// Shown on every app-written story, so a child never mistakes the computer
+// voice for their grandparent's.
+function writtenLabel() {
+  return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t('written.label') }));
+}
+
+const WRITE_IDEAS = [['bird', 'write.idea1'], ['diya', 'write.idea2'], ['kite', 'write.idea3']];
+
+function showWrite() {
+  const root = screen('write', { nav: false, rerender: showWrite });
+  const form = el('form', { class: 'family write', novalidate: true });
+  const err = el('p', { id: 'w-error', class: 'send-error', role: 'alert' });
+  const ideaSet = el('fieldset', { class: 'choices idea-choices' }, el('legend', { text: t('write.ideas') }),
+    ...WRITE_IDEAS.map(([pic, key], i) => el('label', { class: 'choice idea-choice' },
+      el('input', { type: 'radio', name: 'idea', value: String(i), checked: i === 0 }),
+      el('span', { class: 'idea-pic' }, picture(pic)), el('span', { text: t(key) }))));
+  const own = el('input', { id: 'w-own', name: 'own', type: 'text', maxlength: '80', autocomplete: 'off', 'aria-describedby': 'w-own-hint w-error' });
+  const lang = el('select', { id: 'w-lang', name: 'storyLang' },
+    ...LANGUAGE_CODES.map((c) => el('option', { value: c, selected: c === (getLang() === 'hi' ? 'hi-IN' : 'en-IN'), text: languageName(c) })));
+  // Typing your own idea replaces the picked one, and the other way round.
+  own.addEventListener('input', () => { if (own.value.trim()) ideaSet.querySelectorAll('input').forEach((r) => { r.checked = false; }); err.textContent = ''; });
+  ideaSet.addEventListener('change', () => { own.value = ''; err.textContent = ''; });
+  form.append(
+    el('h1', { text: t('write.title') }),
+    el('p', { class: 'lead', text: t('write.intro') }),
+    ideaSet,
+    el('div', { class: 'field' }, el('label', { for: 'w-own', text: t('write.own') }), own, el('p', { id: 'w-own-hint', class: 'hint', text: t('write.ownHint') })),
+    el('div', { class: 'field' }, el('label', { for: 'w-lang', text: t('write.lang') }), lang),
+    err,
+    el('div', { class: 'stack' },
+      button(t('write.go'), { kind: 'main', iconName: 'pen', cls: 'btn-wide', type: 'submit' }),
+      button(t('record.cancel'), { kind: 'quiet', onclick: showHome })));
+  form.querySelector('.btn-main')?.setAttribute('type', 'submit');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const picked = form.querySelector('input[name="idea"]:checked');
+    const topic = own.value.trim() || (picked ? t(WRITE_IDEAS[Number(picked.value)][1]) : '');
+    if (!topic) { err.textContent = t('write.need'); own.focus(); return; }
+    makeLesson({ topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
+  });
+  root.append(form);
   focusHeading();
 }
 
@@ -301,7 +353,7 @@ function addStitch(line, level) {
 
 async function makeLesson(job) {
   const s = state.settings;
-  const steps = [t('make.step1'), t('make.step2')];
+  const steps = job.topic ? [t('make.write')] : [t('make.step1'), t('make.step2')];
   const draw = (current) => {
     const root = screen('making', { nav: false, lockLang: true });
     root.append(el('section', { class: 'making' },
@@ -327,6 +379,11 @@ async function makeLesson(job) {
     });
   };
   try {
+    if (job.topic) {
+      draw(0);
+      const made = await api.writeStory({ topic: job.topic, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder });
+      return await save(made, { written: true, recording: [] });
+    }
     if (!job.transcript) {
       draw(0);
       const heard = await api.transcribe(job.recording, 'story');
@@ -335,14 +392,18 @@ async function makeLesson(job) {
     }
     draw(1);
     const made = await api.makeLesson({ transcript: job.transcript, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder });
+    await save(made, { written: false, recording: job.recording });
+  } catch (err) { fail(err); }
+
+  async function save(made, extra) {
     const story = {
       id: crypto.randomUUID(), createdAt: Date.now(), lesson: made.lesson, translation: made.translation,
       storyLang: made.storyLang, childLang: made.childLang, elder: s.elder, nickname: s.nickname,
-      recording: job.recording, share: null, result: null,
+      share: null, result: null, ...extra,
     };
     await store.putStory(story);
     openLesson(story, 'grand', { fresh: true });
-  } catch (err) { fail(err); }
+  }
 }
 
 // ---------- the lesson (grandparent preview, child, sample) ----------
@@ -351,6 +412,7 @@ function openLesson(story, mode, opts = {}) {
   const L = story.lesson;
   const T = story.translation;
   const steps = [{ type: 'cover' }, ...L.pages.map((p, i) => ({ type: 'page', i })), ...L.words.map((w, i) => ({ type: 'word', i })), ...L.questions.map((q, i) => ({ type: 'question', i })), { type: 'finish' }];
+  const spoken = new Map();
   const ls = { at: opts.at || 0, heard: new Set(), answers: L.questions.map(() => ({ tries: 0, done: false, right: false })), told: false, fresh: opts.fresh };
   const elder = () => elderName(story.elder);
   const right = () => ls.answers.filter((a) => a.right).length;
@@ -412,26 +474,59 @@ function openLesson(story, mode, opts = {}) {
   }
 
   function cover(body) {
-    body.append(el('div', { class: 'big-pic' }, picture(L.pages[0].picture)),
+    put(body, el('div', { class: 'big-pic' }, picture(L.pages[0].picture)),
       el('h1', { class: 'lesson-title', lang: story.storyLang, text: L.title }),
-      T && T.title !== L.title ? el('p', { class: 'trans-text', lang: story.childLang, text: T.title }) : null);
+      T && T.title !== L.title ? el('p', { class: 'trans-text', lang: story.childLang, text: T.title }) : null,
+      story.written ? writtenLabel() : null);
     if (mode === 'grand' && ls.fresh) body.append(el('p', { class: 'lead ready', text: t('lesson.ready') }));
     const actions = el('div', { class: 'stack' });
     if (mode === 'grand') {
       if (state.sharing) actions.append(sendButton(story));
-      actions.append(hearButton());
+      { const hear = hearButton(); if (hear) actions.append(hear); }
       if (story.share) actions.append(button(t('share.stop'), { kind: 'quiet', iconName: 'unlink', onclick: () => stopSharing(story, render) }));
       actions.append(button(t('story.delete'), { kind: 'quiet', iconName: 'trash', onclick: () => removeStory(story) }));
     } else {
-      actions.append(hearButton());
+      { const hear = hearButton(); if (hear) actions.append(hear); }
     }
     body.append(actions);
   }
 
   function page(body, i) {
-    body.append(el('div', { class: 'big-pic' }, picture(L.pages[i].picture)),
+    put(body, el('div', { class: 'big-pic' }, picture(L.pages[i].picture)),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
-      ...textBlock(L.pages[i].text, T && T.pages[i].text));
+      ...textBlock(L.pages[i].text, T && T.pages[i].text),
+      story.written ? readAloudButton(L.pages[i].text, `page-${i}`) : null);
+  }
+
+  // Written stories have no recording: Bulbul reads each page in the voice
+  // picked for the elder. Each page is fetched once and kept for this visit.
+  function readAloudButton(text, kind) {
+    const b = button(t('lesson.readAloud'), { kind: 'soft', iconName: 'speaker', cls: 'btn-wide btn-read' });
+    const playing = () => Boolean(player && player.kind === kind);
+    const update = () => {
+      if (!b.isConnected && b.dataset.ready) { audioSubs.delete(update); return; }
+      const on = playing();
+      b.querySelector('.btn-label').textContent = on ? t('lesson.stopListen') : t('lesson.readAloud');
+      b.replaceChild(icon(on ? 'stop' : 'speaker'), b.querySelector('.icon'));
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    b.addEventListener('click', async () => {
+      if (playing()) return stopAudio();
+      b.disabled = true;
+      try {
+        if (!spoken.has(kind)) {
+          const out = await api.speak(text, story.storyLang, story.elder);
+          spoken.set(kind, api.base64ToBlob(out.audio, 'audio/wav'));
+        }
+        if (b.isConnected) playAudio([{ blob: spoken.get(kind) }], kind);
+      } catch (err) {
+        announce(t(errorText(err.code)[0]));
+      } finally { b.disabled = false; }
+    });
+    audioSubs.add(update);
+    update();
+    b.dataset.ready = '1';
+    return b;
   }
 
   function word(body, i) {
@@ -441,7 +536,7 @@ function openLesson(story, mode, opts = {}) {
     hear.addEventListener('click', async () => {
       hear.disabled = true;
       try {
-        const out = await api.speak(w.word, story.storyLang);
+        const out = await api.speak(w.word, story.storyLang, story.elder);
         playAudio([{ blob: api.base64ToBlob(out.audio, 'audio/wav') }], 'word');
         ls.heard.add(i);
         hear.replaceChildren(icon('check'), el('span', { class: 'btn-label', text: t('lesson.heard') }));
@@ -499,7 +594,7 @@ function openLesson(story, mode, opts = {}) {
     }
     paint();
     if (a.done) msg.textContent = a.right ? t('lesson.right') : t('lesson.reveal', { answer: q.choices[q.answer] });
-    body.append(stars, el('p', { class: 'eyebrow', text: t('lesson.question', { n: i + 1, total: L.questions.length }) }),
+    put(body, stars, el('p', { class: 'eyebrow', text: t('lesson.question', { n: i + 1, total: L.questions.length }) }),
       el('h1', { class: 'question', lang: story.storyLang, text: q.q }),
       tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: story.childLang, text: tq.q }) : null,
       list, msg);
@@ -628,7 +723,7 @@ function openSend(story) {
             send.querySelector('.btn-label').textContent = t('send.send');
           }
         });
-        area.replaceChildren(el('p', { class: 'sheet-text consent', text: t('send.consent') }), el('div', { class: 'stack' }, send, cancel), err);
+        area.replaceChildren(el('p', { class: 'sheet-text consent', text: t(story.written ? 'send.consentWritten' : 'send.consent') }), el('div', { class: 'stack' }, send, cancel), err);
       }
 
       function ready(focus) {
@@ -734,7 +829,7 @@ async function openGift(id) {
   }
   const story = {
     lesson: data.lesson, translation: data.translation, storyLang: data.storyLang, childLang: data.childLang,
-    elder: data.elder, nickname: data.nickname,
+    elder: data.elder, nickname: data.nickname, written: data.written === true,
     recording: data.recording.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })),
   };
   showGift(story, id);
@@ -755,7 +850,8 @@ function showGift(story, id) {
   });
   root.append(el('section', { class: 'gift' },
     patch,
-    el('h1', { class: 'gift-title', text: t('gift.from', { elder: elderName(story.elder) }) }),
+    el('h1', { class: 'gift-title', text: t(story.written ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
+    story.written ? writtenLabel() : null,
     story.nickname ? el('p', { class: 'lead', text: t('gift.for', { name: story.nickname }) }) : null,
     open));
   focusHeading();

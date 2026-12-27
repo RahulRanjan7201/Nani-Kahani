@@ -31,6 +31,7 @@ const piece = (buf = webm(), mime = 'audio/webm;codecs=opus') => ({ mime, data: 
 
 function startFakeSarvam(opts = {}) {
   const calls = { stt: 0, chat: 0, translate: 0, tts: 0 };
+  const last = {};
   const state = { transcript: 'नानी के गाँव में एक आम का पेड़ था', chatReply: '```json\n' + JSON.stringify(SAMPLE_LESSON) + '\n```', ...opts };
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -39,19 +40,19 @@ function startFakeSarvam(opts = {}) {
       const ok = (body) => setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); }, state.delay || 0);
       if (req.headers['api-subscription-key'] !== 'test-key') { res.writeHead(403); return res.end('{}'); }
       if (req.url === '/speech-to-text') { calls.stt++; return ok({ transcript: state.transcript, language_code: 'hi-IN' }); }
-      if (req.url === '/v1/chat/completions') { calls.chat++; return ok({ choices: [{ message: { content: state.chatReply } }] }); }
+      if (req.url === '/v1/chat/completions') { calls.chat++; last.chat = JSON.parse(Buffer.concat(chunks).toString()); return ok({ choices: [{ message: { content: state.chatReply } }] }); }
       if (req.url === '/translate') {
         calls.translate++;
         const { input } = JSON.parse(Buffer.concat(chunks).toString());
         return ok({ translated_text: input.split('\n').map((l) => `EN ${l}`).join('\n'), source_language_code: 'hi-IN' });
       }
-      if (req.url === '/text-to-speech') { calls.tts++; return ok({ audios: [Buffer.from('RIFF0000WAVE').toString('base64')] }); }
+      if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); return ok({ audios: [Buffer.from('RIFF0000WAVE').toString('base64')] }); }
       res.writeHead(404); res.end('{}');
     });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     const url = `http://127.0.0.1:${server.address().port}`;
-    resolve({ url, calls, state, close: () => new Promise((r) => server.close(r)) });
+    resolve({ url, calls, last, state, close: () => new Promise((r) => server.close(r)) });
   }));
 }
 

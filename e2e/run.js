@@ -46,6 +46,7 @@ async function audit(page, label) {
       if (!visible(e) || e.closest('.sr-only')) continue;
       if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') out.push(`cut text: ${e.textContent.trim().slice(0, 30)}`);
     }
+    if (/(^|\s)(null|undefined|NaN)(\s|$)/.test(document.querySelector('main').innerText)) out.push('stray text: ' + JSON.stringify(document.querySelector('main').innerText.match(/.{0,40}(null|undefined|NaN).{0,20}/s)[0]));
     for (const d of document.querySelectorAll('dialog[open]')) {
       const r = d.getBoundingClientRect();
       if (r.bottom > window.innerHeight + 1 && d.scrollHeight <= d.clientHeight) out.push('dialog taller than screen');
@@ -87,6 +88,8 @@ async function journey(browser, base, lang, fake) {
   await elder.addInitScript(settingsInit, lang);
   await child.addInitScript(settingsInit, lang);
   const errors = [];
+  const chatStart = fake.calls.chat;
+  const chatBefore = () => chatStart + 1; // one lesson made earlier in this run
   const A = await elder.newPage();
   const B = await child.newPage();
   for (const p of [A, B]) {
@@ -227,6 +230,62 @@ async function journey(browser, base, lang, fake) {
   // Delete the story.
   await A.getByRole('button', { name: t('Go to quilt', 'रज़ाई पर जाएँ') }).click();
   await A.locator('.patch-btn').first().click();
+  await A.getByRole('button', { name: t('Delete story', 'कहानी हटाएँ') }).click();
+  await A.locator('dialog[open]').getByRole('button', { name: t('Delete', 'हटाएँ'), exact: true }).click();
+  await A.getByText(t('Your first story goes here', 'आपकी पहली कहानी यहाँ आएगी')).waitFor();
+
+  // The app writes a story: no recording, read aloud by a computer voice.
+  await A.locator('.bottombar [data-nav="record"]').click();
+  await A.getByRole('button', { name: t('Write a story for me', 'मेरे लिए कहानी लिखो') }).click();
+  await A.getByRole('heading', { name: t('The app writes a story', 'ऐप कहानी लिखेगा') }).waitFor();
+  await snap(A, '22-write', lang);
+  // Typing then clearing your own idea leaves nothing picked: a clear message.
+  const own = A.getByLabel(t('Or your own idea', 'या अपना विचार'));
+  await own.fill('x');
+  await own.fill('');
+  await A.getByRole('button', { name: t('Write the story', 'कहानी लिखें') }).click();
+  await A.getByText(t('Pick an idea, or write one.', 'कोई विचार चुनें, या लिखें।')).waitFor();
+  if (fake.calls.chat !== chatBefore()) errors.push('empty idea still called Sarvam');
+  await own.fill(t('A cow who loved to sing', 'गाना गाने वाली गाय'));
+  fake.state.delay = 800;
+  const sttBefore = fake.calls.stt;
+  await A.getByRole('button', { name: t('Write the story', 'कहानी लिखें') }).click();
+  await A.locator('.step-now').first().waitFor();
+  await snap(A, '23-writing', lang);
+  await A.getByText(t('Your lesson is ready!', 'आपका पाठ तैयार है!')).waitFor({ timeout: 15000 });
+  fake.state.delay = 0;
+  if (fake.calls.stt !== sttBefore) errors.push('writing a story called speech-to-text');
+  if (fake.last.chat.messages[1].content !== t('A cow who loved to sing', 'गाना गाने वाली गाय')) errors.push('topic not sent to the model');
+  await A.getByText(t('Written by the app · computer voice', 'ऐप ने लिखी · कंप्यूटर की आवाज़')).waitFor();
+  if (await A.getByRole('button', { name: t('Hear Nani', 'नानी को सुनें') }).count()) errors.push('written story offers a recording');
+  await snap(A, '24-written-cover', lang);
+  await A.getByRole('button', { name: t('Next', 'आगे') }).click();
+  const ttsBefore = fake.calls.tts;
+  await A.getByRole('button', { name: t('Listen', 'सुनो'), exact: true }).click();
+  await A.waitForTimeout(400);
+  if (fake.calls.tts !== ttsBefore + 1) errors.push('Listen did not read the page');
+  if (fake.last.tts.speaker !== 'ishita') errors.push(`page read in voice ${fake.last.tts.speaker}`);
+  await snap(A, '25-written-page', lang);
+  await A.locator('.lesson-close').click();
+  await A.getByText(t('App story', 'ऐप की कहानी'), { exact: true }).waitFor();
+  await snap(A, '26-home-written', lang);
+
+  // Send it: the consent says no recording is uploaded.
+  await A.locator('.patch-btn').first().click();
+  await A.getByRole('button', { name: t('Send to child', 'बच्चे को भेजें') }).click();
+  await A.getByText(t('This uploads the story. Anyone with the link can open it for 7 days.', 'इससे कहानी अपलोड होगी। जिसके पास लिंक होगा, वह इसे 7 दिन तक खोल सकेगा।')).waitFor();
+  await A.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  await A.getByRole('link', { name: t('Send on WhatsApp', 'WhatsApp पर भेजें') }).waitFor();
+  const link2 = await A.locator('#share-link').inputValue();
+  await A.keyboard.press('Escape');
+  await B.goto(link2);
+  await B.getByRole('heading', { name: t('A story Nani picked for you', 'नानी ने तुम्हारे लिए चुनी कहानी') }).waitFor();
+  await B.getByText(t('Written by the app · computer voice', 'ऐप ने लिखी · कंप्यूटर की आवाज़')).waitFor();
+  await snap(B, '27-written-gift', lang);
+  await B.getByRole('button', { name: t('Open', 'खोलो') }).click();
+  await B.locator('.lesson-cover').waitFor();
+  await B.getByRole('button', { name: t('Next', 'आगे') }).click();
+  await B.getByRole('button', { name: t('Listen', 'सुनो'), exact: true }).waitFor();
   await A.getByRole('button', { name: t('Delete story', 'कहानी हटाएँ') }).click();
   await A.locator('dialog[open]').getByRole('button', { name: t('Delete', 'हटाएँ'), exact: true }).click();
   await A.getByText(t('Your first story goes here', 'आपकी पहली कहानी यहाँ आएगी')).waitFor();

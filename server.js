@@ -120,17 +120,35 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     return { lesson, translation, storyLang, childLang };
   });
 
-  // Read a word aloud. Cached so the same word costs one call.
+  // The other way to make a lesson: the app writes the story from a topic.
+  route('POST', /^\/api\/write-story$/, async (req) => {
+    limit(req, 'sarvam');
+    const body = await readJson(req, BODY_LIMITS.small);
+    if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
+    const topic = cleanText(body.topic, 80);
+    const elder = ELDERS.includes(body.elder) ? body.elder : null;
+    const childLang = LANGUAGES.includes(body.childLang) ? body.childLang : null;
+    const storyLang = LANGUAGES.includes(body.storyLang) ? body.storyLang : null;
+    if (!topic || !elder || !childLang || !storyLang) throw new HttpError(400, 'bad_request');
+    const lesson = await sarvam.writeStory({ topic, storyLang, childLang, elder });
+    let translation = null;
+    try { translation = await sarvam.translateLesson(lesson, storyLang, childLang); } catch { translation = null; }
+    return { lesson, translation, storyLang, childLang };
+  });
+
+  // Read a word or a page aloud, in the voice picked for the elder.
+  // Cached so the same text costs one call.
   route('POST', /^\/api\/speak$/, async (req) => {
     const body = await readJson(req, BODY_LIMITS.small);
     if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
-    const text = cleanText(body.text, 200);
+    const text = cleanText(body.text, 300);
     const lang = LANGUAGES.includes(body.lang) ? body.lang : null;
-    if (!text || !lang) throw new HttpError(400, 'bad_request');
-    const key = `${lang}|${text}`;
+    const elder = body.elder === undefined ? null : ELDERS.includes(body.elder) ? body.elder : false;
+    if (!text || !lang || elder === false) throw new HttpError(400, 'bad_request');
+    const key = `${lang}|${elder || ''}|${text}`;
     if (speakCache.has(key)) return { audio: speakCache.get(key) };
     limit(req, 'sarvam');
-    const audio = await sarvam.speak(text, lang);
+    const audio = await sarvam.speak(text, lang, elder);
     speakCache.set(key, audio);
     if (speakCache.size > 300) speakCache.delete(speakCache.keys().next().value);
     return { audio };
@@ -144,7 +162,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   }
 
   function serveStatic(req, res, pathname) {
-    if (pathname === '/' || /^\/s\/[^/]*$/.test(pathname)) {
+    if (pathname === '/' || pathname === '/sample' || /^\/s\/[^/]*$/.test(pathname)) {
       const headers = { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', ...SECURITY_HEADERS };
       // Shared story pages: keep them out of search engines and caches.
       if (pathname.startsWith('/s/')) Object.assign(headers, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' });

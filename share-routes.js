@@ -56,8 +56,16 @@ function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_L
     const elder = ELDERS.includes(body.elder) ? body.elder : null;
     const nickname = cleanNickname(body.nickname);
     if (!storyLang || !childLang || !elder || nickname === null) throw new HttpError(400, 'bad_request');
-    const audio = cleanAudio(body.recording);
-    if (audio.error) throw new HttpError(audio.error === 'audio_too_big' ? 413 : 400, audio.error);
+    // A story the app wrote has no recording; every other story needs one.
+    if (body.written !== undefined && typeof body.written !== 'boolean') throw new HttpError(400, 'bad_request');
+    const written = body.written === true;
+    let audio = { pieces: [] };
+    if (written) {
+      if (body.recording !== undefined && !(Array.isArray(body.recording) && body.recording.length === 0)) throw new HttpError(400, 'bad_audio');
+    } else {
+      audio = cleanAudio(body.recording);
+      if (audio.error) throw new HttpError(audio.error === 'audio_too_big' ? 413 : 400, audio.error);
+    }
 
     const id = crypto.randomBytes(16).toString('base64url');
     const ownerKey = crypto.randomBytes(32).toString('base64url');
@@ -65,7 +73,7 @@ function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_L
     const expiresAt = new Date(createdAt.getTime() + SHARE_DAYS * 24 * 60 * 60 * 1000);
     await store(() => shares.insert({
       _id: id, ownerHash: hashKey(ownerKey), createdAt, expiresAt,
-      lesson, translation, storyLang, childLang, elder, nickname,
+      lesson, translation, storyLang, childLang, elder, nickname, written,
       recording: audio.pieces.map((p) => ({ mime: p.mime, buf: p.buf })),
       result: null,
     }));
@@ -78,7 +86,7 @@ function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_L
     const doc = await live(idFrom(match));
     return {
       lesson: doc.lesson, translation: doc.translation, storyLang: doc.storyLang, childLang: doc.childLang,
-      elder: doc.elder, nickname: doc.nickname, expiresAt: doc.expiresAt.toISOString(),
+      elder: doc.elder, nickname: doc.nickname, written: doc.written === true, expiresAt: doc.expiresAt.toISOString(),
       recording: (doc.recording || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
     };
   }, PRIVATE);

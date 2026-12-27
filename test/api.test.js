@@ -79,3 +79,11 @@ test('pages get safety headers; unknown files are 404', async (t) => {
   assert.equal((await app.api('GET', '/%2e%2e/.env')).status, 404);
   assert.equal((await app.api('GET', '/api/config')).json.sharing, false);
 });
+
+test('the sample story page opens', async (t) => {
+  const app = await startApp();
+  t.after(app.close);
+  const res = await app.api('GET', '/sample');
+  assert.equal(res.status, 200);
+  assert.match(res.text, /<main id="main"/);
+});

@@ -7,6 +7,11 @@ into a picture story, five new words and three questions for a child aged 4 to 8
 The grandparent sends it to the child's phone with a private link. When the child
 finishes, they tap "Tell Nani", and the stars show up on the grandparent's quilt.
 
+No story in mind? Tap **Write a story for me**: pick an idea or type a few words,
+and the app writes a short story the way a grandparent tells it, then reads each
+page in a computer voice. These stories are always labelled "Written by the app ·
+computer voice", so a child never mistakes it for their grandparent's real voice.
+
 Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 
 ## Sarvam AI tools used
@@ -15,12 +20,15 @@ Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 | --- | --- | --- |
 | Hearing the story (and a child's spoken answer) | Speech to text | `saaras:v3` |
 | Making pages, words and questions | Chat completions | `sarvam-105b-conversations` |
+| Writing a new story from a topic (optional) | Chat completions | `sarvam-105b-conversations` |
 | Story in the child's reading language | Translate | `sarvam-translate:v1` |
-| Reading a new word aloud | Text to speech | `bulbul:v3` |
+| Reading a new word, or a written story's page, aloud | Text to speech | `bulbul:v3` (`ishita` for Nani/Dadi, `shubh` for Nana/Dada) |
 
 A lesson costs one speech-to-text call per 25 seconds of recording, one chat call
 and at most one translate call. Opening a shared link never makes a lesson again.
-Words read aloud are cached on the server, so each word costs one call.
+A written story costs one chat call and at most one translate call. Words and
+pages read aloud are cached on the server, so each costs one call. Voices are set
+in `VOICES` in `sarvam.js`.
 
 ## Run it
 
@@ -55,7 +63,7 @@ child: the "Send to child" button is hidden.
 - Stories and recordings live in the grandparent's browser (IndexedDB). Nothing
   is uploaded until they tap **Send** after reading the consent message.
 - A share holds the lesson, its translation, the languages, Nani/Dadi/Nana/Dada,
-  the child's nickname and the recording. It is deleted 7 days after sending
+  the child's nickname and the recording (a written story has none). It is deleted 7 days after sending
   (MongoDB TTL index; the server also checks the time itself, because TTL
   deletion can run late), or at once with **Stop sharing** or **Delete story**.
 - The link id is 128 random bits. A separate random owner key stays on the
@@ -85,7 +93,7 @@ child: the "Send to child" button is hidden.
 ```sh
 npm test               # server tests, with a pretend Sarvam server and an in-memory share store
 npx playwright install chromium   # once
-npm run e2e            # two browser profiles: make, send, open, finish, see the result
+npm run e2e            # two browser profiles: make, send, open, finish, see the result; then an app-written story
 npm run e2e -- --shots # also screenshots at 320, 390, 768 and 1280 px, English and Hindi
 ```
 
