@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: nani-kahani
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: MONGODB_URI
+        sync: false

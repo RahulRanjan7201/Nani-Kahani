@@ -1,0 +1,124 @@
+'use strict';
+// Private share link between a grandparent's phone and a child's phone.
+const crypto = require('node:crypto');
+const { cleanLesson, cleanTranslation, cleanNickname, LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
+const { cleanAudio } = require('./audio');
+const { StoreError } = require('./db');
+
+const SHARE_DAYS = 7;
+const ID_RE = /^[A-Za-z0-9_-]{22}$/; // 128 random bits
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/; // 256 random bits
+const PRIVATE = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' };
+
+const hashKey = (key) => crypto.createHash('sha256').update(key).digest('hex');
+
+function sameHash(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+
+function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_LIMITS }) {
+  const store = async (fn) => {
+    try { return await fn(); } catch (err) {
+      if (err instanceof StoreError) throw new HttpError(503, 'share_unavailable');
+      throw err;
+    }
+  };
+
+  function idFrom(match) {
+    if (!ID_RE.test(match[1])) throw new HttpError(404, 'not_found');
+    return match[1];
+  }
+
+  // A live share, or 404 for wrong, expired or deleted links (all look the same).
+  async function live(id) {
+    const doc = await store(() => shares.find(id));
+    if (!doc || !(doc.expiresAt instanceof Date) || doc.expiresAt.getTime() <= now()) throw new HttpError(404, 'not_found');
+    return doc;
+  }
+
+  function ownerOf(req, doc) {
+    const key = req.headers['x-owner-key'];
+    if (typeof key !== 'string' || !KEY_RE.test(key) || !sameHash(hashKey(key), doc.ownerHash)) throw new HttpError(403, 'wrong_key');
+    return hashKey(key);
+  }
+
+  route('POST', /^\/api\/share$/, async (req) => {
+    limit(req, 'other');
+    const body = await readJson(req, BODY_LIMITS.audio);
+    if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
+    const lesson = cleanLesson(body.lesson);
+    if (!lesson) throw new HttpError(400, 'bad_lesson');
+    const translation = cleanTranslation(body.translation, lesson);
+    if (translation === undefined) throw new HttpError(400, 'bad_lesson');
+    const storyLang = LANGUAGES.includes(body.storyLang) ? body.storyLang : null;
+    const childLang = LANGUAGES.includes(body.childLang) ? body.childLang : null;
+    const elder = ELDERS.includes(body.elder) ? body.elder : null;
+    const nickname = cleanNickname(body.nickname);
+    if (!storyLang || !childLang || !elder || nickname === null) throw new HttpError(400, 'bad_request');
+    const audio = cleanAudio(body.recording);
+    if (audio.error) throw new HttpError(audio.error === 'audio_too_big' ? 413 : 400, audio.error);
+
+    const id = crypto.randomBytes(16).toString('base64url');
+    const ownerKey = crypto.randomBytes(32).toString('base64url');
+    const createdAt = new Date(now());
+    const expiresAt = new Date(createdAt.getTime() + SHARE_DAYS * 24 * 60 * 60 * 1000);
+    await store(() => shares.insert({
+      _id: id, ownerHash: hashKey(ownerKey), createdAt, expiresAt,
+      lesson, translation, storyLang, childLang, elder, nickname,
+      recording: audio.pieces.map((p) => ({ mime: p.mime, buf: p.buf })),
+      result: null,
+    }));
+    return { __status: 201, id, ownerKey, expiresAt: expiresAt.toISOString() };
+  }, PRIVATE);
+
+  // The child's phone opens the story. This only reads; it never makes a lesson.
+  route('GET', /^\/api\/share\/([^/]+)$/, async (req, match) => {
+    limit(req, 'other');
+    const doc = await live(idFrom(match));
+    return {
+      lesson: doc.lesson, translation: doc.translation, storyLang: doc.storyLang, childLang: doc.childLang,
+      elder: doc.elder, nickname: doc.nickname, expiresAt: doc.expiresAt.toISOString(),
+      recording: (doc.recording || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
+    };
+  }, PRIVATE);
+
+  // "Tell Nani": only counts and the time. Never the child's voice or words.
+  route('POST', /^\/api\/share\/([^/]+)\/result$/, async (req, match) => {
+    limit(req, 'other');
+    const id = idFrom(match);
+    const body = await readJson(req, BODY_LIMITS.small);
+    if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
+    const doc = await live(id);
+    const { heard, right, total } = body;
+    const int = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
+    if (!int(total, doc.lesson.questions.length) || total < 1 || !int(right, total) || !int(heard, doc.lesson.words.length)) {
+      throw new HttpError(400, 'bad_request');
+    }
+    const result = { heard, right, total, finishedAt: new Date(now()).toISOString() };
+    const saved = await store(() => shares.setResult(id, result, now()));
+    if (!saved) throw new HttpError(404, 'not_found');
+    return { ok: true };
+  }, PRIVATE);
+
+  route('GET', /^\/api\/share\/([^/]+)\/result$/, async (req, match) => {
+    limit(req, 'other');
+    const doc = await live(idFrom(match));
+    ownerOf(req, doc);
+    return { result: doc.result || null, expiresAt: doc.expiresAt.toISOString() };
+  }, PRIVATE);
+
+  // "Stop sharing", and also used when a story is deleted.
+  route('DELETE', /^\/api\/share\/([^/]+)$/, async (req, match) => {
+    limit(req, 'other');
+    const id = idFrom(match);
+    const doc = await store(() => shares.find(id));
+    if (!doc) throw new HttpError(404, 'not_found');
+    const ownerHash = ownerOf(req, doc);
+    const gone = await store(() => shares.remove(id, ownerHash));
+    if (!gone) throw new HttpError(404, 'not_found');
+    return { ok: true };
+  }, PRIVATE);
+}
+
+module.exports = { addShareRoutes, hashKey, SHARE_DAYS };

@@ -11,6 +11,7 @@
   "license": "ISC",
   "description": "A grandparent's spoken story becomes a picture lesson for a child.",
   "dependencies": {
+    "mongodb": "^7.10.1",
     "sarvamai": "^1.1.25"
   },
   "engines": {

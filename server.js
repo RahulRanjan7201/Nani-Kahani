@@ -85,7 +85,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   }
 
   const routes = [];
-  const route = (method, pattern, handler) => routes.push({ method, pattern, handler });
+  const route = (method, pattern, handler, headers = {}) => routes.push({ method, pattern, handler, headers });
 
   route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled) }));
 
@@ -136,7 +136,12 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     return { audio };
   });
 
-  if (shares) require('./share-routes').addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_LIMITS });
+  if (shares && shares.enabled) {
+    require('./share-routes').addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_LIMITS });
+  } else {
+    const off = async (req) => { req.resume(); throw new HttpError(503, 'sharing_off'); };
+    for (const m of ['GET', 'POST', 'DELETE']) route(m, /^\/api\/share(\/.*)?$/, off, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' });
+  }
 
   function serveStatic(req, res, pathname) {
     if (pathname === '/' || /^\/s\/[^/]*$/.test(pathname)) {
@@ -174,13 +179,13 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
         const out = await r.handler(req, match);
         const status = out && out.__status ? out.__status : 200;
         if (out && out.__status) delete out.__status;
-        send(res, status, out, r.headers || {});
+        send(res, status, out, r.headers);
       } catch (err) {
-        if (err instanceof HttpError) return send(res, err.status, { error: err.code });
-        if (err instanceof SarvamError) return send(res, err.status, { error: err.code });
+        if (err instanceof HttpError) return send(res, err.status, { error: err.code }, r.headers);
+        if (err instanceof SarvamError) return send(res, err.status, { error: err.code }, r.headers);
         // Log only the error type, never request bodies, keys or links.
         console.error('request failed:', err && err.name, err && err.code);
-        send(res, 500, { error: 'server_error' });
+        send(res, 500, { error: 'server_error' }, r.headers);
       }
       return;
     }
@@ -192,7 +197,8 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
 async function main() {
   try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* no .env file: use the real environment */ }
   const sarvam = createSarvam({ apiKey: process.env.SARVAM_API_KEY, baseUrl: process.env.SARVAM_BASE_URL || undefined });
-  const shares = null;
+  const { createShares } = require('./db');
+  const shares = createShares({ uri: process.env.MONGODB_URI });
   const handler = createApp({ sarvam, shares, trustProxy: process.env.TRUST_PROXY === '1' });
   const port = Number(process.env.PORT) || 3000;
   http.createServer(handler).listen(port, () => {
