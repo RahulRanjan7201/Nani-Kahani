@@ -1,0 +1,16 @@
+{
+  "name": "sarvan-ai-hackthon",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "chat": "node --env-file=.env chat.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "sarvamai": "^1.1.25"
+  }
+}
