@@ -1,6 +1,8 @@
 'use strict';
 // Stories written ahead of time. Shown, and labelled as ready-made, when the
 // app could not write a safe new one.
+const fs = require('node:fs');
+const path = require('node:path');
 const { cleanLesson } = require('./lesson');
 
 const pictures = ['tree', 'bird', 'mango', 'moon'];
@@ -22,7 +24,9 @@ const TEXT = {
   },
 };
 
-// Hindi and English only, until the other languages are added and checked.
+// The other languages come from scripts/translate-menus.js.
+try { Object.assign(TEXT, JSON.parse(fs.readFileSync(path.join(__dirname, 'ready-stories.json'), 'utf8')), { 'hi-IN': TEXT['hi-IN'], 'en-IN': TEXT['en-IN'] }); } catch { /* not made yet: Hindi and English */ }
+
 function readyStory(storyLang, childLang) {
   const from = TEXT[storyLang] ? storyLang : 'hi-IN';
   const to = TEXT[childLang] ? childLang : 'en-IN';
@@ -34,7 +38,11 @@ function readyStory(storyLang, childLang) {
     ask: TEXT[lang].ask,
     ...(lang === from ? { idea: TEXT[lang].idea } : {}),
   });
-  return { lesson: build(from), translation: from === to ? null : build(to), storyLang: from, childLang: to };
+  const hindi = TEXT['hi-IN'];
+  return {
+    lesson: build(from), translation: from === to ? null : build(to), storyLang: from, childLang: to,
+    ...(from === 'mai-IN' ? { voice: { pages: hindi.pages, words: hindi.words, ask: hindi.ask } } : {}),
+  };
 }
 
-module.exports = { readyStory };
+module.exports = { readyStory, READY_TEXT: TEXT };

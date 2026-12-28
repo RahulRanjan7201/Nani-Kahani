@@ -29,6 +29,21 @@ and Stars buttons jump between parts, and home shows one card with the next step
 On a phone, home offers to **install** the app (also in **Family**). It then opens
 from its own icon, but still needs the internet to start.
 
+## Languages
+
+Stories, words, questions and sound work in Hindi, English, Bengali, Gujarati,
+Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. Each story is written
+directly in its language and safety-checked in it.
+
+**Maithili** works differently, because Sarvam lists it for speech-to-text and
+translation but not for its chat models or voices. AI writes the story in Hindi, the
+Hindi is safety-checked, and Sarvam-Translate turns it into Maithili. It is read
+aloud in Hindi, and the screen says so.
+
+Menus are in `public/i18n/`, one file per language. `scripts/translate-menus.js`
+makes the missing ones once; without `--run` it only counts the cost. Languages
+under `unchecked` in `index.json` still need a native speaker's check.
+
 The pictures are detailed drawings made for this app, not photos and not made by an
 image model.
 

@@ -4,7 +4,7 @@ const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createSarvam, SarvamError } = require('./sarvam');
-const { cleanText, cleanNickname, LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
+const { cleanText, cleanNickname, cleanTranslation, LANGUAGES, VOICE_LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
 const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, hasBadKeys } = require('./guardrails');
 const { readyStory } = require('./ready-stories');
 const { cleanAudio, MAX_RECORDING_BYTES } = require('./audio');
@@ -123,14 +123,41 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   // then signed, so later requests can prove the server approved it.
   const log = (reason) => console.warn('story blocked:', reason);
   async function approve(write, { storyLang, childLang, written }) {
-    const made = await makeSafely({ write, judge: sarvam.judgeStory, storyLang, childLang, log, now });
+    // The model writes in Hindi where Maithili is wanted (see lesson.js).
+    const viaHindi = (l) => (l === 'mai-IN' ? 'hi-IN' : l);
+    const model = { storyLang: viaHindi(storyLang), childLang: viaHindi(childLang) };
+    const made = await makeSafely({ write: () => write(model), judge: sarvam.judgeStory, ...model, log, now });
     let story;
     if (made.lesson) {
-      let translation = null;
-      try { translation = await sarvam.translateLesson(made.lesson, storyLang, childLang); } catch { translation = null; }
-      // A translation that fails the checks is left out; the story itself passed.
-      if (translation && checkOutput({ ...translation, words: [] }, childLang, childLang)) { log('translation'); translation = null; }
-      story = { lesson: made.lesson, translation, storyLang, childLang, written, ready: false };
+      const from = model.storyLang;
+      const translate = async () => {
+        // A Maithili story comes from Hindi, so its Hindi version is ready.
+        if (storyLang === 'mai-IN' && childLang === 'hi-IN') return cleanTranslation({ ...made.lesson, words: made.lesson.words }, made.lesson);
+        if (storyLang === childLang) return null;
+        let t = null;
+        try { t = await sarvam.translateLesson(made.lesson, from, childLang); } catch { t = null; }
+        // A translation that fails the checks is left out; the story itself passed.
+        const bad = t && checkOutput({ ...t, words: childLang === 'mai-IN' ? t.words.map((w) => ({ word: w.meaning })) : [] }, childLang, childLang);
+        if (bad) { log('translation'); t = null; }
+        return t;
+      };
+      const toMaithili = async () => {
+        let m = null;
+        try { m = await sarvam.toMaithili(made.lesson); } catch { m = null; }
+        if (m && checkOutput(m, 'mai-IN', model.childLang)) { log('translation'); m = null; }
+        return m;
+      };
+      const [translation, maithili] = await Promise.all([translate(), storyLang === 'mai-IN' ? toMaithili() : null]);
+      story = { lesson: made.lesson, translation, storyLang: from, childLang, written, ready: false };
+      if (childLang === 'mai-IN' && translation) story.lesson = { ...made.lesson, words: translation.words };
+      if (maithili) {
+        const { pages, words, ask } = made.lesson;
+        Object.assign(story, { lesson: maithili, storyLang, voice: { pages: pages.map((p) => p.text), words: words.map((w) => w.word), ask: ask || null } });
+        if (translation) translation.words = maithili.words;
+      } else if (storyLang === 'mai-IN') {
+        story.instead = true; // still a good story, but in Hindi
+        if (childLang === 'hi-IN') story.translation = null;
+      }
     } else if (written) {
       story = { ...readyStory(storyLang, childLang), written: true, ready: true };
     } else {
@@ -154,7 +181,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const nickname = cleanNickname(body.nickname);
     if (!transcript || !elder || !childLang || nickname === null) throw new HttpError(400, 'bad_request');
     const ask = { transcript: hideName(transcript, nickname), storyLang, childLang, elder };
-    return approve(() => sarvam.makeLesson(ask), { storyLang, childLang, written: false });
+    return approve((model) => sarvam.makeLesson({ ...ask, ...model }), { storyLang, childLang, written: false });
   });
 
   // The other way to make a lesson: the app writes the story from a topic.
@@ -170,7 +197,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     if (!topic || !elder || !childLang || !storyLang || nickname === null) throw new HttpError(400, 'bad_request');
     if (checkTopic(topic)) { log('topic'); throw new HttpError(422, 'unsafe_topic'); }
     const ask = { topic: hideName(topic, nickname), storyLang, childLang, elder };
-    return approve(() => sarvam.writeStory(ask), { storyLang, childLang, written: true });
+    return approve((model) => sarvam.writeStory({ ...ask, ...model }), { storyLang, childLang, written: true });
   });
 
   // A child's story. Only ids from our own lists: any other field is refused,
@@ -193,7 +220,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     if (!allow(`child:${clientIp(req)}`, CHILD_DAILY.visitor, DAY_MS)) throw new HttpError(429, 'child_limit');
     if (body.share !== undefined && !allow(`child-share:${body.share}`, CHILD_DAILY.share, DAY_MS)) throw new HttpError(429, 'child_limit');
     const scene = describeChoices(choices);
-    return approve(() => sarvam.writeChildStory({ scene, storyLang, childLang }), { storyLang, childLang, written: true });
+    return approve((model) => sarvam.writeChildStory({ scene, ...model }), { storyLang, childLang, written: true });
   });
 
   // Read a word or a page aloud, in the voice picked for the elder.
@@ -203,7 +230,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const body = await readJson(req, BODY_LIMITS.small);
     if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
     const text = cleanText(body.text, 300);
-    const lang = LANGUAGES.includes(body.lang) ? body.lang : null;
+    const lang = VOICE_LANGUAGES.includes(body.lang) ? body.lang : null;
     const elder = body.elder === undefined ? null : ELDERS.includes(body.elder) ? body.elder : false;
     if (!text || !lang || elder === false) throw new HttpError(400, 'bad_request');
     if (!sealer.checkPass(body.pass, text, lang)) throw new HttpError(403, 'not_approved');
@@ -236,7 +263,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     if (!file.startsWith(PUBLIC + path.sep) || !TYPES[path.extname(file)]) return notFound(res);
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) return notFound(res);
-      const cache = file.includes(`${path.sep}fonts${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache';
+      const cache = file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'no-cache';
       res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'content-length': st.size, 'cache-control': cache, ...SECURITY_HEADERS });
       if (req.method === 'HEAD') return res.end();
       fs.createReadStream(file).pipe(res);

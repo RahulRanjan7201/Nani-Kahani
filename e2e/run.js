@@ -866,6 +866,70 @@ async function installing(browser, lang, { base }) {
   return errors;
 }
 
+// Every menu language: the picker, the main screens, and only its own font.
+async function languages(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
+  const read = (l) => JSON.parse(fs.readFileSync(path.join(__dirname, `../public/i18n/${l}.json`), 'utf8'));
+  const { menus } = read('index');
+  const fonts = [];
+  P.on('request', (r) => { if (r.url().endsWith('.woff2')) fonts.push(r.url().split('/').pop()); });
+  P.on('console', (m) => { if (m.type() === 'error') errors.push(`${lang} console: ${m.text()}`); });
+  await P.goto(base + '/');
+  await P.locator('.quilt').waitFor();
+
+  // A Maithili story, heard in Hindi, which the screen says.
+  await btn('Tell a story', 'कहानी सुनाएँ').click();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await P.locator('#w-lang').selectOption('mai-IN');
+  await btn('Write the story', 'कहानी लिखें').click();
+  await P.locator('.lesson-cover').waitFor();
+  await next();
+  await btn('Listen', 'सुनो').click();
+  await P.getByText(t('There is no Maithili voice yet.', 'मैथिली की आवाज़ अभी नहीं है।'), { exact: false }).waitFor();
+  await btn('Listen', 'सुनो').and(P.locator(':enabled')).waitFor();
+  if (fake.last.tts?.language_code !== 'hi-IN') errors.push('the Maithili story was not read in Hindi');
+  await snap(P, '95-maithili-page', lang);
+  await P.locator('.lesson-close').click();
+  await P.locator('.quilt').waitFor();
+
+  // Half of the menus in each run, so both runs together cover them all.
+  await P.locator('#lang-switch').click();
+  if (await P.locator('.lang-pick').count() !== menus.length) errors.push('the picker does not show every menu');
+  await snap(P, '96-languages', lang);
+  await P.keyboard.press('Escape');
+  for (const l of menus.filter((x, i) => x !== lang && i % 2 === (lang === 'en' ? 0 : 1))) {
+    const words = read(l);
+    fonts.length = 0;
+    await P.locator('#lang-switch').click();
+    await P.locator('.lang-pick').nth(menus.indexOf(l)).click();
+    await P.getByRole('heading', { name: words['home.title'] }).waitFor();
+    await snap(P, `97-home-${l}`, lang);
+    await P.locator('.bottombar [data-nav="family"]').click();
+    await P.getByRole('heading', { name: words['family.title'], exact: true }).waitFor();
+    await snap(P, `97-family-${l}`, lang);
+    await P.locator('.bottombar [data-nav="record"]').click();
+    await P.locator('.rec-btn').waitFor();
+    await snap(P, `97-record-${l}`, lang);
+    await P.locator('.btn-write').click();
+    await P.locator('.write').waitFor();
+    await snap(P, `97-write-${l}`, lang);
+    await P.locator('.write .btn-quiet').click();
+    await P.locator('.patch-btn').first().click();
+    await P.locator('.lesson-cover').waitFor();
+    await snap(P, `97-lesson-${l}`, lang);
+    await P.locator('#help').click();
+    await P.locator('dialog.tour').waitFor();
+    await snap(P, `97-tour-${l}`, lang);
+    await P.keyboard.press('Escape');
+    await P.locator('.lesson-close').click();
+    await P.locator('.quilt').waitFor();
+    const others = [...new Set(fonts.filter((f) => f.startsWith('NotoSans')))];
+    if (others.length > 1) errors.push(`${l} loaded ${others.join(', ')}`);
+  }
+  await ctx.close();
+  return errors;
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
   const apps = [];
@@ -885,6 +949,7 @@ async function installing(browser, lang, { base }) {
       call: [calling, () => ({ shares: createMemoryShares() })],
       tour: [touring, () => ({ shares: createMemoryShares() })],
       install: [installing, () => ({ apiKey: '' })],
+      languages: [languages, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],
       name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 4, translate: 9, stt: 9, tts: 9 } }) })],
@@ -901,7 +966,7 @@ async function installing(browser, lang, { base }) {
   const unique = [...new Set(problems)];
   if (unique.length) { console.log(`\nLayout problems (${unique.length}):`); unique.forEach((p) => console.log('  ' + p)); }
   if (errors.length) { console.log(`\nJourney problems (${errors.length}):`); errors.forEach((e) => console.log('  ' + e)); }
-  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker, calling, walkthrough and install checks passed in English and Hindi, with no layout problems.');
+  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker, calling, walkthrough, install and language checks passed in English and Hindi, with no layout problems.');
   if (SHOTS) console.log(`Screenshots: ${OUT}`);
   process.exit(unique.length || errors.length ? 1 : 0);
 })();

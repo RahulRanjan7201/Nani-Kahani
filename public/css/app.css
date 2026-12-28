@@ -15,8 +15,8 @@
   --leaf-l: #dcebd3;
   --marigold-l: #fcebbd;
   --pale-l: #e6f0f8;
-  --head: 'Baloo 2', 'Noto Sans Devanagari', system-ui, sans-serif;
-  --body: 'Mukta', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --head: 'Baloo 2', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Gurmukhi', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --body: 'Mukta', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Oriya', 'Noto Sans Gurmukhi', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif;
   --stitch: 2px dashed var(--ink);
   --radius: 14px;
   --gap: 12px;
@@ -112,6 +112,11 @@ svg { display: block; }
 }
 .bottombar a[aria-current="page"], .topnav a[aria-current="page"] { background: var(--marigold-l); outline: 2px dashed var(--ink); outline-offset: -5px; }
 body.no-nav .bottombar, body.no-nav .topnav { display: none !important; }
+/* Long words in some languages: icon over word, so three tabs still fit. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .topnav a { flex-direction: column !important; gap: 2px !important; padding: 4px 8px !important; font-size: .9rem !important; }
+}
+.bottombar a { min-width: 0; overflow-wrap: anywhere; }
 /* A focused field always scrolls clear of the bottom bar, also with the phone keyboard open. */
 html { scroll-padding-bottom: calc(var(--nav-h) + var(--safe-b) + 24px); scroll-padding-top: 16px; }
 
@@ -198,6 +203,12 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .next-card p { display: grid; gap: 2px; margin: 0; line-height: 1.3; }
 .next-idea { font-weight: 700; }
 .next-card .btn { grid-column: 1 / -1; }
+
+/* ---------- language choice: the phone's own fonts, so no other font loads ---------- */
+.lang-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.lang-pick { font-family: system-ui, sans-serif; }
+.lang-pick[aria-pressed="true"] { background: var(--marigold-l); border-style: dashed; }
+.voice-note { margin: 0; }
 
 /* ---------- install ---------- */
 .install-card { display: grid; grid-template-columns: 64px 1fr; gap: 10px 14px; align-items: center; margin-bottom: 20px; padding: 14px; background: var(--pale-l); border: 2px dashed var(--ink); border-radius: var(--radius); box-shadow: var(--lift); }
@@ -296,12 +307,13 @@ fieldset.choices legend { width: 100%; }
 .lesson-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .lesson-close { padding-left: 4px; padding-right: 12px; }
 .lesson-progress { margin: 0 0 0 auto; font-size: 1rem; color: var(--ink-2); }
-.sections { flex-basis: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.sections { flex-basis: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .section {
   display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; min-height: 64px; padding: 6px 4px;
   font-family: var(--head); font-weight: 600; font-size: .95rem; line-height: 1.1; color: var(--ink);
   background: var(--paper); border: 2px solid transparent; border-radius: 12px; cursor: pointer; touch-action: manipulation;
 }
+.section-name { max-width: 100%; overflow-wrap: anywhere; }
 .section .icon { width: 24px; height: 24px; }
 .section[aria-current] { background: var(--marigold-l); border: 2px dashed var(--ink); font-weight: 700; }
 .section:disabled { color: var(--ink-2); background: transparent; cursor: default; }
@@ -343,7 +355,7 @@ fieldset.choices legend { width: 100%; }
   padding: 10px max(16px, calc((100vw - var(--page)) / 2 + 16px)) calc(10px + var(--safe-b));
   background: var(--cream); border-top: var(--stitch);
 }
-.lesson-nav .btn { min-width: 128px; }
+.lesson-nav .btn { min-width: min(128px, 40vw); }
 .lesson-nav .nav-next { margin-left: auto; flex-direction: row-reverse; }
 
 /* finish: the new patch is stitched into the quilt */

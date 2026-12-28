@@ -1,307 +1,73 @@
-// Every word on screen, in English and Hindi. Short, everyday words.
+// Every word on screen lives in /i18n/<language>.json. English is always
+// loaded too: it fills in for anything missing. index.json lists the menus.
 
-const en = {
-  app: 'Nani-Kahani',
-  langSwitch: 'हिंदी', langSwitchLabel: 'हिंदी में देखें',
-  'nav.label': 'Main', 'nav.quilt': 'Quilt', 'nav.tell': 'Tell a story', 'nav.family': 'Family',
-  'home.title': 'Your story quilt', 'home.tell': 'Tell a story', 'home.sample': 'Try a sample story',
-  'home.empty': 'Your first story goes here', 'home.emptyHint': 'Tap to start',
-  'home.loading': 'Opening your quilt…',
-  'home.storageError': 'This phone could not open your stories.', 'home.storageHelp': 'Close other tabs of this app and try again.',
-  'status.notSent': 'Not sent', 'status.sent': 'Sent', 'status.finishedBy': 'Finished by {name}', 'status.finished': 'Finished',
-  'record.title': 'Tell a story', 'record.ideas': 'Need an idea? Talk about…',
-  'record.idea1': 'A game you played as a child', 'record.idea2': 'A festival you loved', 'record.idea3': 'A food you love',
-  'record.start': 'Start', 'record.startLabel': 'Start recording', 'record.stop': 'Finish story',
-  'record.hint': 'Speak for up to 2 minutes.', 'record.listening': 'Listening. Tap “Finish story” at the end.',
-  'record.timer': '{time} of 2:00', 'record.level': 'Your voice', 'record.cancel': 'Cancel',
-  'record.dropTitle': 'Delete this recording?', 'record.dropText': 'We are still recording.', 'record.keep': 'Keep recording', 'record.drop': 'Delete',
-  'record.micError': 'We need the microphone to hear your story.', 'record.micHelp': 'Allow the microphone, then try again.',
-  'record.unsupported': 'This browser cannot record.', 'record.unsupportedHelp': 'Please open this page in Chrome.',
-  'record.tooShort': 'That was very short.', 'record.tooShortHelp': 'Tell a little more, at least 5 seconds.',
-  'write.open': 'Write a story for me', 'write.title': 'The app writes a story',
-  'write.intro': 'Pick an idea or write your own. The app writes a short story the way a grandparent tells it, and reads it in a computer voice.',
-  'write.ideas': 'What should it be about?',
-  'write.idea1': 'A clever parrot in the mango tree', 'write.idea2': 'Diwali night in the village', 'write.idea3': 'A kite that flew to the moon',
-  'write.own': 'Or your own idea', 'write.ownHint': 'A few words are enough.', 'write.lang': 'Language of the story',
-  'write.go': 'Write the story', 'write.need': 'Pick an idea, or write one.',
-  'make.write': 'Writing the story and questions',
-  'written.label': 'Written by the app · computer voice', 'written.tag': 'App story',
-  'written.from': 'A story {elder} picked for you',
-  'lesson.readAloud': 'Listen',
-  'send.consentWritten': 'This uploads the story. Anyone with the link can open it for 7 days.',
-  'make.title': 'Making the lesson', 'make.step1': 'Hearing your story', 'make.step2': 'Making pictures and questions',
-  'make.wait': 'This takes about a minute. Please keep this page open.', 'make.done': 'Done', 'make.now': 'Now', 'make.next': 'Then',
-  'err.noSpeech': 'We could not hear the story.', 'err.noSpeechHelp': 'Hold the phone close and speak again.',
-  'err.offline': 'No internet', 'err.offlineHelp': 'Keep this page open. Connect to the internet and try again.',
-  'err.busy': 'Too many tries just now.', 'err.busyHelp': 'Wait a minute and try again.',
-  'err.failed': 'Something went wrong.', 'err.failedHelp': 'Please try again.',
-  'err.dailyLimit': 'The app has done all it can today.', 'err.dailyLimitHelp': 'Please come back tomorrow. Your saved stories still open.',
-  'err.noCredits': 'The app is resting right now.', 'err.noCreditsHelp': 'Please try again later. Your saved stories still open.',
-  'err.noKey': 'Lessons cannot be made right now.', 'err.noKeyHelp': 'The app is not set up yet. Please try later.',
-  'action.tryAgain': 'Try again', 'action.recordAgain': 'Record again', 'action.home': 'Go to quilt',
-  'lesson.back': 'Back', 'lesson.next': 'Next', 'lesson.close': 'Close', 'lesson.listen': 'Hear {elder}', 'lesson.stopListen': 'Stop listening',
-  'lesson.page': 'Page {n} of {total}', 'lesson.newWord': 'New word', 'lesson.hearIt': 'Hear it', 'lesson.heard': 'Heard',
-  'lesson.question': 'Question {n} of {total}', 'lesson.right': 'Well done! You got a star.',
-  'lesson.wrong': 'Nice try! Think once more.', 'lesson.reveal': 'The answer is: {answer}',
-  'lesson.sayIt': 'Say it', 'lesson.sayStop': 'Done', 'lesson.sayListening': 'Listening…', 'lesson.sayMiss': 'I did not catch that. Tap your answer.',
-  'lesson.progress': 'Step {n} of {total}', 'lesson.ready': 'Your lesson is ready!',
-  'finish.title': 'Story finished!', 'finish.stars': 'You got {n} of {total} stars', 'finish.tell': 'Tell {elder}',
-  'finish.sending': 'Sending…', 'finish.told': 'Done! {elder} will see your stars.', 'finish.sendFail': 'Could not send. Check the internet and try again.',
-  'finish.again': 'Read again', 'finish.sample': 'This was a sample story. Ask your family to send you one.',
-  'err.topic': 'Let us pick a gentler idea.', 'err.topicHelp': 'This one does not suit a story for small children. Please choose another.',
-  'err.notSafe': 'We could not make a lesson from this story.', 'err.notSafeHelp': 'The safety check did not pass. Try again, or tell a different story.',
-  'err.oldStory': 'This story was made with an older version.', 'err.oldStoryHelp': 'This story was made with an older version of the app. Please make it again.',
-  'action.otherTopic': 'Choose another idea',
-  'ready.label': 'Ready-made story · computer voice', 'ready.note': 'We could not write a safe new story this time, so here is a ready-made one.',
-  'draft.title': 'Your recording', 'draft.status': 'Lesson not made yet · {date}', 'draft.text': 'This recording is saved on this phone. Its lesson is not made yet.',
-  'draft.make': 'Make the lesson', 'draft.delete': 'Delete recording', 'draft.deleteText': 'It cannot be brought back.', 'draft.keep': 'Keep it',
-  'draft.kept': 'Your recording is safe on this phone. You will find it on your quilt.',
-  'finish.sampleHome': 'This was a sample story. Now tell one of your own!',
-  'finish.patch': 'A new patch for the quilt',
-  'gift.from': 'A story from {elder}', 'gift.for': 'For {name}', 'gift.open': 'Open',
-  'gift.loading': 'Opening your story…', 'gift.gone': 'This story link has ended.',
-  'gift.goneHelp': 'Links work for 7 days. Ask your family for a new one.', 'gift.sample': 'Read a sample story',
-  'gift.offline': 'No internet', 'gift.offlineHelp': 'Connect to the internet to open your story.',
-  'send.title': 'Send to child', 'send.button': 'Send to child',
-  'send.consent': 'This uploads the story and your recording. Anyone with the link can open it for 7 days.',
-  'send.nameTitle': 'Who is this story for?', 'send.nameNext': 'Continue', 'send.nameSkip': 'Send without a name', 'send.nameNeed': 'Write a name, or choose “Send without a name”.',
-  'send.send': 'Send', 'send.cancel': 'Cancel', 'send.sending': 'Sending…',
-  'send.ready': 'The link is ready.', 'send.readyFor': 'The link is ready. Send it to {name}.',
-  'send.whatsapp': 'Send on WhatsApp', 'send.copy': 'Copy link', 'send.copied': 'Copied', 'send.done': 'Done',
-  'send.fail': 'Could not send. Check the internet and try again.', 'send.unavailable': 'Sending is not working right now. Please try later.',
-  'send.tooBig': 'The recording is too long to send. Please record a shorter story.',
-  'send.copyFail': 'Could not copy. Press and hold the link to copy it.',
-  'send.message': 'A story from {elder} for {name}: {link}', 'send.messageNoName': 'A story from {elder}: {link}',
-  'send.until': 'The link works until {date}.', 'send.link': 'Story link',
-  'share.stop': 'Stop sharing', 'share.stopped': 'Sharing stopped.', 'share.stopFail': 'Could not stop sharing. Check the internet and try again.',
-  'share.stopConfirm': 'Stop sharing? The link will stop working.', 'share.stopYes': 'Stop sharing',
-  'story.delete': 'Delete story', 'story.deleteConfirm': 'Delete this story from this phone?',
-  'story.deleteShared': 'The link will stop working too.', 'story.deleteYes': 'Delete', 'story.deleted': 'Story deleted.',
-  'story.deleteFail': 'Could not stop the link, so the story was not deleted. Check the internet and try again.',
-  'family.title': 'Family', 'family.intro': 'These details go on every story.',
-  'family.elder': 'Who is telling the story?', 'family.child': "Child's name", 'family.childHint': 'A pet name is fine.',
-  'family.childLang': 'Language the child reads', 'family.appLang': 'App language', 'family.save': 'Save', 'family.saved': 'Saved',
-  'call.ask': 'Ask {elder}:', 'call.hear': 'Hear the question', 'call.default': 'What did you love to play when you were little?',
-  'call.button': 'Call {elder}', 'call.tellStory': 'Tell {elder} this story', 'call.change': 'Change the number',
-  'call.title': 'Ask a grown-up', 'call.text': 'This part is for a grown-up. The number stays only on this phone. We never send it anywhere.',
-  'call.number': 'Phone number of {elder}', 'call.hint': 'With + and the country code if you live abroad.', 'call.bad': 'Please check the number. It needs 8 to 15 digits.', 'call.remove': 'Remove the number',
-  'idea.label': "Tomorrow's story idea:", 'idea.short': 'Tomorrow:', 'idea.tell': 'Tell this story',
-  'maker.open': 'Make a story', 'maker.who': 'Who?', 'maker.where': 'Where?', 'maker.what': 'What happens?', 'maker.go': 'Make it',
-  'maker.wait': 'Stitching your story…', 'maker.waitHelp': 'This can take a minute.', 'maker.mine': 'My stories', 'maker.another': 'Make another story',
-  'maker.rest': 'No new stories right now.', 'maker.restHelp': 'You can hear your old ones again.', 'maker.restNone': 'Come back tomorrow for a new one.',
-  'maker.fail': 'The story did not come out.', 'maker.failHelp': 'Please try again.', 'maker.backStory': 'Go back',
-  'made.label': 'Made by AI, computer voice', 'made.ready': 'We could not make your story this time. Here is a ready-made one.',
-  'listen.play': 'Play', 'listen.pause': 'Pause', 'listen.whole': 'Listen to the whole story',
-  'family.make': 'Let the child make AI stories', 'family.makeHint': 'After your story, the child can pick pictures and AI makes a new story. Up to 3 a day. This counts for links you send from now on.',
-  'ch.elephant': 'Elephant', 'ch.parrot': 'Parrot', 'ch.girl': 'Girl', 'ch.boy': 'Boy', 'ch.grandmother': 'Grandmother', 'ch.cloud': 'Cloud', 'ch.village': 'Village', 'ch.river': 'River', 'ch.train': 'Train', 'ch.mango_garden': 'Mango garden', 'ch.fair': 'Fair', 'ch.moonlit_roof': 'Moonlit roof', 'ch.finds_lost': 'Lost thing', 'ch.makes_friend': 'New friend', 'ch.helps': 'Helping', 'ch.shares': 'Sharing', 'ch.tries_again': 'Try again', 'ch.festival': 'Festival', 'ch.surprise': 'Surprise me!',
-  'install.title': 'Put Nani-Kahani on your phone', 'install.text': 'It opens from its own icon, like any app. No app store needed.',
-  'install.button': 'Install', 'install.later': 'Not now', 'install.where': 'You can install it later from Family.', 'install.done': 'Installed! Look for the Nani-Kahani icon.',
-  'install.other1': 'Open the browser menu (⋮).', 'install.other2': 'Tap “Install app” or “Add to Home screen”.', 'install.other3': 'Tap “Install” or “Add”.',
-  'install.apple1': 'Tap the Share button. It may be inside the ••• menu.', 'install.apple2': 'Tap “Add to Home Screen”.', 'install.apple3': 'Tap “Add”.',
-  'install.appleNote': 'Stories already made in this browser may not show in the installed app. You can still open them here.',
-  help: 'Help', 'parts.label': 'Parts of the lesson', 'parts.story': 'Story', 'parts.words': 'Words', 'parts.quiz': 'Quiz', 'parts.stars': 'Stars',
-  'step.head': 'Next step', 'step.draft': 'Your recording is waiting.', 'step.send': 'Your newest story is ready to send.', 'step.sendTo': 'Your newest story is ready for {name}.',
-  'step.finished': 'The child has heard your story! Next, tell this one:', 'step.finishedBy': '{name} has heard your story! Next, tell this one:',
-  'family.tips': 'Show the walkthrough', 'family.tipsHint': 'Short tips when you open a screen for the first time. The Help button always works.',
-  'tour.count': '{n} of {total}', 'tour.skip': 'Skip', 'tour.done': 'Got it', 'tour.off': 'Tips are off. Tap Help to see them again.',
-  'tour.tell': 'Tell your story here', 'tour.tell.text': 'Tap, then talk as you would to your grandchild.',
-  'tour.sample': 'See a sample first', 'tour.sample.text': 'This is what the child will see and hear.',
-  'tour.nextStep': 'What to do next', 'tour.nextStep.text': 'This card always shows your next step.',
-  'tour.quilt': 'Your story quilt', 'tour.quilt.text': 'Each story becomes a patch. Tap a patch to open it.',
-  'tour.family': 'Your family', 'tour.family.text': "Add the child's name and the language they read.",
-  'tour.help': 'Need help?', 'tour.help.text': 'Tap here to see the tips again.',
-  'tour.ideas': 'Not sure what to tell?', 'tour.ideas.text': 'Pick any of these and start talking.',
-  'tour.record': 'Tap to start', 'tour.record.text': 'Speak for up to 2 minutes. Tap again when the story ends.',
-  'tour.write': 'Not in the mood to talk?', 'tour.write.text': 'The app can write a story for you.',
-  'tour.pickIdea': 'Pick an idea', 'tour.pickIdea.text': 'The story will be about this.',
-  'tour.ownIdea': 'Or use your own', 'tour.ownIdea.text': 'A few words are enough.',
-  'tour.writeGo': 'Then tap here', 'tour.writeGo.text': 'The story takes about a minute.',
-  'tour.elder': 'Who are you?', 'tour.elder.text': 'The child sees this name on the story.',
-  'tour.name': 'Who is it for?', 'tour.name.text': 'A pet name is fine.',
-  'tour.childLang': "The child's language", 'tour.childLang.text': 'The story is also shown in this language.',
-  'tour.save': 'Save at the end', 'tour.save.text': 'Changes count only after you tap this.',
-  'tour.sections': 'Jump to any part', 'tour.sections.text': 'Story, words and quiz. Stars open after the quiz.',
-  'tour.send': 'Send it to the child', 'tour.send.text': 'You get a link to share on WhatsApp.',
-  'tour.hear': 'Hear your own voice', 'tour.hear.text': 'The child hears this recording too.',
-  'tour.read': 'Listen to this page', 'tour.read.text': 'A computer voice reads it.',
-  'tour.next': 'See the lesson', 'tour.next.text': 'Tap Next to turn the page.',
-  'tour.cWhole': 'Listen to the story', 'tour.cWhole.text': 'The pages turn by themselves.',
-  'tour.cHear': 'Tap to listen', 'tour.cHear.text': 'You can hear it as often as you like.',
-  'tour.cAnswer': 'Tap your answer', 'tour.cAnswer.text': 'Get it right and win a star!',
-  'tour.cSections': 'Go anywhere', 'tour.cSections.text': 'Tap a part to jump there.',
-  'tour.cNext': 'Go on', 'tour.cNext.text': 'Tap here for the next page.',
-  'tour.cPick': 'Pick a picture', 'tour.cPick.text': 'Tap the one you like. You will hear its name.',
-  'tour.cSurprise': 'Cannot choose?', 'tour.cSurprise.text': 'Tap this and we will pick for you.',
-  'dialog.close': 'Close',
-  'offline.banner': 'No internet. Stories on this phone still open.',
+// Each language in its own script. The key is the menu language; `code` is
+// what Sarvam calls it.
+export const LANGUAGES = {
+  hi: 'हिंदी', en: 'English', bn: 'বাংলা', gu: 'ગુજરાતી', kn: 'ಕನ್ನಡ', ml: 'മലയാളം', mr: 'मराठी',
+  od: 'ଓଡ଼ିଆ', pa: 'ਪੰਜਾਬੀ', ta: 'தமிழ்', te: 'తెలుగు', mai: 'मैथिली',
 };
-
-const hi = {
-  app: 'नानी-कहानी',
-  langSwitch: 'English', langSwitchLabel: 'View in English',
-  'nav.label': 'मुख्य', 'nav.quilt': 'रज़ाई', 'nav.tell': 'कहानी सुनाएँ', 'nav.family': 'परिवार',
-  'home.title': 'आपकी कहानियों की रज़ाई', 'home.tell': 'कहानी सुनाएँ', 'home.sample': 'नमूना कहानी देखें',
-  'home.empty': 'आपकी पहली कहानी यहाँ आएगी', 'home.emptyHint': 'शुरू करने के लिए छुएँ',
-  'home.loading': 'रज़ाई खुल रही है…',
-  'home.storageError': 'इस फ़ोन पर कहानियाँ नहीं खुलीं।', 'home.storageHelp': 'इस ऐप के बाकी टैब बंद करके फिर कोशिश करें।',
-  'status.notSent': 'नहीं भेजी', 'status.sent': 'भेज दी', 'status.finishedBy': '{name} ने पूरी की', 'status.finished': 'पूरी हुई',
-  'record.title': 'कहानी सुनाएँ', 'record.ideas': 'क्या सुनाएँ? इनमें से कुछ…',
-  'record.idea1': 'बचपन का कोई खेल', 'record.idea2': 'कोई प्यारा त्योहार', 'record.idea3': 'आपका मनपसंद खाना',
-  'record.start': 'शुरू करें', 'record.startLabel': 'रिकॉर्डिंग शुरू करें', 'record.stop': 'कहानी पूरी हुई',
-  'record.hint': 'दो मिनट तक बोलें।', 'record.listening': 'हम सुन रहे हैं। आख़िर में “कहानी पूरी हुई” दबाएँ।',
-  'record.timer': '{time} / 2:00', 'record.level': 'आपकी आवाज़', 'record.cancel': 'रद्द करें',
-  'record.dropTitle': 'यह रिकॉर्डिंग हटाएँ?', 'record.dropText': 'रिकॉर्डिंग अभी चल रही है।', 'record.keep': 'रिकॉर्डिंग जारी रखें', 'record.drop': 'हटाएँ',
-  'record.micError': 'कहानी सुनने के लिए माइक चाहिए।', 'record.micHelp': 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।',
-  'record.unsupported': 'यह ब्राउज़र रिकॉर्ड नहीं कर सकता।', 'record.unsupportedHelp': 'कृपया यह पेज Chrome में खोलें।',
-  'record.tooShort': 'यह बहुत छोटी थी।', 'record.tooShortHelp': 'थोड़ा और बताइए, कम से कम 5 सेकंड।',
-  'write.open': 'मेरे लिए कहानी लिखो', 'write.title': 'ऐप कहानी लिखेगा',
-  'write.intro': 'कोई विचार चुनें या अपना लिखें। ऐप नानी-दादी के अंदाज़ में छोटी कहानी लिखेगा और कंप्यूटर की आवाज़ में पढ़कर सुनाएगा।',
-  'write.ideas': 'कहानी किस बारे में हो?',
-  'write.idea1': 'आम के पेड़ का चतुर तोता', 'write.idea2': 'गाँव में दिवाली की रात', 'write.idea3': 'चाँद तक उड़ी पतंग',
-  'write.own': 'या अपना विचार', 'write.ownHint': 'कुछ शब्द काफ़ी हैं।', 'write.lang': 'कहानी की भाषा',
-  'write.go': 'कहानी लिखें', 'write.need': 'कोई विचार चुनें, या लिखें।',
-  'make.write': 'कहानी और सवाल लिख रहे हैं',
-  'written.label': 'ऐप ने लिखी · कंप्यूटर की आवाज़', 'written.tag': 'ऐप की कहानी',
-  'written.from': '{elder} ने तुम्हारे लिए चुनी कहानी',
-  'lesson.readAloud': 'सुनो',
-  'send.consentWritten': 'इससे कहानी अपलोड होगी। जिसके पास लिंक होगा, वह इसे 7 दिन तक खोल सकेगा।',
-  'make.title': 'पाठ बन रहा है', 'make.step1': 'आपकी कहानी सुन रहे हैं', 'make.step2': 'चित्र और सवाल बना रहे हैं',
-  'make.wait': 'इसमें लगभग एक मिनट लगता है। यह पेज खुला रखें।', 'make.done': 'हो गया', 'make.now': 'अभी', 'make.next': 'फिर',
-  'err.noSpeech': 'कहानी सुनाई नहीं दी।', 'err.noSpeechHelp': 'फ़ोन पास रखकर फिर से बोलें।',
-  'err.offline': 'इंटरनेट नहीं है', 'err.offlineHelp': 'यह पेज खुला रखें। इंटरनेट जोड़कर फिर कोशिश करें।',
-  'err.busy': 'अभी बहुत कोशिशें हो गईं।', 'err.busyHelp': 'एक मिनट रुककर फिर कोशिश करें।',
-  'err.failed': 'कुछ गड़बड़ हो गई।', 'err.failedHelp': 'कृपया फिर कोशिश करें।',
-  'err.dailyLimit': 'आज के लिए ऐप का काम पूरा हो गया।', 'err.dailyLimitHelp': 'कृपया कल फिर आइए। आपकी सहेजी कहानियाँ फिर भी खुलेंगी।',
-  'err.noCredits': 'ऐप अभी आराम कर रहा है।', 'err.noCreditsHelp': 'कृपया बाद में फिर कोशिश करें। आपकी सहेजी कहानियाँ फिर भी खुलेंगी।',
-  'err.noKey': 'अभी पाठ नहीं बन सकता।', 'err.noKeyHelp': 'ऐप अभी तैयार नहीं है। बाद में कोशिश करें।',
-  'action.tryAgain': 'फिर कोशिश करें', 'action.recordAgain': 'फिर से रिकॉर्ड करें', 'action.home': 'रज़ाई पर जाएँ',
-  'lesson.back': 'पीछे', 'lesson.next': 'आगे', 'lesson.close': 'बंद करें', 'lesson.listen': '{elder} को सुनें', 'lesson.stopListen': 'सुनना रोकें',
-  'lesson.page': 'पन्ना {n} / {total}', 'lesson.newWord': 'नया शब्द', 'lesson.hearIt': 'सुनो', 'lesson.heard': 'सुन लिया',
-  'lesson.question': 'सवाल {n} / {total}', 'lesson.right': 'शाबाश! तुम्हें एक तारा मिला।',
-  'lesson.wrong': 'अच्छी कोशिश! एक बार और सोचो।', 'lesson.reveal': 'जवाब है: {answer}',
-  'lesson.sayIt': 'बोलकर बताओ', 'lesson.sayStop': 'हो गया', 'lesson.sayListening': 'सुन रहे हैं…', 'lesson.sayMiss': 'समझ नहीं आया। अपना जवाब छुओ।',
-  'lesson.progress': 'कदम {n} / {total}', 'lesson.ready': 'आपका पाठ तैयार है!',
-  'finish.title': 'कहानी पूरी हुई!', 'finish.stars': 'तुम्हें {total} में से {n} तारे मिले', 'finish.tell': '{elder} को बताओ',
-  'finish.sending': 'भेज रहे हैं…', 'finish.told': 'हो गया! तारे {elder} को भेज दिए।', 'finish.sendFail': 'नहीं भेज पाए। इंटरनेट देखकर फिर कोशिश करो।',
-  'finish.again': 'फिर से पढ़ो', 'finish.sample': 'यह एक नमूना कहानी थी। अपने परिवार से कहानी भेजने को कहो।',
-  'err.topic': 'कोई प्यारा-सा विचार चुनें।', 'err.topicHelp': 'यह विचार छोटे बच्चों की कहानी के लिए ठीक नहीं है। कृपया दूसरा चुनें।',
-  'err.notSafe': 'इस कहानी से पाठ नहीं बन पाया।', 'err.notSafeHelp': 'सुरक्षा जाँच पूरी नहीं हुई। फिर कोशिश करें, या दूसरी कहानी सुनाएँ।',
-  'err.oldStory': 'यह कहानी ऐप के पुराने रूप में बनी थी।', 'err.oldStoryHelp': 'यह कहानी ऐप के पुराने रूप में बनी थी। कृपया इसे फिर से बनाएँ।',
-  'action.otherTopic': 'दूसरा विचार चुनें',
-  'ready.label': 'पहले से लिखी कहानी · कंप्यूटर की आवाज़', 'ready.note': 'इस बार नई सुरक्षित कहानी नहीं बन पाई, इसलिए यह पहले से लिखी कहानी है।',
-  'draft.title': 'आपकी रिकॉर्डिंग', 'draft.status': 'पाठ अभी नहीं बना · {date}', 'draft.text': 'यह रिकॉर्डिंग इस फ़ोन पर सहेजी है। इसका पाठ अभी नहीं बना।',
-  'draft.make': 'पाठ बनाएँ', 'draft.delete': 'रिकॉर्डिंग हटाएँ', 'draft.deleteText': 'इसे वापस नहीं लाया जा सकेगा।', 'draft.keep': 'रहने दें',
-  'draft.kept': 'आपकी रिकॉर्डिंग इस फ़ोन पर सुरक्षित है। यह आपकी रज़ाई पर मिलेगी।',
-  'finish.sampleHome': 'यह एक नमूना कहानी थी। अब अपनी कहानी सुनाइए!',
-  'finish.patch': 'रज़ाई का नया टुकड़ा',
-  'gift.from': '{elder} की कहानी', 'gift.for': '{name} के लिए', 'gift.open': 'खोलो',
-  'gift.loading': 'कहानी खुल रही है…', 'gift.gone': 'इस कहानी का लिंक बंद हो गया है।',
-  'gift.goneHelp': 'लिंक 7 दिन चलता है। परिवार से नया लिंक माँगें।', 'gift.sample': 'नमूना कहानी पढ़ें',
-  'gift.offline': 'इंटरनेट नहीं है', 'gift.offlineHelp': 'कहानी खोलने के लिए इंटरनेट जोड़ें।',
-  'send.title': 'बच्चे को भेजें', 'send.button': 'बच्चे को भेजें',
-  'send.consent': 'इससे कहानी और आपकी आवाज़ अपलोड होगी। जिसके पास लिंक होगा, वह इसे 7 दिन तक खोल सकेगा।',
-  'send.nameTitle': 'यह कहानी किसके लिए है?', 'send.nameNext': 'आगे बढ़ें', 'send.nameSkip': 'बिना नाम के भेजें', 'send.nameNeed': 'नाम लिखें, या “बिना नाम के भेजें” चुनें।',
-  'send.send': 'भेजें', 'send.cancel': 'रद्द करें', 'send.sending': 'भेज रहे हैं…',
-  'send.ready': 'लिंक तैयार है।', 'send.readyFor': 'लिंक तैयार है। इसे {name} को भेजें।',
-  'send.whatsapp': 'WhatsApp पर भेजें', 'send.copy': 'लिंक कॉपी करें', 'send.copied': 'कॉपी हो गया', 'send.done': 'हो गया',
-  'send.fail': 'नहीं भेज पाए। इंटरनेट देखकर फिर कोशिश करें।', 'send.unavailable': 'अभी भेजना काम नहीं कर रहा। बाद में कोशिश करें।',
-  'send.tooBig': 'रिकॉर्डिंग भेजने के लिए बहुत लंबी है। छोटी कहानी रिकॉर्ड करें।',
-  'send.copyFail': 'कॉपी नहीं हुआ। लिंक को दबाकर रखें और कॉपी करें।',
-  'send.message': '{elder} की कहानी, {name} के लिए: {link}', 'send.messageNoName': '{elder} की कहानी: {link}',
-  'send.until': 'लिंक {date} तक चलेगा।', 'send.link': 'कहानी का लिंक',
-  'share.stop': 'भेजना बंद करें', 'share.stopped': 'भेजना बंद हो गया।', 'share.stopFail': 'भेजना बंद नहीं हुआ। इंटरनेट देखकर फिर कोशिश करें।',
-  'share.stopConfirm': 'भेजना बंद करें? लिंक काम करना बंद कर देगा।', 'share.stopYes': 'भेजना बंद करें',
-  'story.delete': 'कहानी हटाएँ', 'story.deleteConfirm': 'यह कहानी इस फ़ोन से हटाएँ?',
-  'story.deleteShared': 'लिंक भी काम करना बंद कर देगा।', 'story.deleteYes': 'हटाएँ', 'story.deleted': 'कहानी हट गई।',
-  'story.deleteFail': 'लिंक बंद नहीं हुआ, इसलिए कहानी नहीं हटी। इंटरनेट देखकर फिर कोशिश करें।',
-  'family.title': 'परिवार', 'family.intro': 'ये बातें हर कहानी पर लिखी जाएँगी।',
-  'family.elder': 'कहानी कौन सुना रहा है?', 'family.child': 'बच्चे का नाम', 'family.childHint': 'घर का नाम भी चलेगा।',
-  'family.childLang': 'बच्चा कौन-सी भाषा पढ़ता है', 'family.appLang': 'ऐप की भाषा', 'family.save': 'सहेजें', 'family.saved': 'सहेज लिया',
-  'call.ask': '{elder} से पूछो:', 'call.hear': 'सवाल सुनो', 'call.default': 'बचपन में आपको क्या खेलना पसंद था?',
-  'call.button': '{elder} को फ़ोन करो', 'call.tellStory': '{elder} को यह कहानी सुनाओ', 'call.change': 'नंबर बदलें',
-  'call.title': 'किसी बड़े को बुलाओ', 'call.text': 'यह हिस्सा बड़ों के लिए है। नंबर सिर्फ़ इस फ़ोन पर रहेगा। हम इसे कहीं नहीं भेजते।',
-  'call.number': '{elder} का फ़ोन नंबर', 'call.hint': 'विदेश में रहते हैं तो + और देश का कोड भी लिखें।', 'call.bad': 'कृपया नंबर देखें। इसमें 8 से 15 अंक होने चाहिए।', 'call.remove': 'नंबर हटाएँ',
-  'idea.label': 'अगली कहानी के लिए:', 'idea.short': 'अगली कहानी:', 'idea.tell': 'यह कहानी सुनाएँ',
-  'maker.open': 'कहानी बनाओ', 'maker.who': 'कौन?', 'maker.where': 'कहाँ?', 'maker.what': 'क्या होता है?', 'maker.go': 'बनाओ',
-  'maker.wait': 'तुम्हारी कहानी सिल रहे हैं…', 'maker.waitHelp': 'इसमें एक मिनट लग सकता है।', 'maker.mine': 'मेरी कहानियाँ', 'maker.another': 'एक और कहानी बनाओ',
-  'maker.rest': 'अभी नई कहानी नहीं बनेगी।', 'maker.restHelp': 'पुरानी कहानियाँ फिर सुन सकते हो।', 'maker.restNone': 'नई कहानी के लिए कल आना।',
-  'maker.fail': 'कहानी नहीं बन पाई।', 'maker.failHelp': 'फिर से कोशिश करो।', 'maker.backStory': 'वापस जाओ',
-  'made.label': 'AI ने बनाई, कंप्यूटर की आवाज़', 'made.ready': 'इस बार तुम्हारी कहानी नहीं बन पाई। यह पहले से लिखी कहानी है।',
-  'listen.play': 'सुनो', 'listen.pause': 'रुको', 'listen.whole': 'पूरी कहानी सुनो',
-  'family.make': 'बच्चा AI से कहानी बना सके', 'family.makeHint': 'आपकी कहानी के बाद बच्चा चित्र चुनेगा और AI नई कहानी बनाएगा। दिन में 3 तक। यह अब से भेजे लिंक पर लागू होगा।',
-  'ch.elephant': 'हाथी', 'ch.parrot': 'तोता', 'ch.girl': 'लड़की', 'ch.boy': 'लड़का', 'ch.grandmother': 'दादी माँ', 'ch.cloud': 'बादल', 'ch.village': 'गाँव', 'ch.river': 'नदी', 'ch.train': 'रेलगाड़ी', 'ch.mango_garden': 'आम का बाग', 'ch.fair': 'मेला', 'ch.moonlit_roof': 'चाँदनी छत', 'ch.finds_lost': 'खोई चीज़', 'ch.makes_friend': 'नया दोस्त', 'ch.helps': 'मदद', 'ch.shares': 'मिल-बाँटना', 'ch.tries_again': 'फिर कोशिश', 'ch.festival': 'त्योहार', 'ch.surprise': 'कोई भी चुनो!',
-  'install.title': 'नानी-कहानी को फ़ोन पर रखें', 'install.text': 'यह अपने आइकन से खुलेगा, बाकी ऐप की तरह। ऐप स्टोर की ज़रूरत नहीं।',
-  'install.button': 'इंस्टॉल करें', 'install.later': 'अभी नहीं', 'install.where': 'बाद में “परिवार” से इंस्टॉल कर सकते हैं।', 'install.done': 'इंस्टॉल हो गया! नानी-कहानी का आइकन देखें।',
-  'install.other1': 'ब्राउज़र का मेन्यू (⋮) खोलें।', 'install.other2': '“Install app” या “Add to Home screen” छुएँ।', 'install.other3': '“Install” या “Add” छुएँ।',
-  'install.apple1': 'Share बटन छुएँ। यह ••• मेन्यू के अंदर हो सकता है।', 'install.apple2': '“Add to Home Screen” छुएँ।', 'install.apple3': '“Add” छुएँ।',
-  'install.appleNote': 'इस ब्राउज़र में बनी कहानियाँ इंस्टॉल किए ऐप में शायद न दिखें। वे यहाँ फिर भी खुलेंगी।',
-  help: 'मदद', 'parts.label': 'पाठ के हिस्से', 'parts.story': 'कहानी', 'parts.words': 'शब्द', 'parts.quiz': 'सवाल', 'parts.stars': 'तारे',
-  'step.head': 'अब क्या करें', 'step.draft': 'आपकी रिकॉर्डिंग तैयार रखी है।', 'step.send': 'आपकी नई कहानी भेजने के लिए तैयार है।', 'step.sendTo': 'आपकी नई कहानी {name} के लिए तैयार है।',
-  'step.finished': 'बच्चे ने आपकी कहानी सुन ली! अब यह सुनाइए:', 'step.finishedBy': '{name} ने आपकी कहानी सुन ली! अब यह सुनाइए:',
-  'family.tips': 'ऐप चलाना सिखाएँ', 'family.tipsHint': 'पहली बार कोई पेज खोलने पर छोटी सलाह दिखेगी। “मदद” बटन हमेशा काम करेगा।',
-  'tour.count': '{n} / {total}', 'tour.skip': 'छोड़ें', 'tour.done': 'समझ गए', 'tour.off': 'सलाह बंद है। फिर देखने के लिए “मदद” छुएँ।',
-  'tour.tell': 'अपनी कहानी यहाँ सुनाएँ', 'tour.tell.text': 'इसे छुएँ, फिर वैसे ही बोलें जैसे बच्चे को सुनाते हैं।',
-  'tour.sample': 'पहले एक नमूना देखें', 'tour.sample.text': 'बच्चा यही देखेगा और सुनेगा।',
-  'tour.nextStep': 'अब क्या करना है', 'tour.nextStep.text': 'अगला काम हमेशा यहाँ दिखेगा।',
-  'tour.quilt': 'आपकी कहानियों की रज़ाई', 'tour.quilt.text': 'हर कहानी रज़ाई का एक टुकड़ा बनती है। खोलने के लिए टुकड़ा छुएँ।',
-  'tour.family': 'आपका परिवार', 'tour.family.text': 'यहाँ बच्चे का नाम और उसकी भाषा भरें।',
-  'tour.help': 'मदद चाहिए?', 'tour.help.text': 'सलाह फिर से देखने के लिए यहाँ छुएँ।',
-  'tour.ideas': 'क्या सुनाएँ, समझ नहीं आ रहा?', 'tour.ideas.text': 'इनमें से कुछ भी चुनें और बोलना शुरू करें।',
-  'tour.record': 'शुरू करने के लिए छुएँ', 'tour.record.text': 'दो मिनट तक बोलें। कहानी पूरी होने पर फिर छुएँ।',
-  'tour.write': 'बोलने का मन नहीं है?', 'tour.write.text': 'ऐप आपके लिए कहानी लिख सकता है।',
-  'tour.pickIdea': 'कोई विचार चुनें', 'tour.pickIdea.text': 'कहानी इसी के बारे में होगी।',
-  'tour.ownIdea': 'या अपना विचार लिखें', 'tour.ownIdea.text': 'कुछ शब्द काफ़ी हैं।',
-  'tour.writeGo': 'फिर यहाँ छुएँ', 'tour.writeGo.text': 'कहानी बनने में लगभग एक मिनट लगता है।',
-  'tour.elder': 'आप कौन हैं?', 'tour.elder.text': 'बच्चे को कहानी पर यही नाम दिखेगा।',
-  'tour.name': 'कहानी किसके लिए है?', 'tour.name.text': 'घर का नाम भी चलेगा।',
-  'tour.childLang': 'बच्चे की भाषा', 'tour.childLang.text': 'कहानी इस भाषा में भी दिखेगी।',
-  'tour.save': 'आख़िर में सहेजें', 'tour.save.text': 'इसे छूने के बाद ही बदलाव लागू होंगे।',
-  'tour.sections': 'किसी भी हिस्से पर जाएँ', 'tour.sections.text': 'कहानी, शब्द और सवाल। तारे सवालों के बाद खुलते हैं।',
-  'tour.send': 'बच्चे को भेजें', 'tour.send.text': 'WhatsApp पर भेजने के लिए एक लिंक मिलेगा।',
-  'tour.hear': 'अपनी आवाज़ सुनें', 'tour.hear.text': 'बच्चा भी यही रिकॉर्डिंग सुनेगा।',
-  'tour.read': 'यह पन्ना सुनें', 'tour.read.text': 'कंप्यूटर की आवाज़ इसे पढ़ेगी।',
-  'tour.next': 'पाठ देखें', 'tour.next.text': 'पन्ना पलटने के लिए “आगे” छुएँ।',
-  'tour.cWhole': 'कहानी सुनो', 'tour.cWhole.text': 'पन्ने अपने आप पलटेंगे।',
-  'tour.cHear': 'सुनने के लिए छुओ', 'tour.cHear.text': 'जितनी बार चाहो, सुन सकते हो।',
-  'tour.cAnswer': 'अपना जवाब छुओ', 'tour.cAnswer.text': 'सही जवाब पर एक तारा मिलेगा!',
-  'tour.cSections': 'कहीं भी जाओ', 'tour.cSections.text': 'किसी हिस्से को छुओ और वहाँ पहुँचो।',
-  'tour.cNext': 'आगे चलो', 'tour.cNext.text': 'अगले पन्ने के लिए यहाँ छुओ।',
-  'tour.cPick': 'एक चित्र चुनो', 'tour.cPick.text': 'जो पसंद हो उसे छुओ। उसका नाम सुनाई देगा।',
-  'tour.cSurprise': 'चुन नहीं पा रहे?', 'tour.cSurprise.text': 'इसे छुओ, हम चुन देंगे।',
-  'dialog.close': 'बंद करें',
-  'offline.banner': 'इंटरनेट नहीं है। इस फ़ोन की कहानियाँ फिर भी खुलेंगी।',
-};
-
-const ELDER_NAMES = {
-  en: { nani: 'Nani', dadi: 'Dadi', nana: 'Nana', dada: 'Dada' },
-  hi: { nani: 'नानी', dadi: 'दादी', nana: 'नाना', dada: 'दादा' },
-};
-
-const LANGUAGE_NAMES = {
-  en: { 'hi-IN': 'Hindi', 'en-IN': 'English', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada', 'ml-IN': 'Malayalam', 'mr-IN': 'Marathi', 'od-IN': 'Odia', 'pa-IN': 'Punjabi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu' },
-  hi: { 'hi-IN': 'हिंदी', 'en-IN': 'अंग्रेज़ी', 'bn-IN': 'बांग्ला', 'gu-IN': 'गुजराती', 'kn-IN': 'कन्नड़', 'ml-IN': 'मलयालम', 'mr-IN': 'मराठी', 'od-IN': 'ओड़िया', 'pa-IN': 'पंजाबी', 'ta-IN': 'तमिल', 'te-IN': 'तेलुगु' },
-};
-
-const STRINGS = { en, hi };
-let lang = 'en';
-
-export function setLang(l) {
-  lang = l === 'hi' ? 'hi' : 'en';
-  document.documentElement.lang = lang;
-}
-export const getLang = () => lang;
-
-export function t(key, vars = {}) {
-  const s = STRINGS[lang][key] ?? en[key] ?? key;
-  return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
-}
-export const elderName = (elder) => ELDER_NAMES[lang][elder] || ELDER_NAMES[lang].nani;
-export const languageName = (code) => LANGUAGE_NAMES[lang][code] || code;
-export const LANGUAGE_CODES = Object.keys(LANGUAGE_NAMES.en);
+// Browsers know Odia as "or".
+const htmlLang = (l) => (l === 'od' ? 'or' : l);
+export const tag = (code) => (code === 'od-IN' ? 'or-IN' : code);
+export const LANGUAGE_CODES = Object.keys(LANGUAGES).map((l) => `${l}-IN`);
+export const languageName = (code) => LANGUAGES[code.split('-')[0]] || code;
 export const ELDERS = ['nani', 'dadi', 'nana', 'dada'];
 
+let en = {};
+let words = {};
+let lang = 'en';
+let index = { menus: ['hi', 'en'], unchecked: [] };
+const loaded = new Map();
+
+async function load(name) {
+  if (!loaded.has(name)) {
+    const res = await fetch(`/i18n/${name}.json`, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('no menu');
+    loaded.set(name, await res.json());
+  }
+  return loaded.get(name);
+}
+
+// Once, before the first screen.
+export async function loadMenus() {
+  const [e, i] = await Promise.all([load('en').catch(() => ({})), load('index').catch(() => index)]);
+  en = e;
+  index = i;
+}
+export const menus = () => index.menus.filter((l) => LANGUAGES[l]);
+export const isUnchecked = (l = lang) => index.unchecked.includes(l);
+
+// The phone's own language, if there is a menu for it.
+export function guessLang() {
+  for (const l of navigator.languages || [navigator.language || '']) {
+    const short = l.toLowerCase().split('-')[0].replace(/^or$/, 'od');
+    if (menus().includes(short)) return short;
+  }
+  return 'en';
+}
+
+// Keeps the old language if the new one cannot be loaded (no internet).
+export async function setLang(l) {
+  const want = menus().includes(l) ? l : 'en';
+  try { words = await load(want); lang = want; } catch { if (lang === 'en') words = en; }
+  document.documentElement.lang = htmlLang(lang);
+  return lang === want;
+}
+export const getLang = () => lang;
+export const storyCode = () => `${lang}-IN`;
+
+export function t(key, vars = {}) {
+  const s = words[key] ?? en[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
+}
+const known = (elder) => (ELDERS.includes(elder) ? elder : 'nani');
+export const elderName = (elder) => t(`elder.${known(elder)}`);
+// Some languages use one word for both sides of the family. The Family screen
+// tells them apart.
+export const elderChoice = (elder) => t(`elder.${known(elder)}.pick`);
+
 export function formatDate(iso) {
-  try {
-    return new Date(iso).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long' });
-  } catch { return ''; }
+  const opts = { day: 'numeric', month: 'long' };
+  try { return new Date(iso).toLocaleDateString(`${htmlLang(lang)}-IN`, opts); } catch { return ''; }
 }

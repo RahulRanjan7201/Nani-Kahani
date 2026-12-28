@@ -126,28 +126,132 @@ test('every choice on screen is known to the server, and has a name, a picture a
   const drawn = new Set(SCENE_NAMES.map((n) => scene(n).replace(/s\d+-/g, '')));
   assert.equal(drawn.size, SCENE_NAMES.length);
   for (const n of require('../lesson').PICTURES || []) assert.ok(SCENE_NAMES.includes(n), n);
-  const i18n = read('js/i18n.js');
+  const menus = ['en', 'hi'].map((l) => JSON.parse(read(`i18n/${l}.json`)));
   const maker = read('js/maker.js');
   for (const [kind, list] of Object.entries(g.CHOICES)) {
     const line = maker.match(new RegExp(`${kind}: \\[(.*?)\\]`))[1];
     assert.deepEqual(line.match(/\w+/g), Object.keys(list));
     for (const id of Object.keys(list)) {
       assert.ok(SCENE_NAMES.includes(id), id);
-      assert.equal(i18n.split(`'ch.${id}'`).length - 1, 2, id);
+      for (const m of menus) assert.ok(m[`ch.${id}`], id);
       for (const lang of ['en', 'hi']) assert.equal(read(`audio/choices/${lang}-${id}.wav`).slice(0, 4), 'RIFF');
     }
   }
 });
 
-test('English and Hindi have the same words, and every walkthrough tip has both', () => {
-  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/js', f), 'utf8');
-  const [, en, hi] = read('i18n.js').split(/const (?:en|hi) = \{/).map((part) => part.split('\n};')[0]);
-  const keys = (text) => [...text.matchAll(/(?:^|, |\n)\s*(?:'([\w.]+)'|(\w+)): ['"]/g)].map((m) => m[1] || m[2]).sort();
-  assert.ok(keys(en).length > 200);
-  assert.deepEqual(keys(hi), keys(en));
-  const tips = [...read('guide.js').matchAll(/\['[^']*', '(\w+)'\]/g)].map((m) => m[1]);
+const LANG_TEXT = {
+  'hi-IN': ['एक छोटा हाथी था', 'बंदूक'], 'en-IN': ['A small elephant', 'gun'], 'bn-IN': ['একটি ছোট হাতি ছিল', 'বন্দুক'], 'gu-IN': ['એક નાનો હાથી હતો', 'બંદૂક'],
+  'kn-IN': ['ಒಂದು ಪುಟ್ಟ ಆನೆ ಇತ್ತು', 'ಬಂದೂಕು'], 'ml-IN': ['ഒരു കുഞ്ഞ് ആന ഉണ്ടായിരുന്നു', 'തോക്ക്'], 'mr-IN': ['एक छोटा हत्ती होता', 'जुगार'], 'od-IN': ['ଗୋଟିଏ ଛୋଟ ହାତୀ ଥିଲା', 'ବନ୍ଧୁକ'],
+  'pa-IN': ['ਇੱਕ ਛੋਟਾ ਹਾਥੀ ਸੀ', 'ਬੰਦੂਕ'], 'ta-IN': ['ஒரு குட்டி யானை இருந்தது', 'துப்பாக்கி'], 'te-IN': ['ఒక చిన్న ఏనుగు ఉంది', 'తుపాకీ'],
+};
+const lessonIn = (text) => JSON.stringify({
+  title: text, pages: [1, 2, 3].map(() => ({ text, picture: 'elephant' })), words: [{ word: text.split(' ')[1], meaning: 'small' }],
+  questions: [{ q: text, choices: [text, text, text], answer: 0 }], ask: text, idea: text,
+});
+
+test('every language: written directly in it, checked in it, and heard in it', async (t) => {
+  const app = await startApp();
+  t.after(app.close);
+  const { LANGUAGE_NAMES } = require('../sarvam');
+  assert.deepEqual([...Object.keys(LANG_TEXT), 'mai-IN'].sort(), [...require('../lesson').LANGUAGES].sort());
+  for (const [lang, [text, bad]] of Object.entries(LANG_TEXT)) {
+    app.fake.state.chatReply = lessonIn(text);
+    const res = await app.api('POST', '/api/child-story', childBody({ storyLang: lang, childLang: 'en-IN' }), { 'x-test': lang });
+    assert.equal(res.status, 200, lang);
+    assert.equal(res.json.ready, false, lang);
+    assert.equal(res.json.lesson.title, text);
+    assert.match(app.fake.last.chat.messages[0].content, new RegExp(`short sentences in ${LANGUAGE_NAMES[lang]}`));
+    assert.ok(app.fake.last.judge.messages[1].content.includes(text), `${lang} was not checked in its own words`);
+    const said = await app.api('POST', '/api/speak', { text, lang, pass: res.json.passes.pages[0] });
+    assert.equal(said.status, 200, lang);
+    assert.equal(app.fake.last.tts.language_code, lang);
+    // A blocked word, and a story in another script, are both refused.
+    const { checkOutput } = g;
+    const lesson = JSON.parse(lessonIn(text));
+    assert.equal(checkOutput(lesson, lang, 'en-IN'), null, lang);
+    assert.equal(checkOutput({ ...lesson, title: `${text} ${bad}` }, lang, 'en-IN'), 'blocked_word', lang);
+    assert.equal(checkOutput({ ...lesson, title: lang === 'en-IN' ? 'हाथी' : 'An elephant' }, lang, 'en-IN'), 'wrong_script', lang);
+  }
+  assert.equal(app.fake.calls.chat, 11);
+});
+
+test('Maithili: written and checked in Hindi, translated, and heard in Hindi', async (t) => {
+  const app = await startApp({ shares: createMemoryShares() });
+  t.after(app.close);
+  const hindi = SAMPLE_LESSON.pages[0].text;
+  const ask = { topic: 'आम का पेड़', elder: 'nani', storyLang: 'mai-IN', childLang: 'en-IN' };
+  const res = await app.api('POST', '/api/write-story', ask);
+  assert.equal(res.status, 200);
+  const s = res.json;
+  assert.equal(s.storyLang, 'mai-IN');
+  assert.notEqual(s.lesson.pages[0].text, hindi);
+  assert.equal(s.voice.pages[0], hindi);
+  assert.equal(s.lesson.words[0].meaning, 'tree');
+  assert.match(app.fake.last.chat.messages[0].content, /short sentences in Hindi/);
+  assert.ok(app.fake.last.judge.messages[1].content.includes(hindi));
+  assert.equal(app.fake.last.translate.target_language_code === 'mai-IN' || app.fake.calls.translate === 2, true);
+  // The Hindi words can be heard. Maithili itself has no voice.
+  assert.equal((await app.api('POST', '/api/speak', { text: hindi, lang: 'hi-IN', pass: s.passes.pages[0] })).status, 200);
+  assert.equal((await app.api('POST', '/api/speak', { text: s.lesson.pages[0].text, lang: 'mai-IN', pass: s.passes.pages[0] })).status, 400);
+  // It can be sent, only with its own Hindi words.
+  const share = { lesson: s.lesson, translation: s.translation, voice: s.voice, storyLang: s.storyLang, childLang: s.childLang, elder: 'nani', nickname: '', written: true, seal: s.seal };
+  const sent = await app.api('POST', '/api/share', share);
+  assert.equal(sent.status, 201);
+  const opened = (await app.api('GET', `/api/share/${sent.json.id}`)).json;
+  assert.deepEqual(opened.voice, s.voice);
+  assert.deepEqual(opened.passes, s.passes);
+  assert.equal((await app.api('POST', '/api/share', { ...share, voice: { ...s.voice, pages: s.voice.pages.map(() => 'कुछ और') } })).json.error, 'not_approved');
+  assert.equal((await app.api('POST', '/api/share', { ...share, voice: undefined })).status, 400);
+  // A Hindi reader gets the Hindi version without another call.
+  const before = app.fake.calls.translate;
+  const forHindi = (await app.api('POST', '/api/write-story', { ...ask, childLang: 'hi-IN' })).json;
+  assert.equal(forHindi.translation.pages[0].text, hindi);
+  assert.equal(app.fake.calls.translate, before + 1);
+  // A Maithili reader of a Hindi story gets the words in Maithili.
+  const reader = (await app.api('POST', '/api/write-story', { ...ask, storyLang: 'hi-IN', childLang: 'mai-IN' })).json;
+  assert.match(reader.lesson.words[0].meaning, /वाक्य/);
+  // If the translation fails, the story stays in Hindi and says so.
+  app.fake.state.translated = 'English words only';
+  const instead = (await app.api('POST', '/api/write-story', ask)).json;
+  assert.equal(instead.storyLang, 'hi-IN');
+  assert.equal(instead.instead, true);
+  assert.equal(instead.voice, undefined);
+  for (const story of [forHindi, reader, instead]) {
+    const out = await app.api('POST', '/api/share', { ...story, elder: 'nani', nickname: '', instead: undefined, passes: undefined });
+    assert.equal(out.status, 201);
+  }
+});
+
+test('every menu has every word, with the same blanks, in its own script', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = path.join(__dirname, '../public/i18n');
+  const read = (l) => JSON.parse(fs.readFileSync(path.join(dir, `${l}.json`), 'utf8'));
+  const en = read('en');
+  const { menus } = read('index');
+  assert.ok(Object.keys(en).length > 200);
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f !== 'index.json').sort(), menus.map((l) => `${l}.json`).sort());
+  const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort();
+  for (const l of menus) {
+    const m = read(l);
+    assert.deepEqual(Object.keys(m).sort(), Object.keys(en).sort(), l);
+    for (const [k, v] of Object.entries(m)) {
+      assert.ok(typeof v === 'string' && v.trim(), `${l} ${k}`);
+      assert.deepEqual(blanks(v), blanks(en[k]), `${l} ${k}`);
+    }
+    if (l !== 'mai') for (const kind of Object.values(g.CHOICES)) for (const id of Object.keys(kind)) assert.ok(fs.existsSync(path.join(dir, `../audio/choices/${l}-${id}.wav`)), `${l} ${id}`);
+  }
+  const code = (f) => fs.readFileSync(path.join(dir, '../js', f), 'utf8');
+  const tips = [...code('guide.js').matchAll(/\['[^']*', '(\w+)'\]/g)].map((x) => x[1]);
   assert.ok(tips.length > 20);
-  for (const tip of tips) for (const key of [`tour.${tip}`, `tour.${tip}.text`]) assert.ok(keys(en).includes(key), key);
+  for (const tip of tips) for (const key of [`tour.${tip}`, `tour.${tip}.text`]) assert.ok(en[key], key);
+  // Ready-made stories pass the same checks as new ones.
+  const { readyStory, READY_TEXT } = require('../ready-stories');
+  for (const lang of Object.keys(READY_TEXT)) {
+    const s = readyStory(lang, 'en-IN');
+    assert.equal(s.storyLang, lang);
+    assert.equal(g.checkOutput(s.lesson, lang, 'en-IN'), null, lang);
+  }
 });
 
 test('the app can be installed: the manifest and its icons are served', async (t) => {

@@ -1,3 +1,4 @@
 Baloo 2 and Mukta are licensed under the SIL Open Font License 1.1.
 https://openfontlicense.org
 Baloo 2: Copyright 2019 Ek Type. Mukta: Copyright 2017 Ek Type.
+Noto Sans (Bengali, Gujarati, Gurmukhi, Kannada, Malayalam, Oriya, Tamil, Telugu): Copyright The Noto Project Authors. SIL Open Font License 1.1.

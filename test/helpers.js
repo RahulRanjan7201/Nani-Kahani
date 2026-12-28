@@ -96,7 +96,8 @@ function startFakeSarvam(opts = {}) {
       if (req.url === '/translate') {
         calls.translate++;
         // Like the real one, this sometimes joins two lines into one.
-        const { input, target_language_code: to } = JSON.parse(Buffer.concat(chunks).toString());
+        last.translate = JSON.parse(Buffer.concat(chunks).toString());
+        const { input, target_language_code: to } = last.translate;
         return ok({ translated_text: input.split('\n').map((l, i) => `${i === 2 ? ' ' : '\n'}${l.match(/^\[\d+\]/)[0]} ${state.translated || (to === 'en-IN' ? `EN line ${i}` : `हिंदी वाक्य ${i}`)}`).join(''), source_language_code: 'hi-IN' });
       }
       if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); return ok({ audios: [wav(state.soundMs).toString('base64')] }); }

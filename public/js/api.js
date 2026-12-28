@@ -59,7 +59,7 @@ export async function soundFile(path) {
 export async function createShare(story, makeStory) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
-    elder: story.elder, nickname: story.nickname, seal: story.seal, ready: story.ready === true, makeStory,
+    elder: story.elder, nickname: story.nickname, seal: story.seal, voice: story.voice || undefined, ready: story.ready === true, makeStory,
     ...(story.written ? { written: true } : { recording: await pieces(story.recording) }),
   });
 }

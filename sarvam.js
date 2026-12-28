@@ -2,12 +2,12 @@
 // All calls to Sarvam AI live here. SARVAM_BASE_URL can point at the pretend
 // server in test/ so tests never spend credits.
 
-const { cleanTranslation, PICTURES, LANGUAGES } = require('./lesson');
+const { cleanLesson, cleanTranslation, PICTURES, LANGUAGES } = require('./lesson');
 const { asData, readVerdict, STORY_RULES, SAFETY_PROMPT, SCRIPTS } = require('./guardrails');
 
 const LANGUAGE_NAMES = {
   'hi-IN': 'Hindi', 'en-IN': 'English', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada',
-  'ml-IN': 'Malayalam', 'mr-IN': 'Marathi', 'od-IN': 'Odia', 'pa-IN': 'Punjabi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu',
+  'ml-IN': 'Malayalam', 'mr-IN': 'Marathi', 'od-IN': 'Odia', 'pa-IN': 'Punjabi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'mai-IN': 'Maithili',
 };
 // Bulbul v3 voices. Sarvam's docs name only these two as female (ishita)
 // and male (shubh); swap here after listening in Sarvam's playground.
@@ -167,13 +167,9 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return out?.choices?.[0]?.message?.content;
   }
 
-  // One translate call for the whole lesson. Each piece gets a number, because
+  // One translate call for many short lines. Each gets a number, because
   // Sarvam-Translate can join lines into one paragraph.
-  async function translateLesson(lesson, from, to) {
-    if (!from || !to || from === to) return null;
-    const lines = [lesson.title, ...lesson.pages.map((p) => p.text)];
-    for (const q of lesson.questions) lines.push(q.q, ...q.choices);
-    if (lesson.ask) lines.push(lesson.ask);
+  async function translateLines(lines, from, to) {
     const input = lines.map((l, i) => `[${i + 1}] ${l}`).join('\n');
     if (input.length > 2000) return null;
     await spend('translate');
@@ -182,17 +178,29 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ input, source_language_code: from, target_language_code: to, model: 'sarvam-translate:v1' }),
     });
-    const back = splitNumbered(out.translated_text, lines.length);
+    return splitNumbered(out.translated_text, lines.length);
+  }
+
+  // The lesson in the child's language. Word meanings come from the model,
+  // except in Maithili: there the translated word is the meaning.
+  async function translateLesson(lesson, from, to) {
+    if (!from || !to || from === to) return null;
+    const words = to === 'mai-IN';
+    const back = await translateLines(linesOf(lesson, { words }), from, to);
     if (!back) return null;
-    let i = 0;
-    const t = {
-      title: back[i++],
-      pages: lesson.pages.map((p) => ({ text: back[i++], picture: p.picture })),
-      words: lesson.words,
-      questions: lesson.questions.map((q) => ({ q: back[i++], choices: q.choices.map(() => back[i++]), answer: q.answer })),
-      ...(lesson.ask ? { ask: back[i++] } : {}),
-    };
+    const t = fromLines(back, lesson, { words });
+    if (words) t.words = lesson.words.map((w, i) => ({ word: w.word, meaning: t.words[i] }));
     return cleanTranslation(t, lesson) || null;
+  }
+
+  // A whole Maithili lesson from a checked Hindi one, idea and words included.
+  async function toMaithili(lesson) {
+    const all = { words: true, idea: true };
+    const back = await translateLines(linesOf(lesson, all), 'hi-IN', 'mai-IN');
+    if (!back) return null;
+    const t = fromLines(back, lesson, all);
+    t.words = lesson.words.map((w, i) => ({ word: t.words[i], meaning: w.meaning }));
+    return cleanLesson(t);
   }
 
   async function speak(text, lang, elder) {
@@ -209,7 +217,24 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return audio;
   }
 
-  return { ready: Boolean(apiKey), transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLesson, speak };
+  return { ready: Boolean(apiKey), transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLines, translateLesson, toMaithili, speak };
+}
+
+// A lesson as a plain list of lines, and back again.
+function linesOf(lesson, { words = false, idea = false }) {
+  return [lesson.title, ...lesson.pages.map((p) => p.text), ...lesson.questions.flatMap((q) => [q.q, ...q.choices]),
+    ...(lesson.ask ? [lesson.ask] : []), ...(idea && lesson.idea ? [lesson.idea] : []), ...(words ? lesson.words.map((w) => w.word) : [])];
+}
+function fromLines(back, lesson, { words = false, idea = false }) {
+  let i = 0;
+  return {
+    title: back[i++],
+    pages: lesson.pages.map((p) => ({ text: back[i++], picture: p.picture })),
+    questions: lesson.questions.map((q) => ({ q: back[i++], choices: q.choices.map(() => back[i++]), answer: q.answer })),
+    ...(lesson.ask ? { ask: back[i++] } : {}),
+    ...(idea && lesson.idea ? { idea: back[i++] } : {}),
+    words: words ? lesson.words.map(() => back[i++]) : lesson.words,
+  };
 }
 
 // Splits "[1] … [2] …" back into pieces, or null if any number is missing or

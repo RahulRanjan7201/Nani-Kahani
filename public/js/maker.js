@@ -5,7 +5,7 @@ import { t } from './i18n.js';
 import { el, button, announce } from './ui.js';
 import * as store from './store.js';
 import * as api from './api.js';
-import { getLang } from './i18n.js';
+import { getLang, tag } from './i18n.js';
 
 // The same ids as CHOICES in guardrails.js. The server refuses anything else.
 export const CHOICES = {
@@ -30,7 +30,8 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
   let wanted = '';
   // Says the choice's name. Bundled files: no Sarvam call.
   async function say(id) {
-    const file = `/audio/choices/${getLang()}-${id}.wav`;
+    // Maithili has no voice, so its names are said in Hindi.
+    const file = `/audio/choices/${getLang() === 'mai' ? 'hi' : getLang()}-${id}.wav`;
     wanted = file;
     try {
       if (!sounds.has(file)) sounds.set(file, await api.soundFile(file));
@@ -96,7 +97,7 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
       const made = await api.childStory({ ...picks, storyLang: from.storyLang, childLang: from.childLang, ...(from.shareId ? { share: from.shareId } : {}) });
       const story = {
         id: crypto.randomUUID(), createdAt: Date.now(), lesson: made.lesson, translation: made.translation,
-        storyLang: made.storyLang, childLang: made.childLang, written: true, ready: made.ready === true, passes: made.passes,
+        storyLang: made.storyLang, childLang: made.childLang, written: true, ready: made.ready === true, passes: made.passes, voice: made.voice || null,
         forElder: from.elder || null, // whose name the call button shows, not who told it
       };
       if (!story.ready) { countOne(); await store.putMade(story).catch(() => {}); }
@@ -131,7 +132,7 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
       el('ul', { class: 'quilt', role: 'list' }, list.map((s, i) => el('li', { class: `patch cloth-${i % 5}` },
         el('button', { type: 'button', class: 'patch-btn', onclick: () => listen(s, from) },
           el('span', { class: 'patch-pic' }, picture(s.lesson.pages[0].picture)),
-          el('span', { class: 'patch-title', lang: s.storyLang, text: s.lesson.title })))), fillers(list.length))),
+          el('span', { class: 'patch-title', lang: tag(s.storyLang), text: s.lesson.title })))), fillers(list.length))),
     el('div', { class: 'lesson-nav' }, button(t('lesson.back'), { kind: 'soft', iconName: 'back', cls: 'nav-back', onclick: from.back })));
     focusHeading();
   }

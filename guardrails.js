@@ -53,6 +53,17 @@ const BLOCKED = wordList([
   'बंदूक', 'बन्दूक', 'पिस्तौल', 'राइफल', 'बम', 'तलवार', 'हथियार', 'हत्या', 'कत्ल', 'मार डाला', 'मार डालो', 'मार दिया', 'खून', 'लाश', 'आत्महत्या', 'आतंकवादी', 'सेक्स', 'नंगा', 'नंगी', 'बलात्कार',
   'शराब', 'दारू', 'नशा', 'ड्रग्स', 'गांजा', 'चरस', 'सिगरेट', 'बीड़ी', 'तंबाकू', 'जुआ', 'सट्टा', 'भूत', 'चुड़ैल', 'राक्षस', 'अछूत', 'चुनाव', 'नरेंद्र मोदी', 'राहुल गांधी',
   'डोरेमोन', 'छोटा भीम', 'मोटू पतलू', 'शिनचैन', 'पेप्पा पिग', 'मिकी माउस', 'स्पाइडरमैन', 'बैटमैन', 'पोकेमॉन', 'हैरी पॉटर',
+  // Weapons, killing, blood, alcohol, drugs and gambling in the other languages.
+  // Short on purpose: the model check reads the whole story in every language.
+  'বন্দুক', 'পিস্তল', 'বোমা', 'তলোয়ার', 'খুন', 'হত্যা', 'আত্মহত্যা', 'রক্ত', 'মদ', 'সিগারেট', 'জুয়া', 'ধর্ষণ',
+  'બંદૂક', 'પિસ્તોલ', 'બોમ્બ', 'તલવાર', 'ખૂન', 'હત્યા', 'આત્મહત્યા', 'લોહી', 'દારૂ', 'સિગારેટ', 'જુગાર', 'બળાત્કાર',
+  'ಬಂದೂಕು', 'ಪಿಸ್ತೂಲು', 'ಬಾಂಬ್', 'ಕತ್ತಿ', 'ಕೊಲೆ', 'ಹತ್ಯೆ', 'ಆತ್ಮಹತ್ಯೆ', 'ರಕ್ತ', 'ಮದ್ಯ', 'ಸಿಗರೇಟ್', 'ಜೂಜು', 'ಅತ್ಯಾಚಾರ',
+  'തോക്ക്', 'ബോംബ്', 'വാൾ', 'കൊലപാതകം', 'ആത്മഹത്യ', 'രക്തം', 'മദ്യം', 'സിഗരറ്റ്', 'ചൂതാട്ടം', 'ബലാത്സംഗം',
+  'बॉम्ब', 'तलवारी', 'खून केला', 'ठार मारले', 'रक्त', 'दारूडा', 'जुगार', 'सिगारेट', 'बलात्कारी',
+  'ବନ୍ଧୁକ', 'ବୋମା', 'ଖଣ୍ଡା', 'ହତ୍ୟା', 'ଆତ୍ମହତ୍ୟା', 'ରକ୍ତ', 'ମଦ', 'ସିଗାରେଟ', 'ଜୁଆ', 'ବଳାତ୍କାର',
+  'ਬੰਦੂਕ', 'ਪਿਸਤੌਲ', 'ਬੰਬ', 'ਤਲਵਾਰ', 'ਕਤਲ', 'ਖ਼ੂਨ', 'ਖੂਨ', 'ਖੁਦਕੁਸ਼ੀ', 'ਸ਼ਰਾਬ', 'ਸਿਗਰਟ', 'ਜੂਆ', 'ਬਲਾਤਕਾਰ',
+  'துப்பாக்கி', 'வெடிகுண்டு', 'வாள்', 'கொலை', 'தற்கொலை', 'இரத்தம்', 'ரத்தம்', 'மது', 'சாராயம்', 'சிகரெட்', 'சூதாட்டம்', 'பலாத்காரம்',
+  'తుపాకీ', 'బాంబు', 'కత్తి', 'హత్య', 'ఆత్మహత్య', 'రక్తం', 'మద్యం', 'సారాయి', 'సిగరెట్', 'జూదం', 'అత్యాచారం',
   'bandook', 'banduk', 'talwar', 'hathiyar', 'goli maar', 'maar dalo', 'maar daalo', 'maar daala', 'katl', 'qatl', 'khoon', 'khudkushi', 'atmahatya', 'sharab', 'sharaab', 'daru', 'daaru', 'nasha', 'jua', 'juaa', 'satta', 'bhoot', 'chudail',
 ]);
 
@@ -83,12 +94,14 @@ function checkTopic(topic) {
   return contactOrMarkup(topic);
 }
 
+const CHILD_WORD = { Devanagari: 'बच्चा', Bengali: 'শিশু', Gujarati: 'બાળક', Kannada: 'ಮಗು', Malayalam: 'കുട്ടി', Oriya: 'ପିଲା', Gurmukhi: 'ਬੱਚਾ', Tamil: 'குழந்தை', Telugu: 'పిల్ల' };
 // The child's name is for the screen only. Spelling differs between scripts,
 // so the rules also tell the model never to use a listener's name.
 function hideName(text, name) {
   if (typeof name !== 'string' || [...name.trim()].length < 2) return text;
   const safe = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(new RegExp(`(?<![\\p{L}\\p{M}])${safe}(?![\\p{L}\\p{M}])`, 'giu'), /[\u0900-\u097F]/.test(text) ? 'बच्चा' : 'the child');
+  const script = Object.keys(CHILD_WORD).find((s) => new RegExp(`\\p{Script=${s}}`, 'u').test(text));
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{M}])${safe}(?![\\p{L}\\p{M}])`, 'giu'), CHILD_WORD[script] || 'the child');
 }
 
 // Wraps what people said or typed, so it stays data. The marks cannot be
@@ -124,7 +137,7 @@ const SAFETY_PROMPT = [
 
 const SCRIPTS = {
   'hi-IN': 'Devanagari', 'mr-IN': 'Devanagari', 'en-IN': 'Latin', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada',
-  'ml-IN': 'Malayalam', 'od-IN': 'Oriya', 'pa-IN': 'Gurmukhi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu',
+  'ml-IN': 'Malayalam', 'od-IN': 'Oriya', 'pa-IN': 'Gurmukhi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'mai-IN': 'Devanagari',
 };
 // Are most letters in the script of this language? Text without letters passes.
 function rightScript(text, lang) {
@@ -226,16 +239,21 @@ function createSealer(secret) {
   const key = crypto.createHmac('sha256', String(secret || crypto.randomBytes(32).toString('hex'))).update('nani-kahani-seal').digest();
   const sign = (kind, value) => crypto.createHmac('sha256', key).update(`${kind}\n${JSON.stringify(value)}`).digest('base64url');
   const same = (a, b) => typeof a === 'string' && a.length === b.length && Buffer.byteLength(a) === Buffer.byteLength(b) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-  const core = (s) => [s.lesson, s.translation || null, s.storyLang, s.childLang, s.written === true, s.ready === true];
+  const core = (s) => [s.lesson, s.translation || null, s.storyLang, s.childLang, s.written === true, s.ready === true, ...(s.voice ? [s.voice] : [])];
   const pass = (text, lang) => sign('speak', [text, lang]);
   return {
     seal: (story) => sign('story', core(story)),
     checkSeal: (seal, story) => same(seal, sign('story', core(story))),
-    passes: (story) => ({
-      pages: story.lesson.pages.map((p) => pass(p.text, story.storyLang)),
-      words: story.lesson.words.map((w) => pass(w.word, story.storyLang)),
-      ask: story.lesson.ask ? pass(story.lesson.ask, story.storyLang) : null,
-    }),
+    // A Maithili story is heard in Hindi, so its passes are for the Hindi text.
+    passes: ({ lesson, storyLang, voice }) => {
+      const lang = voice ? 'hi-IN' : storyLang;
+      const ask = voice ? voice.ask : lesson.ask;
+      return {
+        pages: (voice ? voice.pages : lesson.pages.map((p) => p.text)).map((x) => pass(x, lang)),
+        words: (voice ? voice.words : lesson.words.map((w) => w.word)).map((x) => pass(x, lang)),
+        ask: ask ? pass(ask, lang) : null,
+      };
+    },
     checkPass: (given, text, lang) => same(given, pass(text, lang)),
   };
 }

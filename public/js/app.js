@@ -1,5 +1,5 @@
 import { picture, icon, giftPatch, PICTURE_NAMES } from './art.js';
-import { t, setLang, getLang, elderName, languageName, LANGUAGE_CODES, ELDERS, formatDate } from './i18n.js';
+import { t, setLang, getLang, loadMenus, guessLang, menus, isUnchecked, storyCode, tag, LANGUAGES, elderName, elderChoice, languageName, LANGUAGE_CODES, ELDERS, formatDate } from './i18n.js';
 import { el, button, announce, openDialog, confirmDialog, reducedMotion } from './ui.js';
 import * as store from './store.js';
 import * as api from './api.js';
@@ -21,7 +21,7 @@ function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio
   document.body.classList.toggle('no-nav', !nav || state.mode !== 'grand');
   document.getElementById('lang-switch').hidden = lockLang;
   document.getElementById('help').hidden = !hasTour(name);
-  queueMicrotask(refreshTour); // the screen is drawn by then
+  queueMicrotask(() => { fitBar(); refreshTour(); }); // the screen is drawn by then
   document.querySelectorAll('[data-nav]').forEach((a) => {
     if (a.dataset.nav === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -40,15 +40,18 @@ function focusHeading() {
   if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
 }
 
+// The bar at the bottom is taller in languages with long words. The page
+// keeps that much room free, so nothing hides behind it.
+function fitBar() {
+  const bar = [...document.querySelectorAll('.lesson-nav, .bottombar')].find((b) => b.offsetHeight);
+  if (bar) document.documentElement.style.setProperty('--nav-h', `${Math.max(76, bar.offsetHeight)}px`);
+}
+
 function buildChrome() {
+  addEventListener('resize', fitBar);
+  document.fonts?.addEventListener?.('loadingdone', fitBar);
   const sw = document.getElementById('lang-switch');
-  sw.addEventListener('click', () => {
-    const next = getLang() === 'hi' ? 'en' : 'hi';
-    state.settings = store.saveSettings({ uiLang: next });
-    setLang(next);
-    labelChrome();
-    if (state.rerender) state.rerender();
-  });
+  sw.addEventListener('click', pickLanguage);
   document.getElementById('help').addEventListener('click', () => startTour(document.body.dataset.screen));
   document.querySelectorAll('[data-nav]').forEach((a) => a.addEventListener('click', (e) => {
     e.preventDefault();
@@ -65,17 +68,36 @@ function buildChrome() {
   labelChrome();
 }
 
+// Every menu language, each in its own script.
+function pickLanguage() {
+  openDialog({
+    title: t('lang.title'),
+    build(body, d) {
+      body.append(el('div', { class: 'lang-list' }, menus().map((l) => el('button', {
+        type: 'button', class: 'btn btn-soft lang-pick', lang: tag(`${l}-IN`), 'aria-pressed': l === getLang() ? 'true' : 'false',
+        onclick: async () => { d.close(); await useLanguage(l); if (state.rerender) state.rerender(); },
+      }, el('span', { class: 'btn-label', text: LANGUAGES[l] })))), isUnchecked() ? el('p', { class: 'hint', text: t('lang.check') }) : '');
+    },
+  });
+}
+
+async function useLanguage(l) {
+  if (!await setLang(l)) { announce(t('err.offline')); return; }
+  state.settings = store.saveSettings({ uiLang: l });
+  labelChrome();
+}
+
 function labelChrome() {
   const sw = document.getElementById('lang-switch');
-  sw.querySelector('.btn-label').textContent = t('langSwitch');
-  sw.setAttribute('aria-label', t('langSwitchLabel'));
-  sw.setAttribute('lang', getLang() === 'hi' ? 'en' : 'hi');
+  sw.querySelector('.btn-label').textContent = LANGUAGES[getLang()];
+  sw.setAttribute('aria-label', `${LANGUAGES[getLang()]}. ${t('langSwitchLabel')}`);
   document.querySelector('#help .btn-label').textContent = t('help');
   document.querySelector('.brand-name').textContent = t('app');
   document.title = t('app');
   document.querySelectorAll('[data-nav-label]').forEach((s) => { s.textContent = t(s.dataset.navLabel); });
   document.querySelectorAll('nav[data-nav-region]').forEach((n) => n.setAttribute('aria-label', t('nav.label')));
   document.getElementById('offline').textContent = t('offline.banner');
+  fitBar();
 }
 
 // A designed screen for errors, empty and offline states: one clear next step.
@@ -162,7 +184,7 @@ function openDraft(draft) {
 // One idea for the next story, once the child has finished this one. Stories
 // made before ideas existed get one of the fixed ones.
 function nextIdea(story) {
-  if (story.lesson.idea) return { text: story.lesson.idea, lang: story.storyLang };
+  if (story.lesson.idea) return { text: story.lesson.idea, lang: tag(story.storyLang) };
   return { text: t(`record.idea${(new Date(story.createdAt).getDate() % 3) + 1}`), lang: getLang() };
 }
 
@@ -174,10 +196,10 @@ function patchFor(story, i) {
   return el('li', { class: `patch cloth-${i % 5} ${s.key === 'finished' ? 'patch-finished' : ''}` },
     el('button', { type: 'button', class: 'patch-btn', onclick: () => openLesson(story, 'grand'), 'aria-label': `${title}. ${story.written ? t('written.tag') + '. ' : ''}${s.text}${idea ? `. ${t('idea.label')} ${idea.text}` : ''}` },
       el('span', { class: 'patch-pic' }, picture(story.lesson.pages[0].picture)),
-      el('span', { class: 'patch-title', text: title, lang: story.storyLang }),
+      el('span', { class: 'patch-title', text: title, lang: tag(story.storyLang) }),
       story.written ? el('span', { class: 'patch-tag', text: t('written.tag') }) : null,
       el('span', { class: `patch-status status-${s.key}` }, icon(s.iconName), el('span', { text: s.text })),
-      idea ? el('span', { class: 'patch-idea' }, el('span', { class: 'patch-idea-head', text: t('idea.short') }), el('span', { lang: idea.lang, text: idea.text })) : null));
+      idea ? el('span', { class: 'patch-idea' }, el('span', { class: 'patch-idea-head', text: t('idea.short') }), el('span', { lang: tag(idea.lang), text: idea.text })) : null));
 }
 
 // Plain cloth patches fill the last row, so the quilt is always a full
@@ -202,7 +224,7 @@ function nextCard(stories) {
     act = button(t('draft.make'), { kind: 'soft', iconName: 'next', onclick: () => makeLesson({ ...draft }) });
   } else if (story.result) {
     const idea = nextIdea(story);
-    text = [el('span', { text: story.nickname ? t('step.finishedBy', { name: story.nickname }) : t('step.finished') }), el('span', { class: 'next-idea', lang: idea.lang, text: idea.text })];
+    text = [el('span', { text: story.nickname ? t('step.finishedBy', { name: story.nickname }) : t('step.finished') }), el('span', { class: 'next-idea', lang: tag(idea.lang), text: idea.text })];
     act = button(t('idea.tell'), { kind: 'soft', iconName: 'mic', onclick: () => showRecord({ idea }) });
   } else if (!story.share && state.sharing) {
     art = story.lesson.pages[0].picture;
@@ -276,13 +298,12 @@ function showFamily() {
   const form = el('form', { class: 'family', novalidate: true });
   const elderSet = el('fieldset', { class: 'choices elder-set' }, el('legend', { text: t('family.elder') }),
     ...ELDERS.map((e) => el('label', { class: 'choice' },
-      el('input', { type: 'radio', name: 'elder', value: e, checked: s.elder === e }), el('span', { text: elderName(e) }))));
+      el('input', { type: 'radio', name: 'elder', value: e, checked: s.elder === e }), el('span', { text: elderChoice(e) }))));
   const nameInput = el('input', { id: 'f-name', name: 'nickname', type: 'text', maxlength: '24', autocomplete: 'off', value: s.nickname, 'aria-describedby': 'f-name-hint' });
   const langSelect = el('select', { id: 'f-lang', name: 'childLang' },
     ...LANGUAGE_CODES.map((c) => el('option', { value: c, selected: s.childLang === c, text: languageName(c) })));
-  const uiSet = el('fieldset', { class: 'choices' }, el('legend', { text: t('family.appLang') }),
-    el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'uiLang', value: 'hi', checked: getLang() === 'hi' }), el('span', { text: 'हिंदी', lang: 'hi' })),
-    el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'uiLang', value: 'en', checked: getLang() === 'en' }), el('span', { text: 'English', lang: 'en' })));
+  const uiSet = el('div', { class: 'field' }, el('label', { for: 'f-ui', text: t('family.appLang') }),
+    el('select', { id: 'f-ui', name: 'uiLang' }, ...menus().map((l) => el('option', { value: l, selected: l === getLang(), text: LANGUAGES[l] }))));
   form.append(
     el('h1', { text: t('family.title') }),
     el('p', { class: 'lead', text: t('family.intro') }),
@@ -299,10 +320,10 @@ function showFamily() {
     button(t('family.save'), { kind: 'main', cls: 'btn-wide', type: 'submit' }),
     canInstall() ? el('div', { class: 'field family-install' }, el('h2', { text: t('install.title') }), el('p', { class: 'hint', text: t('install.text') }), installButton()) : '');
   form.querySelector('button[type="submit"]')?.setAttribute('type', 'submit');
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = new FormData(form);
-    const uiLang = data.get('uiLang') === 'hi' ? 'hi' : 'en';
+    const uiLang = menus().includes(data.get('uiLang')) ? data.get('uiLang') : getLang();
     const tips = data.get('tips') !== null;
     if (tips && store.getSettings().tips === false) resetTours();
     state.settings = store.saveSettings({
@@ -310,10 +331,9 @@ function showFamily() {
       elder: ELDERS.includes(data.get('elder')) ? data.get('elder') : 'nani',
       nickname: String(data.get('nickname') || '').trim().slice(0, 24),
       childLang: LANGUAGE_CODES.includes(data.get('childLang')) ? data.get('childLang') : 'en-IN',
-      uiLang,
       makeStory: data.get('makeStory') !== null,
     });
-    if (uiLang !== getLang()) { setLang(uiLang); labelChrome(); showFamily(); }
+    if (uiLang !== getLang()) { await useLanguage(uiLang); showFamily(); }
     announce(t('family.saved'));
   });
   root.append(form);
@@ -333,7 +353,7 @@ function showRecord({ idea } = {}) {
   }
   const root = screen('record', { nav: false, rerender: () => showRecord({ idea }) });
   const ideas = el('div', { class: 'ideas' },
-    idea ? el('p', { class: 'ideas-next' }, icon('sun'), el('span', { lang: idea.lang, text: idea.text })) : null,
+    idea ? el('p', { class: 'ideas-next' }, icon('sun'), el('span', { lang: tag(idea.lang), text: idea.text })) : null,
     el('p', { class: 'ideas-head', text: t('record.ideas') }),
     el('ul', { class: 'ideas-list' },
       [['kite', 'record.idea1'], ['diya', 'record.idea2'], ['food', 'record.idea3']].map(([pic, key]) =>
@@ -435,7 +455,7 @@ function showWrite() {
       el('span', { class: 'idea-pic' }, picture(pic)), el('span', { text: t(key) }))));
   const own = el('input', { id: 'w-own', name: 'own', type: 'text', maxlength: '80', autocomplete: 'off', 'aria-describedby': 'w-own-hint w-error' });
   const lang = el('select', { id: 'w-lang', name: 'storyLang' },
-    ...LANGUAGE_CODES.map((c) => el('option', { value: c, selected: c === (getLang() === 'hi' ? 'hi-IN' : 'en-IN'), text: languageName(c) })));
+    ...LANGUAGE_CODES.map((c) => el('option', { value: c, selected: c === storyCode(), text: languageName(c) })));
   // Typing your own idea replaces the picked one, and the other way round.
   own.addEventListener('input', () => { if (own.value.trim()) ideaSet.querySelectorAll('input').forEach((r) => { r.checked = false; }); err.textContent = ''; });
   ideaSet.addEventListener('change', () => { own.value = ''; err.textContent = ''; });
@@ -541,7 +561,7 @@ async function makeLesson(job) {
   async function save(made, extra) {
     const story = {
       id: job.id || crypto.randomUUID(), createdAt: job.createdAt || Date.now(), lesson: made.lesson, translation: made.translation,
-      seal: made.seal, passes: made.passes, ready: made.ready === true,
+      seal: made.seal, passes: made.passes, ready: made.ready === true, voice: made.voice || null, instead: made.instead === true,
       storyLang: made.storyLang, childLang: made.childLang, elder: s.elder, nickname: s.nickname,
       share: null, result: null, ...extra,
     };
@@ -559,6 +579,10 @@ function openLesson(story, mode, opts = {}) {
   // The four parts of a lesson, to jump between.
   const parts = [['story', 'quilt', ['cover', 'page']], ['words', 'words', ['word']], ['quiz', 'quiz', ['question']], ['stars', 'star', ['finish']]]
     .map(([id, iconName, types]) => ({ id, iconName, at: steps.flatMap((s, i) => (types.includes(s.type) ? [i] : [])) })).filter((p) => p.at.length);
+  // A Maithili story is heard in Hindi: `voice` holds those words.
+  const heardLang = story.voice ? 'hi-IN' : story.storyLang;
+  const aloud = { page: (i) => (story.voice ? story.voice.pages[i] : L.pages[i].text), word: (i) => (story.voice ? story.voice.words[i] : L.words[i].word), ask: () => (story.voice ? story.voice.ask : L.ask) };
+  const voiceNote = () => (story.voice ? el('p', { class: 'hint voice-note', text: t('voice.hindi') }) : null);
   const spoken = new Map();
   const ls = { at: opts.at || 0, heard: new Set(), answers: L.questions.map(() => ({ tries: 0, done: false, right: false })), told: false, fresh: opts.fresh };
   const elder = () => elderName(story.elder);
@@ -569,7 +593,7 @@ function openLesson(story, mode, opts = {}) {
   const handle = { kind: 'reader', stop: () => reader.stop() };
   const reader = mode !== 'made' ? null : createReader({
     count: L.pages.length,
-    load: async (i) => api.base64ToBlob((await api.speak(L.pages[i].text, story.storyLang, undefined, story.passes?.pages[i])).audio, 'audio/wav'),
+    load: async (i) => api.base64ToBlob((await api.speak(aloud.page(i), heardLang, undefined, story.passes?.pages[i])).audio, 'audio/wav'),
     turn: (i) => { ls.at = i + 1; render(); main.querySelector('.btn-play')?.focus({ preventScroll: true }); },
     claim: () => { if (player !== handle) { stopAudio(); player = handle; } },
     changed: () => paintPlay(),
@@ -650,7 +674,7 @@ function openLesson(story, mode, opts = {}) {
   }
 
   function textBlock(text, trans, cls = 'story-text') {
-    return [el('p', { class: cls, lang: story.storyLang, text }), trans && trans !== text ? el('p', { class: 'trans-text', lang: story.childLang, text: trans }) : null];
+    return [el('p', { class: cls, lang: tag(story.storyLang), text }), trans && trans !== text ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: trans }) : null];
   }
 
   function hearButton() {
@@ -673,19 +697,19 @@ function openLesson(story, mode, opts = {}) {
 
   function cover(body) {
     put(body, el('div', { class: 'big-pic' }, picture(L.pages[0].picture)),
-      el('h1', { class: 'lesson-title', lang: story.storyLang, text: L.title }),
-      T && T.title !== L.title ? el('p', { class: 'trans-text', lang: story.childLang, text: T.title }) : null,
+      el('h1', { class: 'lesson-title', lang: tag(story.storyLang), text: L.title }),
+      T && T.title !== L.title ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: T.title }) : null,
       story.written && mode !== 'made' ? writtenLabel(story.ready) : null);
     if (mode === 'made') {
       if (story.ready) body.append(el('p', { class: 'lead', text: t('made.ready') }));
       body.append(button(t('listen.whole'), { kind: 'main', iconName: 'play', cls: 'btn-wide btn-whole', onclick: () => { ls.at = 1; render(); reader.start(0, true); main.querySelector('.btn-play')?.focus({ preventScroll: true }); } }));
       return;
     }
-    if (mode === 'grand' && ls.fresh) body.append(el('p', { class: 'lead ready', text: t(story.ready ? 'ready.note' : 'lesson.ready') }));
+    if (mode === 'grand' && ls.fresh) body.append(el('p', { class: 'lead ready', text: t(story.ready ? 'ready.note' : story.instead ? 'story.instead' : 'lesson.ready') }));
     const actions = el('div', { class: 'stack' });
     if (mode === 'grand' && story.result) {
       const idea = nextIdea(story);
-      body.append(el('div', { class: 'idea-card' }, el('h2', {}, icon('sun'), el('span', { text: t('idea.label') })), el('p', { lang: idea.lang, text: idea.text }),
+      body.append(el('div', { class: 'idea-card' }, el('h2', {}, icon('sun'), el('span', { text: t('idea.label') })), el('p', { lang: tag(idea.lang), text: idea.text }),
         button(t('idea.tell'), { kind: 'soft', iconName: 'mic', onclick: () => showRecord({ idea }) })));
     }
     if (mode === 'grand') {
@@ -703,7 +727,8 @@ function openLesson(story, mode, opts = {}) {
     put(body, el('div', { class: 'big-pic' }, picture(L.pages[i].picture)),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...textBlock(L.pages[i].text, T && T.pages[i].text),
-      mode === 'made' ? playButton(i) : story.written ? readAloudButton(L.pages[i].text, `page-${i}`, story.passes?.pages[i]) : null);
+      mode === 'made' ? playButton(i) : story.written ? readAloudButton(aloud.page(i), `page-${i}`, story.passes?.pages[i]) : null,
+      story.written ? voiceNote() : null);
   }
 
   // Written stories have no recording: Bulbul reads each page in the voice
@@ -723,7 +748,7 @@ function openLesson(story, mode, opts = {}) {
       b.disabled = true;
       try {
         if (!spoken.has(kind)) {
-          const out = await api.speak(text, story.storyLang, story.elder, pass);
+          const out = await api.speak(text, heardLang, story.elder, pass);
           spoken.set(kind, api.base64ToBlob(out.audio, 'audio/wav'));
         }
         if (b.isConnected) playAudio([{ blob: spoken.get(kind) }], kind);
@@ -746,7 +771,7 @@ function openLesson(story, mode, opts = {}) {
       try {
         // The sample brings its own sound files, so it needs no Sarvam key.
         const blob = w.audio ? await api.soundFile(w.audio)
-          : api.base64ToBlob((await api.speak(w.word, story.storyLang, story.elder, story.passes?.words[i])).audio, 'audio/wav');
+          : api.base64ToBlob((await api.speak(aloud.word(i), heardLang, story.elder, story.passes?.words[i])).audio, 'audio/wav');
         playAudio([{ blob }], 'word');
         ls.heard.add(i);
         hear.replaceChildren(icon('check'), el('span', { class: 'btn-label', text: t('lesson.heard') }));
@@ -754,10 +779,10 @@ function openLesson(story, mode, opts = {}) {
         announce(t(errorText(err.code)[0]));
       } finally { hear.disabled = false; }
     });
-    body.append(el('p', { class: 'eyebrow', text: t('lesson.newWord') }),
-      el('div', { class: 'word-patch' }, el('h1', { class: 'word', lang: story.storyLang, text: w.word }),
-        w.meaning ? el('p', { class: 'word-meaning', lang: story.childLang, text: w.meaning }) : null),
-      hear);
+    put(body, el('p', { class: 'eyebrow', text: t('lesson.newWord') }),
+      el('div', { class: 'word-patch' }, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
+        w.meaning ? el('p', { class: 'word-meaning', lang: tag(story.childLang), text: w.meaning }) : null),
+      hear, voiceNote());
   }
 
   function question(body, i, next) {
@@ -769,9 +794,9 @@ function openLesson(story, mode, opts = {}) {
     const list = el('div', { class: 'answers', role: 'group', 'aria-label': q.q });
     next.disabled = !a.done;
     const buttons = q.choices.map((c, k) => {
-      const b = el('button', { type: 'button', class: 'answer', lang: story.storyLang },
+      const b = el('button', { type: 'button', class: 'answer', lang: tag(story.storyLang) },
         el('span', { class: 'answer-text', text: c }),
-        tq && tq.choices[k] !== c ? el('span', { class: 'answer-trans', lang: story.childLang, text: tq.choices[k] }) : null);
+        tq && tq.choices[k] !== c ? el('span', { class: 'answer-trans', lang: tag(story.childLang), text: tq.choices[k] }) : null);
       b.addEventListener('click', () => pick(k));
       return b;
     });
@@ -805,8 +830,8 @@ function openLesson(story, mode, opts = {}) {
     paint();
     if (a.done) msg.textContent = a.right ? t('lesson.right') : t('lesson.reveal', { answer: q.choices[q.answer] });
     put(body, stars, el('p', { class: 'eyebrow', text: t('lesson.question', { n: i + 1, total: L.questions.length }) }),
-      el('h1', { class: 'question', lang: story.storyLang, text: q.q }),
-      tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: story.childLang, text: tq.q }) : null,
+      el('h1', { class: 'question', lang: tag(story.storyLang), text: q.q }),
+      tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: tq.q }) : null,
       list, msg);
     if (mode === 'child' && !a.done && canRecord()) body.append(sayButton(q, tq, pick, msg));
   }
@@ -848,13 +873,13 @@ function openLesson(story, mode, opts = {}) {
         hear.addEventListener('click', async () => {
           hear.disabled = true;
           try {
-            if (!spoken.has('ask')) spoken.set('ask', api.base64ToBlob((await api.speak(L.ask, story.storyLang, undefined, story.passes.ask)).audio, 'audio/wav'));
+            if (!spoken.has('ask')) spoken.set('ask', api.base64ToBlob((await api.speak(aloud.ask(), heardLang, undefined, story.passes.ask)).audio, 'audio/wav'));
             if (hear.isConnected) playAudio([{ blob: spoken.get('ask') }], 'ask');
           } catch (err) {
             announce(t(errorText(err.code)[0]));
           } finally { hear.disabled = false; }
         });
-        card.append(hear);
+        put(card, hear, voiceNote());
       }
     } else card.append(el('p', { class: 'call-question', text: t('call.default') }));
     card.append(callButton(story.elder, 'call.button'));
@@ -940,7 +965,7 @@ function openSend(story) {
     build(body, d) {
       body.append(el('div', { class: 'send-story' },
         el('span', { class: 'send-pic' }, picture(story.lesson.pages[0].picture)),
-        el('p', { class: 'send-title', lang: story.storyLang, text: story.lesson.title })));
+        el('p', { class: 'send-title', lang: tag(story.storyLang), text: story.lesson.title })));
       const area = el('div', { class: 'send-area' });
       body.append(area);
       // A name set in Family after this story was made still counts.
@@ -1101,7 +1126,7 @@ async function openGift(id) {
     return messageScreen({ name: 'gift', iconName: 'dot', title: 'err.failed', help: 'err.failedHelp', actionLabel: 'action.tryAgain', action: () => openGift(id), secondLabel: 'gift.sample', second: () => openSample() });
   }
   const story = {
-    lesson: data.lesson, translation: data.translation, storyLang: data.storyLang, childLang: data.childLang,
+    lesson: data.lesson, translation: data.translation, voice: data.voice || null, storyLang: data.storyLang, childLang: data.childLang,
     elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, passes: data.passes, makeStory: data.makeStory !== false,
     recording: data.recording.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })),
   };
@@ -1113,7 +1138,7 @@ async function madeHere(id) {
   const list = await store.allMade().catch(() => []);
   if (!list.length) return {};
   const back = () => openGift(id);
-  return { secondLabel: 'maker.mine', second: () => maker.mine({ storyLang: 'hi-IN', childLang: 'en-IN', shareId: id, back, backLabel: 'lesson.back' }) };
+  return { secondLabel: 'maker.mine', second: () => maker.mine({ storyLang: storyCode(), childLang: storyCode(), shareId: id, back, backLabel: 'lesson.back' }) };
 }
 
 function showGift(story, id) {
@@ -1163,7 +1188,8 @@ async function loadConfig() {
 
 async function boot() {
   const s = state.settings;
-  setLang(s.uiLang || ((navigator.language || '').toLowerCase().startsWith('hi') ? 'hi' : 'en'));
+  await loadMenus();
+  await setLang(s.uiLang || guessLang());
   buildChrome();
   const m = location.pathname.match(/^\/s\/([^/]+)$/);
   if (m) {

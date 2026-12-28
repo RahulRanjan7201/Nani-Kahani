@@ -1,7 +1,7 @@
 'use strict';
 // Private share link between a grandparent's phone and a child's phone.
 const crypto = require('node:crypto');
-const { cleanLesson, cleanTranslation, cleanNickname, LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
+const { cleanLesson, cleanTranslation, cleanVoice, cleanNickname, LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
 const { cleanAudio } = require('./audio');
 const { StoreError } = require('./db');
 
@@ -53,6 +53,8 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     if (translation === undefined) throw new HttpError(400, 'bad_lesson');
     const storyLang = LANGUAGES.includes(body.storyLang) ? body.storyLang : null;
     const childLang = LANGUAGES.includes(body.childLang) ? body.childLang : null;
+    const voice = cleanVoice(body.voice, lesson);
+    if (voice === undefined || Boolean(voice) !== (storyLang === 'mai-IN')) throw new HttpError(400, 'bad_lesson');
     const elder = ELDERS.includes(body.elder) ? body.elder : null;
     const nickname = cleanNickname(body.nickname);
     if (!storyLang || !childLang || !elder || nickname === null) throw new HttpError(400, 'bad_request');
@@ -65,7 +67,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     if (body.ready !== undefined && typeof body.ready !== 'boolean') throw new HttpError(400, 'bad_request');
     const ready = body.ready === true;
     // Only stories this server made and checked, unchanged, can be sent.
-    if (!sealer.checkSeal(body.seal, { lesson, translation, storyLang, childLang, written, ready })) throw new HttpError(403, 'not_approved');
+    if (!sealer.checkSeal(body.seal, { lesson, translation, storyLang, childLang, written, ready, voice })) throw new HttpError(403, 'not_approved');
     let audio = { pieces: [] };
     if (written) {
       if (body.recording !== undefined && !(Array.isArray(body.recording) && body.recording.length === 0)) throw new HttpError(400, 'bad_audio');
@@ -80,7 +82,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     const expiresAt = new Date(createdAt.getTime() + SHARE_DAYS * 24 * 60 * 60 * 1000);
     await store(() => shares.insert({
       _id: id, ownerHash: hashKey(ownerKey), createdAt, expiresAt,
-      lesson, translation, storyLang, childLang, elder, nickname, written, ready, makeStory,
+      lesson, translation, voice, storyLang, childLang, elder, nickname, written, ready, makeStory,
       recording: audio.pieces.map((p) => ({ mime: p.mime, buf: p.buf })),
       result: null,
     }));
@@ -92,7 +94,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     limit(req, 'other');
     const doc = await live(idFrom(match));
     return {
-      lesson: doc.lesson, translation: doc.translation, storyLang: doc.storyLang, childLang: doc.childLang,
+      lesson: doc.lesson, translation: doc.translation, voice: doc.voice || null, storyLang: doc.storyLang, childLang: doc.childLang,
       elder: doc.elder, nickname: doc.nickname, written: doc.written === true, ready: doc.ready === true, passes: sealer.passes(doc), makeStory: doc.makeStory !== false, expiresAt: doc.expiresAt.toISOString(),
       recording: (doc.recording || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
     };

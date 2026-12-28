@@ -4,7 +4,11 @@
 
 const PICTURES = ['home', 'tree', 'river', 'sun', 'moon', 'cow', 'bird', 'kite', 'food', 'diya', 'mango', 'rain',
   'elephant', 'parrot', 'girl', 'boy', 'grandmother', 'cloud', 'village', 'train', 'mango_garden', 'fair', 'moonlit_roof'];
-const LANGUAGES = ['hi-IN', 'en-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN'];
+const LANGUAGES = ['hi-IN', 'en-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN', 'mai-IN'];
+// Sarvam has no Maithili voice, and does not list Maithili for its chat models.
+// So a Maithili story is written and checked in Hindi, then translated, and
+// read aloud in Hindi. `voice` holds that Hindi text.
+const VOICE_LANGUAGES = LANGUAGES.filter((l) => l !== 'mai-IN');
 const ELDERS = ['nani', 'dadi', 'nana', 'dada'];
 
 const LIMITS = { title: 80, pages: 6, pageText: 300, words: 5, word: 30, meaning: 80, questions: 3, question: 150, choice: 60, ask: 140, idea: 80 };
@@ -101,6 +105,19 @@ function cleanTranslation(input, lesson) {
   return t;
 }
 
+// The Hindi words behind a Maithili story: one for each text that can be heard.
+// Returns null if there are none, undefined if they do not fit the lesson.
+function cleanVoice(input, lesson) {
+  if (input === null || input === undefined) return null;
+  if (!isPlainObject(input) || !Array.isArray(input.pages) || !Array.isArray(input.words)) return undefined;
+  if (input.pages.length !== lesson.pages.length || input.words.length !== lesson.words.length) return undefined;
+  const pages = input.pages.map((x) => cleanText(x, LIMITS.pageText));
+  const words = input.words.map((x) => cleanText(x, LIMITS.word));
+  const ask = lesson.ask ? cleanText(input.ask, LIMITS.ask) : null;
+  if (pages.includes(null) || words.includes(null) || (lesson.ask && !ask)) return undefined;
+  return { pages, words, ask };
+}
+
 function cleanNickname(value) {
   if (value === undefined || value === '') return '';
   const name = cleanText(value, 24);
@@ -108,4 +125,4 @@ function cleanNickname(value) {
   return name;
 }
 
-module.exports = { PICTURES, LANGUAGES, ELDERS, LIMITS, cleanText, cleanLesson, cleanTranslation, cleanNickname, isPlainObject };
+module.exports = { PICTURES, LANGUAGES, VOICE_LANGUAGES, cleanVoice, ELDERS, LIMITS, cleanText, cleanLesson, cleanTranslation, cleanNickname, isPlainObject };
