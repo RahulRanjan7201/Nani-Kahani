@@ -106,7 +106,7 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
       const again = ['offline', 'failed', 'sarvam_failed', 'sarvam_unreachable', 'sarvam_busy', 'slow_down', 'server_error'].includes(err.code);
       if (!again) return resting(from);
       messageScreen({
-        name: 'maker', iconName: err.code === 'offline' ? 'wifi' : 'dot', title: err.code === 'offline' ? 'gift.offline' : 'maker.fail', help: 'maker.failHelp',
+        name: 'maker', iconName: err.code === 'offline' ? 'wifi' : 'dot', title: err.code === 'offline' ? 'gift.offline' : 'maker.fail', help: err.code === 'offline' ? 'err.offlineHelp' : 'maker.failHelp',
         actionLabel: 'action.tryAgain', action: () => make(from, picks), secondLabel: from.backLabel, second: from.back,
       });
     }

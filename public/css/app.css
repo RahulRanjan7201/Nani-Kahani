@@ -202,6 +202,12 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .message-icon .icon { width: 44px; height: 44px; }
 .message-art { width: 160px; margin-bottom: 8px; }
 .quiet-load { margin-top: 48px; }
+.opening { margin-top: 72px; }
+/* The phone's own letters, so this line never waits for a font file. */
+.opening [lang="hi"] { font-family: system-ui, sans-serif; }
+.opening .late { animation: late 20s step-end; }
+@keyframes late { from { visibility: hidden; } }
+.make-line { font-weight: 600; }
 .note { padding: 10px 16px; background: var(--leaf-l); border: 2px dashed var(--ink); border-radius: var(--radius); font-weight: 600; }
 
 .visitors { margin: 16px 0 0; text-align: center; color: var(--ink-2); }

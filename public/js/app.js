@@ -115,7 +115,7 @@ function pickLanguage() {
 }
 
 async function useLanguage(l) {
-  if (!await setLang(l)) { announce(t('err.offline')); return; }
+  if (!await setLang(l)) { announce(errorLine('offline')); return; }
   state.settings = store.saveSettings({ uiLang: l });
   labelChrome();
 }
@@ -160,6 +160,12 @@ function errorText(code) {
   if (code === 'no_credits') return ['err.noCredits', 'err.noCreditsHelp', 'dot'];
   if (code === 'no_key') return ['err.noKey', 'err.noKeyHelp', 'dot'];
   return ['err.failed', 'err.failedHelp', 'dot'];
+}
+
+// One line for a small message: what happened, and what to do.
+function errorLine(code) {
+  const [title, help] = errorText(code).map((k) => t(k));
+  return `${title}${/[.!?।]$/.test(title) ? '' : '.'} ${help}`;
 }
 
 // ---------- audio ----------
@@ -550,6 +556,8 @@ function addStitch(line, level) {
 async function makeLesson(job) {
   const s = state.settings;
   const steps = job.topic ? [t('make.write')] : [t('make.step1'), t('make.step2')];
+  // One gentle line for the step that is really running.
+  const lines = job.topic ? ['make.lineWrite'] : ['make.line1', 'make.line2'];
   const draw = (current) => {
     const root = screen('making', { nav: false, lockLang: true });
     root.append(el('section', { class: 'making' },
@@ -561,7 +569,8 @@ async function makeLesson(job) {
           el('span', { class: 'step-label', text: label }),
           el('span', { class: 'step-state', text: t(st === 'done' ? 'make.done' : st === 'now' ? 'make.now' : 'make.next') }));
       })),
-      el('p', { class: 'lead', text: t('make.wait') })));
+      el('p', { class: 'lead make-line', text: t(lines[current]) }),
+      el('p', { class: 'hint', text: t('make.wait') })));
     focusHeading();
   };
   // The recording is saved before anything can go wrong, and stays on the
@@ -573,12 +582,16 @@ async function makeLesson(job) {
       draftSaved = true;
     } catch { /* storage full or blocked: go on without it */ }
   };
-  const kept = () => (draftSaved ? 'draft.kept' : null);
+  const kept = () => (job.topic ? null : draftSaved ? 'draft.kept' : 'draft.notKept');
   const fail = (err) => {
     const [title, help, ic] = errorText(err.code);
     const again = err.code === 'no_speech';
-    // Trying again today cannot work, so going home is the main choice.
-    if (err.code === 'daily_limit') {
+    // The only copy is on this page: do not offer a way to lose it.
+    if (!job.topic && !draftSaved && !again) {
+      return messageScreen({ name: 'making', iconName: ic, title, help, note: kept(), actionLabel: 'action.tryAgain', action: () => makeLesson(job) });
+    }
+    // Trying again right now cannot work, so going home is the main choice.
+    if (['daily_limit', 'no_credits', 'no_key'].includes(err.code)) {
       return messageScreen({ name: 'making', iconName: ic, title, help, note: kept(), actionLabel: 'action.home', action: showHome, secondLabel: 'action.tryAgain', second: () => makeLesson(job) });
     }
     // Another try with the same words cannot work: pick another topic.
@@ -586,7 +599,7 @@ async function makeLesson(job) {
       return messageScreen({ name: 'making', iconName: ic, title, help, actionLabel: 'action.otherTopic', action: showWrite, secondLabel: 'action.home', second: showHome });
     }
     messageScreen({
-      name: 'making', iconName: ic, title, help, note: again ? null : kept(),
+      name: 'making', iconName: ic, title, help, note: kept(),
       actionLabel: again ? 'action.recordAgain' : 'action.tryAgain',
       action: again ? showRecord : () => makeLesson(job),
       secondLabel: 'action.home', second: showHome,
@@ -610,7 +623,6 @@ async function makeLesson(job) {
     const made = await api.makeLesson({ transcript: job.transcript, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname });
     await save(made, { written: false, recording: job.recording });
   } catch (err) {
-    if (err.code === 'no_speech' && draftSaved) await store.deleteStory(job.id).catch(() => {});
     fail(err);
   }
 
@@ -621,8 +633,10 @@ async function makeLesson(job) {
       storyLang: made.storyLang, childLang: made.childLang, elder: s.elder, nickname: s.nickname,
       share: null, result: null, ...extra,
     };
-    await store.putStory(story);
+    // A full phone must not cost anyone the story that was just made.
+    const saved = await store.putStory(story).then(() => true, () => false);
     openLesson(story, 'grand', { fresh: true });
+    if (!saved) announce(t('story.notSaved'));
   }
 }
 
@@ -656,7 +670,7 @@ function openLesson(story, mode, opts = {}) {
     turn: (i) => { ls.at = i + 1; render(); main.querySelector('.btn-play')?.focus({ preventScroll: true }); },
     claim: () => { if (player !== handle) { stopAudio(); player = handle; } },
     changed: () => paintPlay(),
-    failed: (err) => announce(t(errorText(err.code)[0])),
+    failed: (err) => announce(errorLine(err.code)),
   });
 
   function playButton(i) {
@@ -819,7 +833,7 @@ function openLesson(story, mode, opts = {}) {
         }
         if (b.isConnected) playAudio([{ blob: spoken.get(kind) }], kind);
       } catch (err) {
-        announce(t(errorText(err.code)[0]));
+        announce(errorLine(err.code));
       } finally { b.disabled = false; }
     });
     audioSubs.add(update);
@@ -842,7 +856,7 @@ function openLesson(story, mode, opts = {}) {
         ls.heard.add(i);
         hear.replaceChildren(icon('check'), el('span', { class: 'btn-label', text: t('lesson.heard') }));
       } catch (err) {
-        announce(t(errorText(err.code)[0]));
+        announce(errorLine(err.code));
       } finally { hear.disabled = false; }
     });
     const pic = wordPicture(L, i);
@@ -946,7 +960,7 @@ function openLesson(story, mode, opts = {}) {
             if (!spoken.has('ask')) spoken.set('ask', L.askAudio ? await api.soundFile(L.askAudio) : api.base64ToBlob((await api.speak(aloud.ask(), heardLang, undefined, story.passes.ask)).audio, 'audio/wav'));
             if (hear.isConnected) playAudio([{ blob: spoken.get('ask') }], 'ask');
           } catch (err) {
-            announce(t(errorText(err.code)[0]));
+            announce(errorLine(err.code));
           } finally { hear.disabled = false; }
         });
         put(card, hear, voiceNote());
@@ -1080,7 +1094,7 @@ function openSend(story) {
             const out = await api.createShare(story, state.settings.makeStory !== false);
             story.share = { id: out.id, ownerKey: out.ownerKey, expiresAt: out.expiresAt };
             story.result = null;
-            await store.putStory(story);
+            await store.putStory(story).catch(() => {}); // sent all the same
             ready(true);
           } catch (e) {
             err.textContent = e.code === 'audio_too_big' || e.code === 'too_big' ? t('send.tooBig')
@@ -1241,8 +1255,7 @@ function showGift(story, id, sample = null) {
 async function openSample({ fromHome = false } = {}) {
   if (!fromHome) state.mode = 'child';
   try {
-    const res = await fetch('/sample.json', { cache: 'no-cache' });
-    const sample = await res.json();
+    const [sample] = await Promise.all([fetch('/sample.json', { cache: 'no-cache' }).then((res) => res.json()), loadConfig()]);
     // Only a real grandparent's recording. Without it there is no "Hear Nani":
     // a computer voice never stands in for them.
     const blob = state.sampleVoice ? await api.soundFile(sample.recordingFile).catch(() => null) : null;
@@ -1254,13 +1267,15 @@ async function openSample({ fromHome = false } = {}) {
 
 // ---------- start ----------
 
-async function loadConfig() {
+let config = null;
+const loadConfig = () => (config ||= readConfig());
+async function readConfig() {
   try {
     const c = await api.getConfig();
     state.sharing = Boolean(c.sharing);
     state.making = c.making !== false;
     state.sampleVoice = c.sampleVoice === true;
-  } catch { state.sharing = false; }
+  } catch { state.sharing = false; config = null; } // asked again next time
 }
 
 async function boot() {
@@ -1273,7 +1288,7 @@ async function boot() {
     document.body.classList.add('child-phone');
     return openGift(decodeURIComponent(m[1]));
   }
-  if (location.pathname === '/sample') { document.body.classList.add('child-phone'); await loadConfig(); return openSample(); }
+  if (location.pathname === '/sample') { document.body.classList.add('child-phone'); return openSample(); }
   await loadConfig();
   showHome();
   countVisit();

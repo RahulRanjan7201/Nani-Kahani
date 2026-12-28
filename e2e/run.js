@@ -994,6 +994,74 @@ async function languages(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Waiting and errors: something to read while waiting, and a recording is never
+// lost, also when nothing was heard or the phone is full.
+async function waiting(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
+  let wake;
+  const asleep = new Promise((r) => { wake = r; });
+  await P.route('**/js/app.js', async (r) => { await asleep; await r.continue(); });
+  await P.goto(base + '/', { waitUntil: 'commit' });
+  await P.getByText('Opening Nani\'s quilt…').waitFor();
+  if (await P.locator('.late').isVisible()) errors.push('"Try again" shows before anyone had to wait');
+  await snap(P, '70-opening', lang);
+  wake();
+  await P.locator('.quilt').waitFor();
+
+  const record = async () => {
+    await P.locator('.home .btn-main').click();
+    await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click();
+    await P.waitForTimeout(5700);
+    await btn('Finish story', 'कहानी पूरी हुई').click();
+  };
+  // Holds one answer back, to look at the screen in between.
+  const hold = async (url) => { let go; const gate = new Promise((r) => { go = r; }); await P.route(url, async (r) => { await gate; await r.continue(); }); return async () => { go(); await P.unroute(url, undefined, { behavior: 'wait' }).catch(() => {}); }; };
+  const line = () => P.locator('.make-line').innerText();
+
+  // Nothing was heard: it says so, and the recording stays.
+  fake.state.transcript = '';
+  let release = await hold('**/api/transcribe');
+  await record();
+  await P.locator('.make-line').waitFor();
+  const one = await line();
+  await snap(P, '71-hearing', lang);
+  release();
+  await P.getByText(t('We could not hear the story.', 'कहानी सुनाई नहीं दी।')).waitFor();
+  await P.locator('.note').getByText(t('Your recording is safe on this phone.', 'आपकी रिकॉर्डिंग इस फ़ोन पर सुरक्षित है।'), { exact: false }).waitFor();
+  await snap(P, '72-not-heard', lang);
+  await btn('Go to quilt', 'रज़ाई पर जाएँ').click();
+  await P.locator('.patch-draft').waitFor();
+
+  // The credits ran out: going home is the main choice, the recording stays.
+  fake.state.transcript = 'नानी के गाँव में एक आम का पेड़ था';
+  await P.route('**/api/lesson', (r) => r.fulfill({ status: 503, json: { error: 'no_credits' } }));
+  await P.locator('.patch-draft .patch-btn').click();
+  await P.locator('dialog[open] .btn-main').click();
+  await P.getByText(t('The app is resting right now.', 'ऐप अभी आराम कर रहा है।')).waitFor();
+  if ((await P.locator('.message .btn-main').innerText()).trim() !== t('Go to quilt', 'रज़ाई पर जाएँ')) errors.push('without credits, "Try again" is the main choice');
+  await snap(P, '73-no-credits', lang);
+  await P.locator('.message .btn-main').click();
+  await P.locator('.patch-draft').waitFor();
+
+  // A full phone: no way to walk away from the only copy, and trying again works.
+  await P.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await record();
+  await P.getByText(t('This phone could not save your recording.', 'यह फ़ोन आपकी रिकॉर्डिंग नहीं सहेज पाया।'), { exact: false }).waitFor();
+  if (await P.locator('.message .btn').count() !== 1) errors.push('an unsaved recording can be left behind');
+  await snap(P, '74-phone-full', lang);
+  await P.unroute('**/api/lesson');
+  release = await hold('**/api/lesson');
+  await btn('Try again', 'फिर कोशिश करें').click();
+  await P.locator('.make-line').waitFor();
+  if (await line() === one) errors.push('the waiting line does not follow the step');
+  await snap(P, '75-making', lang);
+  release();
+  await P.locator('.lesson-cover').waitFor();
+  await P.locator('.toast.show').getByText(t('This phone could not save the story.', 'यह फ़ोन कहानी नहीं सहेज पाया।'), { exact: false }).waitFor();
+  await ctx.close();
+  return errors;
+}
+
 // Small phones: the picture, the words and Listen fit over the bottom bar, or
 // the arrow says there is more. Tamil, Malayalam and Bengali have no menu yet,
 // so their long words here are for this test only.
@@ -1081,6 +1149,7 @@ async function small(browser, lang, { base }) {
       install: [installing, () => ({ apiKey: '' })],
       languages: [languages, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
+      waiting: [waiting, () => ({ shares: createMemoryShares() })],
       small: [small, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],
       name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 4, translate: 9, stt: 9, tts: 9 } }) })],
