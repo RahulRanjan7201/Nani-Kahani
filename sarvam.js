@@ -3,7 +3,7 @@
 // server in test/ so tests never spend credits.
 
 const { cleanTranslation, PICTURES, LANGUAGES } = require('./lesson');
-const { asData, readVerdict, STORY_RULES, SAFETY_PROMPT } = require('./guardrails');
+const { asData, readVerdict, STORY_RULES, SAFETY_PROMPT, SCRIPTS } = require('./guardrails');
 
 const LANGUAGE_NAMES = {
   'hi-IN': 'Hindi', 'en-IN': 'English', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada',
@@ -83,7 +83,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     const who = ELDER_WORDS[elder] || ELDER_WORDS.nani;
     return askForLesson([
       `Write a new, original short story for a child aged 4 to 8, told the way a loving ${who} tells a bedtime story:`,
-      `warm and gentle, talking to the child (for example "suno beta" in Hindi), everyday words, a small surprise and a happy ending.`,
+      `warm and gentle, talking to the child (for example "Listen, my dear", said in the language of the story), everyday words, a small surprise and a happy ending.`,
       ...lessonRules(storyLang, childLang),
     ], asData('Topic of the story', topic.slice(0, 80)));
   }
@@ -119,12 +119,14 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
   function lessonRules(storyLang, childLang) {
     const story = LANGUAGE_NAMES[storyLang] || 'Hindi';
     const child = LANGUAGE_NAMES[childLang] || 'English';
+    const letters = (lang) => `${SCRIPTS[lang] === 'Oriya' ? 'Odia' : SCRIPTS[lang]} letters`;
     return [
       `Reply with JSON only, no other text. Shape:`,
       LESSON_SHAPE,
       `Rules: 3 to 5 pages, each 1 or 2 short sentences in ${story}, simple words, kind tone.`,
       `"picture" must be one of: ${PICTURES.join(', ')}. Pick the closest one.`,
-      `5 words from the story in ${story}; "meaning" is a very short meaning in ${child}.`,
+      `Title, pages, words, questions and choices: only ${story}, in ${letters(storyLang)}. Do not mix in words or letters of another language.`,
+      `5 words from the story in ${story}; "meaning" is a very short meaning in ${child}, in ${letters(childLang)}.`,
       `3 questions in ${story} about the story, 3 short choices each, "answer" is the index (0, 1 or 2) of the right choice.`,
       ...STORY_RULES,
     ];
@@ -153,12 +155,13 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return out?.choices?.[0]?.message?.content;
   }
 
-  // One translate call for the whole lesson: one line per piece of text.
+  // One translate call for the whole lesson. Each piece gets a number, because
+  // Sarvam-Translate can join lines into one paragraph.
   async function translateLesson(lesson, from, to) {
     if (!from || !to || from === to) return null;
     const lines = [lesson.title, ...lesson.pages.map((p) => p.text)];
     for (const q of lesson.questions) lines.push(q.q, ...q.choices);
-    const input = lines.join('\n');
+    const input = lines.map((l, i) => `[${i + 1}] ${l}`).join('\n');
     if (input.length > 2000) return null;
     await spend('translate');
     const out = await call('/translate', {
@@ -166,8 +169,8 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ input, source_language_code: from, target_language_code: to, model: 'sarvam-translate:v1' }),
     });
-    const back = typeof out.translated_text === 'string' ? out.translated_text.split('\n').map((s) => s.trim()).filter(Boolean) : [];
-    if (back.length !== lines.length) return null;
+    const back = splitNumbered(out.translated_text, lines.length);
+    if (!back) return null;
     let i = 0;
     const t = {
       title: back[i++],
@@ -195,6 +198,28 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
   return { transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLesson, speak };
 }
 
+// Splits "[1] … [2] …" back into pieces, or null if any number is missing or
+// out of order. The numbers may come back in the other language's digits.
+function splitNumbered(text, count) {
+  if (typeof text !== 'string') return null;
+  const marks = [...text.matchAll(/\[\s*(\p{Nd}{1,2})\s*\]/gu)];
+  if (marks.length !== count) return null;
+  const pieces = [];
+  for (const [i, m] of marks.entries()) {
+    const n = Number([...m[1]].map(digit).join(''));
+    const piece = text.slice(m.index + m[0].length, marks[i + 1]?.index).replace(/\s+/g, ' ').trim();
+    if (n !== i + 1 || !piece) return null;
+    pieces.push(piece);
+  }
+  return pieces;
+}
+// Every script's digits sit together in order, so count back to its zero.
+function digit(ch) {
+  let n = 0;
+  for (let c = ch.codePointAt(0) - 1; n < 9 && /\p{Nd}/u.test(String.fromCodePoint(c)); c--) n++;
+  return n;
+}
+
 // The model sometimes wraps JSON in a code fence or adds a sentence.
 function parseJson(content) {
   if (typeof content !== 'string') return null;
@@ -204,4 +229,4 @@ function parseJson(content) {
   try { return JSON.parse(content.slice(start, end + 1)); } catch { return null; }
 }
 
-module.exports = { createSarvam, SarvamError, parseJson, LANGUAGE_NAMES, VOICES };
+module.exports = { createSarvam, SarvamError, parseJson, splitNumbered, LANGUAGE_NAMES, VOICES };

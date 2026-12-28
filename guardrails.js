@@ -132,6 +132,8 @@ function rightScript(text, lang) {
   const good = text.match(new RegExp(`(?=\\p{L})\\p{Script=${SCRIPTS[lang]}}`, 'gu')) || [];
   return good.length / letters.length >= 0.7;
 }
+// One word written in two scripts, like "सuno", is always a slip.
+const mixedWord = (text) => (text.match(/[\p{L}\p{M}]+/gu) || []).some((w) => /\p{Script=Latin}/u.test(w) && /(?!\p{Script=Latin})\p{L}/u.test(w));
 
 // Checks a cleaned lesson. Returns a reason code, or null if it passed.
 function checkOutput(lesson, storyLang, childLang) {
@@ -142,10 +144,22 @@ function checkOutput(lesson, storyLang, childLang) {
     const bad = contactOrMarkup(text);
     if (bad) return bad;
     if (BLOCKED.test(plain(text))) return 'blocked_word';
+    if (mixedWord(text)) return 'mixed_script';
   }
   if (!story.every((s) => rightScript(s, storyLang)) || !rightScript(choices.join(' '), storyLang)) return 'wrong_script';
   if (!rightScript(meanings.join(' '), childLang)) return 'wrong_script';
   return null;
+}
+
+// Models like to put every right answer first. If they are all in one place,
+// move them around, so the quiz cannot be won by tapping the same spot.
+function spreadAnswers(lesson) {
+  const { questions } = lesson;
+  if (questions.length < 2 || questions.some((q) => q.answer !== questions[0].answer)) return lesson;
+  return { ...lesson, questions: questions.map((q, i) => {
+    const n = q.choices.length;
+    return { q: q.q, choices: q.choices.map((_, k) => q.choices[(k - i % n + n) % n]), answer: (q.answer + i) % n };
+  }) };
 }
 
 // The safety check must answer exactly {"safe": true}. Anything else is a no.
@@ -173,7 +187,7 @@ async function makeSafely({ write, judge, storyLang, childLang, log = () => {}, 
       reason = lesson ? checkOutput(lesson, storyLang, childLang) : 'bad_json';
       if (lesson && !reason) {
         try {
-          if (await judge(lesson)) return { lesson };
+          if (await judge(lesson)) return { lesson: spreadAnswers(lesson) };
           reason = 'judged_unsafe';
         } catch (err) {
           reason = 'check_failed';
@@ -218,6 +232,6 @@ function hasBadKeys(value, depth = 0) {
 }
 
 module.exports = {
-  CHOICES, cleanChoices, describeChoices, checkTopic, hideName, asData, STORY_RULES, SAFETY_PROMPT,
+  SCRIPTS, spreadAnswers, CHOICES, cleanChoices, describeChoices, checkTopic, hideName, asData, STORY_RULES, SAFETY_PROMPT,
   rightScript, checkOutput, readVerdict, makeSafely, createSealer, hasBadKeys,
 };

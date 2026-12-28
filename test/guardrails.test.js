@@ -143,6 +143,7 @@ const BAD_OUTPUT = [
   ['an unsafe meaning', change((l) => { l.words[0].meaning = 'whisky'; })],
   ['the wrong language', change((l) => { l.pages[0].text = 'There was a big mango tree in the village.'; })],
   ['the wrong script', change((l) => { l.pages[0].text = 'ગામમાં એક મોટું ઝાડ હતું.'; })],
+  ['one word in two scripts', change((l) => { l.pages[0].text = 'सuno बेटा, एक बड़ा आम का पेड़ था।'; })],
   ['meanings in the wrong script', change((l) => { l.words.forEach((w) => { w.meaning = 'पेड़'; }); })],
 ];
 
@@ -189,6 +190,18 @@ test('a good second try is shown', async (t) => {
   assert.equal(judge.model, 'sarvam-105b');
   assert.equal(judge.response_format.type, 'json_schema');
   assert.match(judge.messages[1].content, /<<<DATA\n\{"title"/);
+});
+
+test('right answers are not all in the same place', () => {
+  const all = change((l) => { l.questions.forEach((q) => { q.answer = 0; }); });
+  const out = g.spreadAnswers(cleanLesson(all));
+  assert.deepEqual(out.questions.map((q) => q.answer), [0, 1, 2]);
+  out.questions.forEach((q, i) => {
+    assert.equal(q.choices[q.answer], all.questions[i].choices[0]);
+    assert.deepEqual([...q.choices].sort(), [...all.questions[i].choices].sort());
+  });
+  const mixed = cleanLesson(SAMPLE_LESSON);
+  assert.deepEqual(g.spreadAnswers(mixed), mixed);
 });
 
 test('a bad translation is left out, not shown', async (t) => {

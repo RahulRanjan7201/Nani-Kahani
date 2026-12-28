@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cleanLesson, cleanTranslation, cleanNickname } = require('../lesson');
 const { cleanAudio } = require('../audio');
-const { parseJson } = require('../sarvam');
+const { parseJson, splitNumbered } = require('../sarvam');
 const { SAMPLE_LESSON, webm, piece } = require('./helpers');
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -63,6 +63,14 @@ test('cleanAudio allows only real audio of allowed types', () => {
   assert.equal(cleanAudio([{ mime: 'audio/webm', data: { $ne: '' } }]).error, 'bad_audio');
   assert.equal(cleanAudio([]).error, 'bad_audio');
   assert.equal(cleanAudio([piece(webm(3 * 1024 * 1024 + 10))]).error, 'audio_too_big');
+});
+
+test('splitNumbered survives joined lines and other digits, and refuses gaps', () => {
+  assert.deepEqual(splitNumbered('[1] One\n\n[2] Two. [3] Three', 3), ['One', 'Two.', 'Three']);
+  assert.deepEqual(splitNumbered('[१] एक [२] दो [९] x', 3), null);
+  assert.deepEqual(splitNumbered('[१] एक [२] दो', 2), ['एक', 'दो']);
+  assert.equal(splitNumbered('[10] x', 1), null);
+  for (const bad of ['[1] One', '[2] Two [1] One', '[1] [2] Two', null]) assert.equal(splitNumbered(bad, 2), null);
 });
 
 test('parseJson reads JSON from a code fence', () => {
