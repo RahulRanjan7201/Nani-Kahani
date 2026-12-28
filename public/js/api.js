@@ -39,6 +39,7 @@ export function base64ToBlob(data, mime) {
 }
 const pieces = (recording) => Promise.all(recording.map(async (p) => ({ mime: p.mime, data: await blobToBase64(p.blob) })));
 
+export const visit = (first) => request('POST', '/api/visit', { first });
 export const getConfig = () => request('GET', '/api/config');
 export async function transcribe(recording, purpose = 'story') {
   return request('POST', '/api/transcribe', { audio: await pieces(recording), purpose });

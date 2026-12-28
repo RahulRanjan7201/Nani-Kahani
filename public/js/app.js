@@ -258,11 +258,33 @@ async function showHome() {
           el('button', { type: 'button', class: 'patch-btn', onclick: showRecord },
             el('span', { class: 'patch-pic empty-scene' }, picture('moonlit_roof')),
             el('span', { class: 'patch-title', text: t('home.empty') }),
-            el('span', { class: 'patch-status', text: t('home.emptyHint') }))))));
+            el('span', { class: 'patch-status', text: t('home.emptyHint') })))),
+      el('p', { class: 'visitors', hidden: true })));
+  showVisitors();
   focusHeading();
   refreshTour();
   autoTour('home');
   checkResults(stories);
+}
+
+// The number of visitors, at the bottom of home. Hidden if it is not known.
+function showVisitors() {
+  const line = main.querySelector('.visitors');
+  if (!line || !Number.isInteger(state.visitors)) return;
+  line.textContent = t('home.visitors', { n: state.visitors.toLocaleString('en-IN') });
+  line.hidden = false;
+}
+
+// Each browser counts once. Shared story links are never counted.
+async function countVisit() {
+  const KEY = 'nani-kahani-visited';
+  try {
+    const first = !localStorage.getItem(KEY); // no storage: not counted
+    const out = await api.visit(first);
+    if (out.counted) localStorage.setItem(KEY, '1');
+    state.visitors = out.visitors;
+    showVisitors();
+  } catch { /* the number is only a nicety */ }
 }
 
 // Asks the server whether the child has finished. Runs when home opens and
@@ -1199,6 +1221,7 @@ async function boot() {
   if (location.pathname === '/sample') { document.body.classList.add('child-phone'); await loadConfig(); return openSample(); }
   await loadConfig();
   showHome();
+  countVisit();
 }
 
 boot();

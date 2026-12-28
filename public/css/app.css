@@ -196,6 +196,8 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .quiet-load { margin-top: 48px; }
 .note { padding: 10px 16px; background: var(--leaf-l); border: 2px dashed var(--ink); border-radius: var(--radius); font-weight: 600; }
 
+.visitors { margin: 16px 0 0; text-align: center; color: var(--ink-2); }
+
 /* ---------- the next step, on home ---------- */
 .next-card { display: grid; grid-template-columns: 84px 1fr; gap: 10px 14px; align-items: center; margin-bottom: 20px; padding: 14px; background: var(--leaf-l); border: 2px dashed var(--ink); border-radius: var(--radius); box-shadow: var(--lift); }
 .next-pic svg { width: 100%; height: 100%; border-radius: 8px; }

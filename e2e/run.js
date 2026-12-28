@@ -109,6 +109,12 @@ async function journey(browser, lang, { base, fake }) {
   // Grandparent: empty home.
   await A.goto(base + '/');
   await A.getByText(t('Your first story goes here', 'आपकी पहली कहानी यहाँ आएगी')).waitFor();
+  const visitors = () => A.locator('.visitors').innerText();
+  await A.locator('.visitors').waitFor();
+  if (!/: 1$/.test(await visitors())) errors.push(`visitors: ${await visitors()}`);
+  await A.reload();
+  await A.locator('.visitors').waitFor();
+  if (!/: 1$/.test(await visitors())) errors.push('the same browser was counted twice');
   await snap(A, '01-home-empty', lang);
 
   // Family: set the child's nickname.

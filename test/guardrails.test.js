@@ -254,6 +254,21 @@ test('every menu has every word, with the same blanks, in its own script', () =>
   }
 });
 
+test('visitors: only a total is kept, and one connection cannot run it up', async (t) => {
+  const shares = createMemoryShares();
+  const app = await startApp({ shares });
+  t.after(app.close);
+  const visit = async (first) => (await app.api('POST', '/api/visit', { first })).json;
+  assert.deepEqual(await visit(true), { visitors: 1, counted: true });
+  assert.deepEqual(await visit(false), { visitors: 1, counted: false });
+  const { VISITS_DAILY } = require('../server');
+  for (let i = 0; i < VISITS_DAILY + 5; i++) await visit(true);
+  assert.equal((await visit(false)).visitors, VISITS_DAILY);
+  assert.equal((await app.api('POST', '/api/visit', { first: 1 })).status, 400);
+  shares.down = true;
+  assert.deepEqual(await visit(true), { visitors: null, counted: false });
+});
+
 test('the app can be installed: the manifest and its icons are served', async (t) => {
   const app = await startApp();
   t.after(app.close);

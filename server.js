@@ -23,6 +23,8 @@ const RATE = { windowMs: 10 * 60 * 1000, sarvam: 40, other: 120 };
 // New stories from a child's screen, per day. A visitor can be a whole family
 // on one internet connection, so this is above the 3 a day per device.
 const CHILD_DAILY = { visitor: 12, share: 6 };
+// New visitors counted from one internet connection in a day.
+const VISITS_DAILY = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const SECURITY_HEADERS = {
@@ -103,6 +105,19 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   const route = (method, pattern, handler, headers = {}) => routes.push({ method, pattern, handler, headers });
 
   route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready }));
+
+  // How many browsers have opened the site. The browser says if it is new;
+  // only the total is stored, nothing about who came.
+  route('POST', /^\/api\/visit$/, async (req) => {
+    limit(req, 'other');
+    const body = await readJson(req, BODY_LIMITS.small);
+    if (!isPlainObject(body) || typeof body.first !== 'boolean') throw new HttpError(400, 'bad_request');
+    if (!shares || !shares.enabled) return { visitors: null, counted: false };
+    const counted = body.first && allow(`visit:${clientIp(req)}`, VISITS_DAILY, DAY_MS);
+    try {
+      return { visitors: await shares.countUp('visitors', counted ? 1 : 0, null), counted };
+    } catch { return { visitors: null, counted: false }; }
+  });
 
   // Step 1 of making a lesson: "Hearing your story". Also used, with a
   // single short piece, to hear a child's spoken answer. Nothing is stored.
@@ -318,4 +333,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { createApp, HttpError, BODY_LIMITS, RATE, CHILD_DAILY };
+module.exports = { createApp, HttpError, BODY_LIMITS, RATE, CHILD_DAILY, VISITS_DAILY };

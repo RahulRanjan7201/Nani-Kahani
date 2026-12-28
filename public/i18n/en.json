@@ -7,6 +7,7 @@
  "home.title": "Your story quilt",
  "home.tell": "Tell a story",
  "home.sample": "Try a sample story",
+ "home.visitors": "Visitors so far: {n}",
  "home.empty": "Your first story goes here",
  "home.emptyHint": "Tap to start",
  "home.loading": "Opening your quilt…",

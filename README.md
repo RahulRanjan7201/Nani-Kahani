@@ -132,6 +132,8 @@ Ready-made stories are in Hindi and English only. An adult should listen first.
   the child's nickname and the recording (a written story has none). It is deleted 7 days after sending
   (MongoDB TTL index; the server also checks the time itself, because TTL
   deletion can run late), or at once with **Stop sharing** or **Delete story**.
+- Home shows how many browsers have opened the site. Only the total is stored: no
+  IP address, name or ID. Shared story links are not counted.
 - Stories a child makes stay on the child's device. Only the three picture choices,
   the languages and the link's id are sent. No voice is recorded for them.
 - The phone number for **Call Nani** is typed by an adult and kept only in the
