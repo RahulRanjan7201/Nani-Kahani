@@ -150,6 +150,21 @@ test('English and Hindi have the same words, and every walkthrough tip has both'
   for (const tip of tips) for (const key of [`tour.${tip}`, `tour.${tip}.text`]) assert.ok(keys(en).includes(key), key);
 });
 
+test('the app can be installed: the manifest and its icons are served', async (t) => {
+  const app = await startApp();
+  t.after(app.close);
+  const res = await fetch(app.base + '/manifest.webmanifest');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /manifest\+json/);
+  const m = await res.json();
+  assert.equal(m.display, 'standalone');
+  for (const icon of m.icons) {
+    const png = Buffer.from(await (await fetch(app.base + icon.src)).arrayBuffer());
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.sizes);
+  }
+  assert.equal((await fetch(app.base + '/icons/apple-touch-icon.png')).status, 200);
+});
+
 // ---------- what the model is told ----------
 
 test('typed and spoken words stay out of the system prompt and cannot close the data block', async (t) => {

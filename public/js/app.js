@@ -7,6 +7,7 @@ import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
 import { callButton } from './call.js';
+import { canInstall, installButton, installCard } from './install.js';
 import { hasTour, autoTour, startTour, refreshTour, resetTours } from './guide.js';
 
 const main = document.getElementById('main');
@@ -229,6 +230,7 @@ async function showHome() {
       button(t('home.tell'), { kind: 'main', iconName: 'mic', cls: 'btn-wide', onclick: showRecord }),
       button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
       nextCard(stories),
+      installCard(),
       el('ul', { class: 'quilt', role: 'list' },
         stories.length ? [...stories.map(patchFor), ...fillers(stories.length)] : el('li', { class: 'patch patch-empty' },
           el('button', { type: 'button', class: 'patch-btn', onclick: showRecord },
@@ -294,7 +296,8 @@ function showFamily() {
     el('div', { class: 'field' },
       el('label', { class: 'choice choice-check' }, el('input', { type: 'checkbox', name: 'tips', checked: s.tips !== false, 'aria-describedby': 'f-tips-hint' }), el('span', { text: t('family.tips') })),
       el('p', { id: 'f-tips-hint', class: 'hint', text: t('family.tipsHint') })),
-    button(t('family.save'), { kind: 'main', cls: 'btn-wide', type: 'submit' }));
+    button(t('family.save'), { kind: 'main', cls: 'btn-wide', type: 'submit' }),
+    canInstall() ? el('div', { class: 'field family-install' }, el('h2', { text: t('install.title') }), el('p', { class: 'hint', text: t('install.text') }), installButton()) : '');
   form.querySelector('button[type="submit"]')?.setAttribute('type', 'submit');
   form.addEventListener('submit', (e) => {
     e.preventDefault();

@@ -26,6 +26,9 @@ the home, recording and lesson screens. It can be skipped at any step, switched 
 in **Family**, and opened again with **Help**. In a lesson, the Story, Words, Quiz
 and Stars buttons jump between parts, and home shows one card with the next step.
 
+On a phone, home offers to **install** the app (also in **Family**). It then opens
+from its own icon, but still needs the internet to start.
+
 The pictures are detailed drawings made for this app, not photos and not made by an
 image model.
 

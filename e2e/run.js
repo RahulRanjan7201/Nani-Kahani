@@ -815,6 +815,57 @@ async function touring(browser, lang, { base }) {
   return errors;
 }
 
+// Installing on a phone: the browser's own question, and written steps.
+async function installing(browser, lang, { base }) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const errors = [];
+  const agents = { android: undefined, iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
+  for (const [phone, userAgent] of Object.entries(agents)) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent });
+    await ctx.addInitScript((uiLang) => { const k = 'nani-kahani-settings'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, tips: false })); }, lang);
+    const P = await ctx.newPage();
+    P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
+    P.on('console', (m) => { if (m.type() === 'error') errors.push(`${lang} console: ${m.text()}`); });
+    const card = P.locator('.install-card');
+    const install = P.getByRole('button', { name: t('Install', 'इंस्टॉल करें'), exact: true });
+    await P.goto(base + '/');
+    await card.waitFor();
+    if (!(await P.evaluate(() => document.querySelector('.install-pic').decode().then(() => true, () => false)))) errors.push('the install icon did not load');
+    await snap(P, `90-install-${phone}`, lang);
+    await install.click();
+    await P.locator('dialog[open]').getByText(phone === 'iphone' ? t('Tap the Share button', 'Share बटन') : t('Open the browser menu', 'ब्राउज़र का मेन्यू')).waitFor();
+    await snap(P, `91-install-steps-${phone}`, lang);
+    await P.keyboard.press('Escape');
+    if (phone === 'android') {
+      // Chrome offers its question later: then the same button asks it.
+      await P.evaluate(() => {
+        const e = new Event('beforeinstallprompt', { cancelable: true });
+        e.prompt = () => { window.asked = (window.asked || 0) + 1; };
+        e.userChoice = Promise.resolve({ outcome: 'accepted' });
+        dispatchEvent(e);
+      });
+      await install.click();
+      await card.waitFor({ state: 'detached' });
+      if (await P.evaluate(() => window.asked) !== 1) errors.push('the browser was not asked to install');
+      await P.reload();
+      await card.waitFor();
+    }
+    await P.getByRole('button', { name: t('Not now', 'अभी नहीं') }).click();
+    await P.reload();
+    await P.locator('.quilt').waitFor();
+    if (await card.count()) errors.push('the install card came back after "Not now"');
+    await P.locator('.bottombar [data-nav="family"]').click();
+    await install.waitFor();
+    await snap(P, `92-install-family-${phone}`, lang);
+    // A child's page never asks to install.
+    await P.goto(base + '/sample');
+    await P.locator('.lesson-cover').waitFor();
+    if (await P.locator('.install-card, .btn-install').count()) errors.push('a child page offers to install');
+    await ctx.close();
+  }
+  return errors;
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
   const apps = [];
@@ -833,6 +884,7 @@ async function touring(browser, lang, { base }) {
       maker: [maker, () => ({ shares: createMemoryShares() })],
       call: [calling, () => ({ shares: createMemoryShares() })],
       tour: [touring, () => ({ shares: createMemoryShares() })],
+      install: [installing, () => ({ apiKey: '' })],
       sample: [sampleStory, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],
       name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 4, translate: 9, stt: 9, tts: 9 } }) })],
@@ -849,7 +901,7 @@ async function touring(browser, lang, { base }) {
   const unique = [...new Set(problems)];
   if (unique.length) { console.log(`\nLayout problems (${unique.length}):`); unique.forEach((p) => console.log('  ' + p)); }
   if (errors.length) { console.log(`\nJourney problems (${errors.length}):`); errors.forEach((e) => console.log('  ' + e)); }
-  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker, calling and walkthrough checks passed in English and Hindi, with no layout problems.');
+  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker, calling, walkthrough and install checks passed in English and Hindi, with no layout problems.');
   if (SHOTS) console.log(`Screenshots: ${OUT}`);
   process.exit(unique.length || errors.length ? 1 : 0);
 })();
