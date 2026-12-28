@@ -234,6 +234,11 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .install-actions { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 10px; }
 .install-actions .btn { padding: 8px 10px; }
 .family-install { padding-top: 16px; border-top: var(--stitch); }
+.copy-points { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+.copy-read { padding: 14px 16px; background: var(--marigold-l); border: 2px dashed var(--ink); border-radius: var(--radius); }
+.copy-read .hint { margin: 0 0 6px; }
+.copy-sentence { margin: 0; font-size: 1.3rem; font-weight: 600; line-height: 1.45; }
+.voice-setup .lead { margin: 0; }
 .family-install .btn { width: 100%; margin-top: 10px; }
 .install-steps { margin: 0; padding-left: 1.6em; display: grid; gap: 12px; font-size: 1.15rem; }
 

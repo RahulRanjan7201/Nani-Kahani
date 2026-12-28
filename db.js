@@ -39,8 +39,8 @@ function createShares({ uri, dbName = 'nanikahani' } = {}) {
     insert: (doc) => run((c) => c.insertOne(doc)),
     find: (id) => run(async (c) => {
       const doc = await c.findOne({ _id: id });
-      if (doc && Array.isArray(doc.recording)) {
-        doc.recording = doc.recording.map((p) => ({ mime: p.mime, buf: Buffer.from(p.buf.buffer ?? p.buf) }));
+      for (const part of ['recording', 'copy']) {
+        if (doc && Array.isArray(doc[part])) doc[part] = doc[part].map((p) => ({ mime: p.mime, buf: Buffer.from(p.buf.buffer ?? p.buf) }));
       }
       return doc;
     }),

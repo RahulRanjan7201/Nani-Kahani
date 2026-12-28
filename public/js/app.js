@@ -6,6 +6,7 @@ import * as api from './api.js';
 import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
+import { createVoiceCopy } from './voice-copy.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
@@ -182,6 +183,7 @@ function playAudio(pieces, kind) {
   return p;
 }
 const maker = createMaker({ screen, messageScreen, openLesson, playAudio, focusHeading, fillers });
+const voiceCopy = createVoiceCopy({ screen, messageScreen, focusHeading, playAudio, errorText, getElder: () => state.settings.elder });
 function stopAudio() { if (player) { const p = player; player = null; p.stop(); notifyAudio(); } }
 
 // ---------- home: the quilt ----------
@@ -400,6 +402,7 @@ function showFamily() {
   });
   root.append(form);
   focusHeading();
+  loadConfig().then(() => state.copying && voiceCopy.familyPart(showFamily)).then((part) => { if (part && form.isConnected) form.append(part); });
 }
 
 // ---------- recording ----------
@@ -501,6 +504,10 @@ function madeLabel() {
   return el('p', { class: 'written-label' }, icon('star'), el('span', { text: t('made.label') }));
 }
 
+function copyLabel(elder) {
+  return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t('copy.label', { elder: elderName(elder) }) }));
+}
+
 function writtenLabel(ready = false) {
   return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t(ready ? 'ready.label' : 'written.label') }));
 }
@@ -521,12 +528,24 @@ function showWrite() {
   // Typing your own idea replaces the picked one, and the other way round.
   own.addEventListener('input', () => { if (own.value.trim()) ideaSet.querySelectorAll('input').forEach((r) => { r.checked = false; }); err.textContent = ''; });
   ideaSet.addEventListener('change', () => { own.value = ''; err.textContent = ''; });
+  // A copy of the grandparent's voice, if they agreed to one (voice-copy.js).
+  let voice = null;
+  const useCopy = el('input', { type: 'checkbox', name: 'copy', checked: true, 'aria-describedby': 'w-copy-hint' });
+  const copyBox = el('div', { class: 'field', hidden: true });
+  loadConfig().then(() => (state.copying ? voiceCopy.ready() : undefined)).then((v) => {
+    if (v === undefined) return;
+    voice = v;
+    copyBox.append(...(v ? [el('label', { class: 'choice choice-check' }, useCopy, el('span', { text: t('copy.use') })), el('p', { id: 'w-copy-hint', class: 'hint', text: t('copy.useHint', { elder: elderName(state.settings.elder) }) })]
+      : [button(t('copy.add'), { kind: 'soft', iconName: 'mic', cls: 'btn-wide btn-add-voice', onclick: () => voiceCopy.setup(showWrite) }), el('p', { class: 'hint', text: t('copy.title') })]));
+    copyBox.hidden = false;
+  });
   form.append(
     el('h1', { text: t('write.title') }),
     el('p', { class: 'lead', text: t('write.intro') }),
     ideaSet,
     el('div', { class: 'field' }, el('label', { for: 'w-own', text: t('write.own') }), own, el('p', { id: 'w-own-hint', class: 'hint', text: t('write.ownHint') })),
     el('div', { class: 'field' }, el('label', { for: 'w-lang', text: t('write.lang') }), lang),
+    copyBox,
     err,
     el('div', { class: 'stack' },
       button(t('write.go'), { kind: 'main', iconName: 'pen', cls: 'btn-wide', type: 'submit' }),
@@ -537,7 +556,7 @@ function showWrite() {
     const picked = form.querySelector('input[name="idea"]:checked');
     const topic = own.value.trim() || (picked ? t(WRITE_IDEAS[Number(picked.value)][1]) : '');
     if (!topic) { err.textContent = t('write.need'); own.focus(); return; }
-    makeLesson({ topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
+    makeLesson({ voice: voice && useCopy.checked ? voice : null, topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
   });
   root.append(form);
   focusHeading();
@@ -555,9 +574,9 @@ function addStitch(line, level) {
 
 async function makeLesson(job) {
   const s = state.settings;
-  const steps = job.topic ? [t('make.write')] : [t('make.step1'), t('make.step2')];
+  const steps = job.topic ? [t('make.write'), ...(job.voice ? [t('copy.step')] : [])] : [t('make.step1'), t('make.step2')];
   // One gentle line for the step that is really running.
-  const lines = job.topic ? ['make.lineWrite'] : ['make.line1', 'make.line2'];
+  const lines = job.topic ? ['make.lineWrite', 'copy.line'] : ['make.line1', 'make.line2'];
   const draw = (current) => {
     const root = screen('making', { nav: false, lockLang: true });
     root.append(el('section', { class: 'making' },
@@ -609,7 +628,15 @@ async function makeLesson(job) {
     if (job.topic) {
       draw(0);
       const made = await api.writeStory({ topic: job.topic, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname });
-      return await save(made, { written: true, recording: [] });
+      let copy = null;
+      if (job.voice) {
+        draw(1);
+        const texts = made.voice ? made.voice.pages : made.lesson.pages.map((p) => p.text);
+        copy = await api.copyVoice(job.voice, texts, made.passes.pages, made.voice ? 'hi-IN' : made.storyLang).catch(() => null);
+      }
+      await save(made, { written: true, recording: [], copy });
+      if (job.voice && !copy) announce(t('copy.fail'));
+      return;
     }
     draw(job.transcript ? 1 : 0);
     await keepDraft();
@@ -778,7 +805,7 @@ function openLesson(story, mode, opts = {}) {
     put(body, el('div', { class: 'big-pic' }, picture(coverOf(L))),
       el('h1', { class: 'lesson-title', lang: tag(story.storyLang), text: L.title }),
       T && T.title !== L.title ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: T.title }) : null,
-      story.written && mode !== 'made' ? writtenLabel(story.ready) : null);
+      story.written && mode !== 'made' ? (story.copy ? copyLabel(story.elder) : writtenLabel(story.ready)) : null);
     if (mode === 'made') {
       if (story.ready) body.append(el('p', { class: 'lead', text: t('made.ready') }));
       body.append(button(t('listen.whole'), { kind: 'main', iconName: 'play', cls: 'btn-wide btn-whole', onclick: () => { ls.at = 1; render(); reader.start(0, true); main.querySelector('.btn-play')?.focus({ preventScroll: true }); } }));
@@ -806,21 +833,23 @@ function openLesson(story, mode, opts = {}) {
     put(body, el('div', { class: 'big-pic' }, picture(L.pages[i].picture)),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...textBlock(L.pages[i].text, T && T.pages[i].text),
-      mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(aloud.page(i), `page-${i}`, story.passes?.pages[i], L.pages[i].audio) : null,
+      mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(aloud.page(i), `page-${i}`, story.passes?.pages[i], L.pages[i].audio, story.copy?.pages[i].blob) : null,
       story.written ? voiceNote() : null);
   }
 
   // Written stories have no recording: Bulbul reads each page in the voice
   // picked for the elder. Each page is fetched once and kept for this visit.
   // The sample's pages ship with the app (`file`), so they need no Sarvam key.
-  function readAloudButton(text, kind, pass, file) {
-    const label = file ? 'sample.listen' : 'lesson.readAloud';
-    const b = button(t(label), { kind: 'soft', iconName: 'speaker', cls: 'btn-wide btn-read' });
+  // A copy of the grandparent's voice (`copy`) always says that it is one.
+  function readAloudButton(text, kind, pass, file, copy) {
+    const label = copy ? 'copy.listen' : file ? 'sample.listen' : 'lesson.readAloud';
+    if (copy) spoken.set(kind, copy);
+    const b = button(t(label, { elder: elder() }), { kind: 'soft', iconName: 'speaker', cls: 'btn-wide btn-read' });
     const playing = () => Boolean(player && player.kind === kind);
     const update = () => {
       if (!b.isConnected && b.dataset.ready) { audioSubs.delete(update); return; }
       const on = playing();
-      b.querySelector('.btn-label').textContent = on ? t('lesson.stopListen') : t(label);
+      b.querySelector('.btn-label').textContent = on ? t('lesson.stopListen') : t(label, { elder: elder() });
       b.replaceChild(icon(on ? 'stop' : 'speaker'), b.querySelector('.icon'));
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
@@ -1055,7 +1084,23 @@ function openSend(story) {
       body.append(area);
       // A name set in Family after this story was made still counts.
       if (!live && !story.nickname) story.nickname = state.settings.nickname;
-      if (live) ready(); else if (!story.nickname && !state.settings.nameAsked) askName(); else consent();
+      if (live) ready(); else if (story.copy && !story.copyHeard) listenFirst(); else begin();
+
+      function begin() { if (!story.nickname && !state.settings.nameAsked) askName(); else consent(); }
+
+      // Nobody sends a copy of their voice without having heard it.
+      function listenFirst() {
+        const ok = button(t('copy.ok'), { kind: 'main', onclick: async () => { story.copyHeard = true; stopAudio(); await store.putStory(story).catch(() => {}); begin(); area.querySelector('button').focus(); } });
+        ok.disabled = true;
+        const play = button(t('copy.play'), { kind: 'soft', iconName: 'play', onclick: () => {
+          stopAudio();
+          const p = playPieces(story.copy.pages, { onEnd: () => { if (player === p) { player = null; ok.disabled = false; play.disabled = false; ok.focus(); } } });
+          player = p;
+          play.disabled = true;
+        } });
+        const no = button(t('copy.no'), { kind: 'quiet', onclick: async () => { stopAudio(); story.copy = null; await store.putStory(story).catch(() => {}); begin(); area.querySelector('button').focus(); } });
+        area.replaceChildren(el('p', { class: 'sheet-text', text: t('copy.check') }), el('div', { class: 'stack' }, play, ok, no));
+      }
 
       // Asked once, before the first send, if Family has no name yet.
       function askName() {
@@ -1105,7 +1150,7 @@ function openSend(story) {
             send.querySelector('.btn-label').textContent = t('send.send');
           }
         });
-        area.replaceChildren(el('p', { class: 'sheet-text consent', text: t(story.written ? 'send.consentWritten' : 'send.consent') }), el('div', { class: 'stack' }, send, cancel), err);
+        area.replaceChildren(el('p', { class: 'sheet-text consent', text: t(story.copy ? 'send.consentCopy' : story.written ? 'send.consentWritten' : 'send.consent') }), el('div', { class: 'stack' }, send, cancel), err);
       }
 
       function ready(focus) {
@@ -1149,6 +1194,7 @@ function openSend(story) {
     // Redraw (the status may have changed), then give focus back to the
     // Send button that opened the dialog.
     onClose: () => {
+      if (story.copy) stopAudio();
       if (state.rerender) state.rerender();
       const again = main.querySelector('.btn-send');
       if (again) again.focus();
@@ -1213,6 +1259,7 @@ async function openGift(id) {
   const story = {
     lesson: data.lesson, translation: data.translation, voice: data.voice || null, storyLang: data.storyLang, childLang: data.childLang,
     elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, passes: data.passes, makeStory: data.makeStory !== false,
+    copy: data.copy?.length ? { pages: data.copy.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })) } : null,
     recording: data.recording.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })),
   };
   showGift(story, id);
@@ -1244,7 +1291,7 @@ function showGift(story, id, sample = null) {
     sample ? el('p', { class: 'patch-tag', text: t('sample.tag') }) : null,
     patch,
     el('h1', { class: 'gift-title', text: t(story.written ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
-    story.written ? writtenLabel(story.ready) : null,
+    story.copy ? copyLabel(story.elder) : story.written ? writtenLabel(story.ready) : null,
     story.nickname ? el('p', { class: 'lead', text: t('gift.for', { name: story.nickname }) }) : null,
     open));
   focusHeading();
@@ -1275,6 +1322,7 @@ async function readConfig() {
     state.sharing = Boolean(c.sharing);
     state.making = c.making !== false;
     state.sampleVoice = c.sampleVoice === true;
+    state.copying = c.copying === true;
   } catch { state.sharing = false; config = null; } // asked again next time
 }
 

@@ -1,6 +1,8 @@
 'use strict';
 // Pretend Sarvam server and small helpers. Tests never call the real API.
 const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createSarvam } = require('../sarvam');
 const { createApp } = require('../server');
 const { createSealer } = require('../guardrails');
@@ -65,7 +67,7 @@ function webm(size = 64) {
 const piece = (buf = webm(), mime = 'audio/webm;codecs=opus') => ({ mime, data: buf.toString('base64') });
 
 function startFakeSarvam(opts = {}) {
-  const calls = { stt: 0, chat: 0, judge: 0, translate: 0, tts: 0 };
+  const calls = { stt: 0, chat: 0, judge: 0, translate: 0, tts: 0, clone: 0 };
   const last = {};
   const state = { transcript: 'नानी के गाँव में एक आम का पेड़ था', chatReply: null, verdict: '{"safe": true}', ...opts };
   const server = http.createServer((req, res) => {
@@ -100,6 +102,12 @@ function startFakeSarvam(opts = {}) {
         const { input, target_language_code: to } = last.translate;
         return ok({ translated_text: input.split('\n').map((l, i) => `${i === 2 ? ' ' : '\n'}${l.match(/^\[\d+\]/)[0]} ${state.translated || (to === 'en-IN' ? `EN line ${i}` : `हिंदी वाक्य ${i}`)}`).join(''), source_language_code: 'hi-IN' });
       }
+      if (req.url === '/voices/clone') {
+        calls.clone++;
+        last.clone = Buffer.concat(chunks).toString('utf8');
+        if (state.cloneStatus) { res.writeHead(state.cloneStatus); return res.end('{}'); }
+        return ok({ request_id: 'r', audio_b64: fs.readFileSync(path.join(__dirname, '../public/audio/sample-page-3.mp3')).toString('base64') });
+      }
       if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); return ok({ audios: [wav(state.soundMs).toString('base64')] }); }
       res.writeHead(404); res.end('{}');
     });
@@ -131,4 +139,4 @@ async function startApp({ shares = null, now, fake, apiKey = 'test-key', budget 
   return { base, api, fake, close: async () => { await new Promise((r) => server.close(r)); await fake.close(); } };
 }
 
-module.exports = { SAMPLE_LESSON, sealFor, passFor, webm, piece, startFakeSarvam, startApp };
+module.exports = { SAMPLE_LESSON, sealFor, passFor, webm, piece, startFakeSarvam, startApp, wav };

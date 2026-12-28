@@ -7,10 +7,11 @@ let dbPromise = null;
 function open() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 2);
+      const req = indexedDB.open(DB_NAME, 3);
       req.onupgradeneeded = () => {
         // 'made': stories a child made here, kept apart from the family quilt.
-        for (const name of ['stories', 'made']) {
+        // 'voice': the one sample of the grandparent's voice, with their consent.
+        for (const name of ['stories', 'made', 'voice']) {
           if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' });
         }
       };
@@ -41,6 +42,9 @@ const newestFirst = (list) => (list || []).sort((a, b) => b.createdAt - a.create
 export const allStories = async () => newestFirst(await tx('readonly', (s) => s.getAll()));
 export const allMade = async () => newestFirst(await tx('readonly', (s) => s.getAll(), 'made'));
 export const putMade = (story) => tx('readwrite', (s) => s.put(story), 'made');
+export const getVoice = () => tx('readonly', (s) => s.get('mine'), 'voice');
+export const putVoice = (v) => tx('readwrite', (s) => s.put({ ...v, id: 'mine' }), 'voice');
+export const deleteVoice = () => tx('readwrite', (s) => s.delete('mine'), 'voice');
 export const getStory = (id) => tx('readonly', (s) => s.get(id));
 export const putStory = (story) => tx('readwrite', (s) => s.put(story));
 export const deleteStory = (id) => tx('readwrite', (s) => s.delete(id));

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createSarvam, SarvamError } = require('./sarvam');
 const { cleanText, cleanNickname, cleanTranslation, LANGUAGES, VOICE_LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
-const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, hasBadKeys } = require('./guardrails');
+const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, heardConsent, hasBadKeys } = require('./guardrails');
 const { readyStory } = require('./ready-stories');
 const { cleanAudio, MAX_RECORDING_BYTES } = require('./audio');
 const { createBudget, limitsFromEnv } = require('./budget');
@@ -25,6 +25,9 @@ const RATE = { windowMs: 10 * 60 * 1000, sarvam: 40, other: 120 };
 const CHILD_DAILY = { visitor: 12, share: 6 };
 // New visitors counted from one internet connection in a day.
 const VISITS_DAILY = 20;
+// Copies of a voice, per visitor and day: samples checked, stories read.
+const COPY_DAILY = { check: 10, story: 6 };
+const MAX_SAMPLE_BYTES = 730 * 1024; // 15 seconds of plain sound at 24 kHz
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const SECURITY_HEADERS = {
@@ -106,7 +109,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
 
   // A real grandparent's recording of the sample story, if one was added.
   const hasSampleVoice = () => fs.existsSync(path.join(PUBLIC, 'audio', 'sample-nani.mp3'));
-  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready, sampleVoice: hasSampleVoice() }));
+  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready, sampleVoice: hasSampleVoice(), copying: sarvam.ready }));
 
   // How many browsers have opened the site. The browser says if it is new;
   // only the total is stored, nothing about who came.
@@ -258,6 +261,48 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     speakCache.set(key, audio);
     if (speakCache.size > 300) speakCache.delete(speakCache.keys().next().value);
     return { audio };
+  });
+
+  // A copy of a grandparent's voice. First they read a consent sentence aloud:
+  // the recording is the sample, and it only counts if that sentence is heard.
+  // So a clip of somebody who never agreed is refused. Nothing is stored here.
+  const consentSentences = ['en', 'hi'].map((l) => JSON.parse(fs.readFileSync(path.join(PUBLIC, 'i18n', `${l}.json`), 'utf8'))['copy.sentence']);
+  const sampleFrom = (input) => {
+    const audio = cleanAudio(input, MAX_SAMPLE_BYTES);
+    if (audio.error) throw new HttpError(audio.error === 'audio_too_big' ? 413 : 400, audio.error);
+    if (audio.pieces.length !== 1 || audio.pieces[0].mime !== 'audio/wav') throw new HttpError(400, 'bad_audio');
+    return audio.pieces[0];
+  };
+
+  route('POST', /^\/api\/voice-check$/, async (req) => {
+    limit(req, 'sarvam');
+    const body = await readJson(req, BODY_LIMITS.audio);
+    if (!isPlainObject(body) || body.consent !== true) throw new HttpError(400, 'bad_request');
+    const sample = sampleFrom(body.sample);
+    if (!allow(`voice-check:${clientIp(req)}`, COPY_DAILY.check, DAY_MS)) throw new HttpError(429, 'daily_limit');
+    const { transcript } = await sarvam.transcribe([sample]);
+    if (!transcript || !heardConsent(transcript, consentSentences)) throw new HttpError(422, 'no_consent');
+    return { pass: sealer.voicePass(sample.buf) };
+  });
+
+  route('POST', /^\/api\/voice-copy$/, async (req) => {
+    limit(req, 'sarvam');
+    const body = await readJson(req, BODY_LIMITS.audio);
+    if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
+    const sample = sampleFrom(body.sample);
+    if (!sealer.checkVoice(body.voicePass, sample.buf)) throw new HttpError(403, 'no_consent');
+    const lang = VOICE_LANGUAGES.includes(body.lang) ? body.lang : null;
+    const pages = Array.isArray(body.pages) && body.pages.length > 0 && body.pages.length <= 6 ? body.pages : null;
+    if (!lang || !pages || !pages.every(isPlainObject)) throw new HttpError(400, 'bad_request');
+    const texts = pages.map((p) => cleanText(p.text, 300));
+    if (!texts.every((text, i) => text && sealer.checkPass(pages[i].pass, text, lang))) throw new HttpError(403, 'not_approved');
+    if (!allow(`voice-copy:${clientIp(req)}`, COPY_DAILY.story, DAY_MS)) throw new HttpError(429, 'daily_limit');
+    const made = cleanAudio((await sarvam.speakInCopy(texts, lang, sample)).map((data) => ({ mime: 'audio/mpeg', data })));
+    if (made.error) throw new HttpError(502, 'sarvam_failed');
+    return {
+      pages: made.pieces.map((p) => ({ mime: p.mime, data: p.buf.toString('base64') })),
+      seal: sealer.copySeal(texts, lang, made.pieces.map((p) => p.buf)),
+    };
   });
 
   if (shares && shares.enabled) {

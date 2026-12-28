@@ -76,13 +76,25 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
       if (audio.error) throw new HttpError(audio.error === 'audio_too_big' ? 413 : 400, audio.error);
     }
 
+    // An app-written story read in a copy of the grandparent's voice: only sound
+    // this server made, for exactly these pages.
+    let copy = null;
+    if (body.copy !== undefined) {
+      if (!written || !isPlainObject(body.copy)) throw new HttpError(400, 'bad_audio');
+      const made = cleanAudio(body.copy.pages);
+      if (made.error) throw new HttpError(made.error === 'audio_too_big' ? 413 : 400, made.error);
+      const texts = voice ? voice.pages : lesson.pages.map((p) => p.text);
+      if (!sealer.checkCopy(body.copy.seal, texts, voice ? 'hi-IN' : storyLang, made.pieces.map((p) => p.buf))) throw new HttpError(403, 'not_approved');
+      copy = made.pieces;
+    }
+
     const id = crypto.randomBytes(16).toString('base64url');
     const ownerKey = crypto.randomBytes(32).toString('base64url');
     const createdAt = new Date(now());
     const expiresAt = new Date(createdAt.getTime() + SHARE_DAYS * 24 * 60 * 60 * 1000);
     await store(() => shares.insert({
       _id: id, ownerHash: hashKey(ownerKey), createdAt, expiresAt,
-      lesson, translation, voice, storyLang, childLang, elder, nickname, written, ready, makeStory,
+      lesson, translation, voice, storyLang, childLang, elder, nickname, written, ready, makeStory, copy,
       recording: audio.pieces.map((p) => ({ mime: p.mime, buf: p.buf })),
       result: null,
     }));
@@ -94,6 +106,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     limit(req, 'other');
     const doc = await live(idFrom(match));
     return {
+      copy: (doc.copy || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
       lesson: doc.lesson, translation: doc.translation, voice: doc.voice || null, storyLang: doc.storyLang, childLang: doc.childLang,
       elder: doc.elder, nickname: doc.nickname, written: doc.written === true, ready: doc.ready === true, passes: sealer.passes(doc), makeStory: doc.makeStory !== false, expiresAt: doc.expiresAt.toISOString(),
       recording: (doc.recording || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),

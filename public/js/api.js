@@ -50,6 +50,12 @@ export const writeStory = (body) => request('POST', '/api/write-story', body);
 // `pass` came with the story: the server reads aloud only text it approved.
 export const speak = (text, lang, elder, pass) => request('POST', '/api/speak', elder ? { text, lang, elder, pass } : { text, lang, pass });
 
+export const checkVoice = async (blob) => request('POST', '/api/voice-check', { sample: await pieces([{ mime: 'audio/wav', blob }]), consent: true });
+export async function copyVoice(voice, texts, passes, lang) {
+  const out = await request('POST', '/api/voice-copy', { sample: await pieces([{ mime: 'audio/wav', blob: voice.blob }]), voicePass: voice.pass, lang, pages: texts.map((text, i) => ({ text, pass: passes[i] })) });
+  return { seal: out.seal, pages: out.pages.map((p) => ({ mime: p.mime, blob: base64ToBlob(p.data, p.mime) })) };
+}
+
 // A sound file that ships with the app (the sample story's words).
 export async function soundFile(path) {
   const res = await fetch(path).catch(() => null);
@@ -61,6 +67,7 @@ export async function createShare(story, makeStory) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
     elder: story.elder, nickname: story.nickname, seal: story.seal, voice: story.voice || undefined, ready: story.ready === true, makeStory,
+    ...(story.copy ? { copy: { pages: await pieces(story.copy.pages), seal: story.copy.seal } } : {}),
     ...(story.written ? { written: true } : { recording: await pieces(story.recording) }),
   });
 }

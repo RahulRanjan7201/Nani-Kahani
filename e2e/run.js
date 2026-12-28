@@ -994,6 +994,100 @@ async function languages(browser, lang, { base, fake }) {
   return errors;
 }
 
+// An app story in an AI copy of the grandparent's voice: only after the consent
+// sentence was heard, always labelled, and heard before it is sent.
+async function copying(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
+  const sentence = JSON.parse(fs.readFileSync(path.join(__dirname, `../public/i18n/${lang}.json`), 'utf8'))['copy.sentence'];
+  await P.goto(base + '/');
+  const write = async () => { await P.locator('.home .btn-main').click(); await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click(); await P.locator('.write').waitFor(); };
+  await write();
+  await btn('Add my voice', 'मेरी आवाज़ जोड़ें').click();
+  await P.locator('.voice-setup').waitFor();
+  await snap(P, '60-voice-setup', lang);
+  const start = btn('Start recording', 'रिकॉर्डिंग शुरू करें');
+  if (await start.isEnabled()) errors.push('a sample can be recorded without agreeing');
+  const read = async () => { await P.locator('input[name="agree"]').check(); await start.click(); await btn('I have read it', 'पढ़ लिया').waitFor(); await P.waitForTimeout(5400); await snap(P, '61-voice-reading', lang); await btn('I have read it', 'पढ़ लिया').click(); };
+  // Something else was said: refused, and nothing is kept.
+  await read();
+  await P.getByText(t('We could not hear that sentence.', 'वह वाक्य सुनाई नहीं दिया।')).waitFor();
+  await snap(P, '62-voice-refused', lang);
+  fake.state.transcript = sentence;
+  await btn('Try again', 'फिर कोशिश करें').click();
+  await read();
+  await P.getByText(t('Your voice sample is ready.', 'आपकी आवाज़ का नमूना तैयार है।')).waitFor();
+  await btn('Got it', 'समझ गए').click();
+  const use = P.getByLabel(t('Read it in a copy of my voice', 'मेरी आवाज़ की नकल में सुनाओ'));
+  await use.waitFor();
+  await snap(P, '63-write-with-voice', lang);
+  await btn('Write the story', 'कहानी लिखें').click();
+  const label = t('Written by the app · AI copy of Nani’s voice', 'ऐप ने लिखी · नानी की आवाज़ की AI नकल');
+  await P.getByText(label).waitFor();
+  if (fake.calls.clone !== 3) errors.push(`${fake.calls.clone} voice calls for 3 pages`);
+  await snap(P, '64-voice-cover', lang);
+
+  // It must be heard before it can be sent.
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  const dialog = P.locator('dialog[open]');
+  const ok = dialog.getByRole('button', { name: t('Yes, go on', 'हाँ, आगे बढ़ें') });
+  await ok.waitFor();
+  if (await ok.isEnabled()) errors.push('a voice copy can be sent unheard');
+  await snap(P, '65-voice-listen-first', lang);
+  await dialog.getByRole('button', { name: t('Hear the whole story', 'पूरी कहानी सुनें') }).click();
+  await ok.and(P.locator(':enabled')).waitFor({ timeout: 15000 });
+  await ok.click();
+  await btn('Send without a name', 'बिना नाम के भेजें').click();
+  await dialog.locator('.consent').getByText(t('Your sample is not uploaded.', 'आपका नमूना अपलोड नहीं होगा।'), { exact: false }).waitFor();
+  await dialog.getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  const link = await P.locator('#share-link').inputValue();
+  await P.keyboard.press('Escape');
+
+  // The child's phone: the label is on the gift, the title and every page.
+  const child = await onePhone(browser, lang);
+  const B = child.P;
+  await B.goto(link);
+  await B.getByText(label).waitFor();
+  await snap(B, '66-voice-gift', lang);
+  await B.locator('.btn-open').click();
+  await B.locator('.lesson-cover').getByText(label).waitFor();
+  const tts = fake.calls.tts;
+  for (let i = 0; i < 3; i++) {
+    await child.next();
+    await child.btn('Listen · AI copy of Nani’s voice', 'सुनो · नानी की आवाज़ की AI नकल').click();
+    await child.btn('Stop listening', 'सुनना रोकें').waitFor();
+    if (!i) { await child.btn('Listen · AI copy of Nani’s voice', 'सुनो · नानी की आवाज़ की AI नकल').waitFor(); await snap(B, '67-voice-page', lang); }
+  }
+  if (fake.calls.clone !== 3 || fake.calls.tts !== tts) errors.push('the child page made new sound');
+  await child.ctx.close();
+  await P.locator('.lesson-close').click();
+
+  // If the copy fails, the story is still there, in the computer voice.
+  fake.state.cloneStatus = 500;
+  await write();
+  await use.waitFor();
+  await btn('Write the story', 'कहानी लिखें').click();
+  await P.getByText(t('Written by the app · computer voice', 'ऐप ने लिखी · कंप्यूटर की आवाज़')).waitFor();
+  await P.locator('.toast.show').getByText(t('The voice copy did not work this time.', 'इस बार आवाज़ की नकल नहीं बन पाई।'), { exact: false }).waitFor();
+  await P.locator('.lesson-close').click();
+
+  // The sample belongs to Nani only, and can be deleted.
+  await P.locator('.bottombar [data-nav="family"]').click();
+  await btn('Delete my voice sample', 'मेरी आवाज़ का नमूना हटाएँ').waitFor();
+  await snap(P, '68-family-voice', lang);
+  await P.getByText(t('Dada', 'दादा'), { exact: true }).click();
+  await btn('Save', 'सहेजें').click();
+  await P.locator('.bottombar [data-nav="home"]').click();
+  await write();
+  await btn('Add my voice', 'मेरी आवाज़ जोड़ें').waitFor(); // Dada has not agreed
+  await btn('Cancel', 'रद्द करें').click();
+  await P.locator('.bottombar [data-nav="family"]').click();
+  await btn('Delete my voice sample', 'मेरी आवाज़ का नमूना हटाएँ').click();
+  await dialog.getByRole('button', { name: t('Delete', 'हटाएँ'), exact: true }).click();
+  await btn('Add my voice', 'मेरी आवाज़ जोड़ें').waitFor();
+  await ctx.close();
+  return errors;
+}
+
 // Waiting and errors: something to read while waiting, and a recording is never
 // lost, also when nothing was heard or the phone is full.
 async function waiting(browser, lang, { base, fake }) {
@@ -1149,6 +1243,7 @@ async function small(browser, lang, { base }) {
       install: [installing, () => ({ apiKey: '' })],
       languages: [languages, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
+      copying: [copying, () => ({ shares: createMemoryShares() })],
       waiting: [waiting, () => ({ shares: createMemoryShares() })],
       small: [small, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],

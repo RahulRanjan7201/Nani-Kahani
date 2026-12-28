@@ -241,6 +241,7 @@ function createSealer(secret) {
   const same = (a, b) => typeof a === 'string' && a.length === b.length && Buffer.byteLength(a) === Buffer.byteLength(b) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
   const core = (s) => [s.lesson, s.translation || null, s.storyLang, s.childLang, s.written === true, s.ready === true, ...(s.voice ? [s.voice] : [])];
   const pass = (text, lang) => sign('speak', [text, lang]);
+  const hash = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
   return {
     seal: (story) => sign('story', core(story)),
     checkSeal: (seal, story) => same(seal, sign('story', core(story))),
@@ -254,8 +255,24 @@ function createSealer(secret) {
         ask: ask ? pass(ask, lang) : null,
       };
     },
+    // A voice sample whose consent was heard, and the sound made from one.
+    voicePass: (buf) => sign('voice', hash(buf)),
+    checkVoice: (given, buf) => same(given, sign('voice', hash(buf))),
+    copySeal: (texts, lang, bufs) => sign('copy', [texts, lang, bufs.map(hash)]),
+    checkCopy: (given, texts, lang, bufs) => same(given, sign('copy', [texts, lang, bufs.map(hash)])),
     checkPass: (given, text, lang) => same(given, pass(text, lang)),
   };
+}
+
+// Did this person read the consent sentence? `sentences` are the ones on
+// screen. Most of its words must be heard, and the words that carry it all.
+const CONSENT_WORDS = [['agree', 'voice'], ['सहमत', 'आवाज']];
+function heardConsent(transcript, sentences) {
+  const words = (s) => plain(s).split(/[^\p{L}\p{M}]+/u).filter(Boolean);
+  const said = new Set(words(transcript));
+  if (!CONSENT_WORDS.some((must) => must.every((w) => said.has(plain(w))))) return false;
+  if (said.has('not') || said.has("don't") || said.has('don') || said.has('नही') || said.has('नहीं')) return false;
+  return sentences.some((s) => { const want = [...new Set(words(s))]; return want.filter((w) => said.has(w)).length >= want.length * 0.6; });
 }
 
 // Finds MongoDB operators and prototype tricks anywhere in a request.
@@ -268,5 +285,5 @@ function hasBadKeys(value, depth = 0) {
 
 module.exports = {
   SCRIPTS, spreadAnswers, CHOICES, cleanChoices, describeChoices, checkTopic, hideName, asData, STORY_RULES, SAFETY_PROMPT,
-  rightScript, checkOutput, readVerdict, makeSafely, createSealer, hasBadKeys,
+  rightScript, checkOutput, readVerdict, makeSafely, createSealer, heardConsent, hasBadKeys,
 };

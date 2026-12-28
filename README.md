@@ -51,6 +51,7 @@ Every call is in `sarvam.js`.
 | A second, separate check that a story is safe for a small child | Chat completions | `sarvam-105b` |
 | The story in the language the child reads, and in Maithili | Translate | `sarvam-translate:v1` |
 | Reading words, app-written pages and the question aloud | Text to speech | `bulbul:v3` |
+| Reading an app-written story in a copy of the grandparent's voice, if they agreed | Voice cloning (beta) | Sarvam's docs name no model |
 
 A lesson costs one speech-to-text call per 25 seconds of recording, two chat calls
 (four if it has to try again) and at most one translate call for the child's language.
@@ -65,8 +66,8 @@ Hindi. The screen says so.
 
 ## Safety
 
-The computer voice never stands in for a grandparent: anything written by the app is
-labelled, on the grandparent's screen and the child's. An adult can turn off the
+Anything written by the app is labelled, on the grandparent's screen and the child's,
+and so is the voice that reads it: "computer voice" or "AI copy of Nani's voice". An adult can turn off the
 child's own story maker in **Family**.
 
 Every AI-made story goes through `guardrails.js`, whoever asked for it:
@@ -87,15 +88,36 @@ Every AI-made story goes through `guardrails.js`, whoever asked for it:
 
 Logs hold short reason codes, never stories, names or audio.
 
+### A copy of the grandparent's voice
+
+This is off until the grandparent turns it on, with **Add my voice**.
+
+- **Consent is the sample.** They read aloud "I agree that this app may read stories in
+  a copy of my voice…". The server turns that recording into text and refuses it if the
+  sentence is not in it, so an ordinary clip of somebody is not enough.
+- **Only approved stories.** The copy reads only pages that passed the safety checks
+  above, unchanged. It cannot be made to say typed text. Stories a child makes keep
+  the computer voice.
+- **Heard first.** The grandparent listens to the whole story before it can be sent,
+  and can switch to the computer voice instead.
+- **Always labelled**, on the gift, the title and every Listen button.
+- **Easy to undo.** **Family** has "Delete my voice sample". Stories already sent are
+  deleted after 7 days, or at once with **Stop sharing**.
+
 ## Privacy
 
 - Stories and recordings live in the grandparent's browser (IndexedDB). To make the
   lesson, the recording passes through the server to Sarvam's speech-to-text, and the
   text to Sarvam's chat and translate models. The server does not store them.
+- A voice sample stays in the grandparent's browser. It goes through the server to Sarvam
+  to check the consent and again for each story read with it. The server does not store
+  it, no named voice is saved at Sarvam, and the child's phone never gets it. Sarvam's
+  voice cloning docs do not say how long Sarvam keeps a sample.
 - Nothing is shared or stored on the server until they tap **Send** after reading the
   consent message.
 - A share holds the lesson, its translation, the languages, Nani/Dadi/Nana/Dada,
-  the child's nickname and the recording (a written story has none). It is deleted 7 days after sending
+  the child's nickname and the recording (a written story has none, but has its pages
+  read in the voice copy, if one was used). It is deleted 7 days after sending
   (MongoDB TTL index; the server also checks the time itself, because TTL
   deletion can run late), or at once with **Stop sharing** or **Delete story**.
 - Home shows how many browsers have opened the site. Only the total is stored: no
@@ -123,6 +145,7 @@ npx playwright install chromium   # once
 npm run e2e            # two browser profiles: make, send, open, finish, see the result; an app-written story;
                        # the sample without a key or database; small phones and
                        # larger text; waiting and errors; cancelling a recording; the daily limit;
+                       # a story in a voice copy, from consent to the child's phone;
                        # refused ideas, ready-made stories, kept recordings
                        # and the child's story maker
 npm run e2e -- --shots # also screenshots at 320, 360, 390, 768 and 1280 px, English and Hindi
@@ -145,6 +168,10 @@ story is.
   English only. So are the menus.
 - The pictures are fixed drawings made for this app. The model picks one for each page
   from a list, so a picture can be only a rough match. They are not made by an image model.
+- The consent sentence shows that the person in the recording agreed. It cannot show who
+  they are: there is no login, and another voice clone could read it.
+- Voice cloning is a beta at Sarvam. It has been tested here only with a pretend server,
+  so how close a copy sounds is not known yet.
 - "Call Nani" opens the phone's own dialler. The app cannot tell if a call was made.
 - No login. Stories live on one phone: clearing the browser deletes them.
 - The installed app still needs the internet to start.
@@ -157,15 +184,17 @@ story is.
   MP4/M4A, MP3, WAV, AAC, checked by their first bytes.
 - A lesson has up to 6 pages, 5 words and 3 questions; text is cut to set lengths.
 - Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls.
-- Whole site, per day (midnight in India): 120 speech-to-text, 200 chat, 60 translate
-  and 200 text-to-speech calls. Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
-  `DAILY_TRANSLATE_CALLS` and `DAILY_TTS_CALLS`. Only counts are stored: in MongoDB if
+- Whole site, per day (midnight in India): 120 speech-to-text, 200 chat, 60 translate,
+  200 text-to-speech and 60 voice cloning calls (one per page). Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
+  `DAILY_TRANSLATE_CALLS`, `DAILY_TTS_CALLS` and `DAILY_CLONE_CALLS`. Only counts are stored: in MongoDB if
   it is set, otherwise in memory, where a restart sets them back to zero.
 - With `TRUST_PROXY=1` the visitor's address comes from `X-Forwarded-For`, which a
   visitor may be able to fake. The daily limits hold either way.
 - Stories from a child's choices, per day: 3 per device, 6 per link and 12 per visitor.
   The device limit is kept in the browser, so clearing it starts again; the others
   are on the server.
+- Voice copy, per visitor and day: 10 samples checked and 6 stories read. A sample is 5 to
+  15 seconds.
 - A spoken answer: one piece, up to 1 MB.
 
 ## For developers
@@ -218,6 +247,7 @@ under `unchecked` in `index.json` still need a native speaker's check.
 - `public/`: vanilla JS app (`js/scenes.js` has the storybook pictures,
   drawn as fixed SVG, `js/art.js` the icons, `js/guide.js` the walkthrough,
   `js/maker.js` the child's story maker, `js/voice.js` the page reader,
+  `js/voice-copy.js` the voice sample and its consent,
   `js/call.js` the call button, `js/word-art.js` the picture on a word card)
 - `chat.js`: one chat call, to check that the Sarvam key works
 

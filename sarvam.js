@@ -217,7 +217,27 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return audio;
   }
 
-  return { ready: Boolean(apiKey), transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLines, translateLesson, toMaithili, speak };
+  // Pages of an approved story, read in a copy of the grandparent's voice.
+  // The sample goes along with each call: no voice is saved at Sarvam's side.
+  async function speakInCopy(texts, lang, sample) {
+    await spend('clone', texts.length);
+    const one = async (text) => {
+      const form = new FormData();
+      form.append('ref_audio', new Blob([sample.buf], { type: sample.mime }), 'sample.wav');
+      form.append('text', text);
+      form.append('language_code', lang);
+      form.append('output_audio_codec', 'mp3');
+      form.append('remove_background_noise', 'true');
+      const out = await call('/voices/clone', { method: 'POST', body: form });
+      if (typeof out.audio_b64 !== 'string' || !out.audio_b64) throw new SarvamError('sarvam_failed', 502);
+      return out.audio_b64;
+    };
+    const audio = [];
+    for (let i = 0; i < texts.length; i += 3) audio.push(...await Promise.all(texts.slice(i, i + 3).map(one)));
+    return audio;
+  }
+
+  return { ready: Boolean(apiKey), speakInCopy, transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLines, translateLesson, toMaithili, speak };
 }
 
 // A lesson as a plain list of lines, and back again.
