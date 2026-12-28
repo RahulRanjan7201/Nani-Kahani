@@ -47,6 +47,13 @@ export const makeLesson = (body) => request('POST', '/api/lesson', body);
 export const writeStory = (body) => request('POST', '/api/write-story', body);
 export const speak = (text, lang, elder) => request('POST', '/api/speak', elder ? { text, lang, elder } : { text, lang });
 
+// A sound file that ships with the app (the sample story's words).
+export async function soundFile(path) {
+  const res = await fetch(path).catch(() => null);
+  if (!res || !res.ok) throw new ApiError(navigator.onLine ? 'failed' : 'offline');
+  return res.blob();
+}
+
 export async function createShare(story) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,

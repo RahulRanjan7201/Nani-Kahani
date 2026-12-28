@@ -39,7 +39,8 @@ function startFakeSarvam(opts = {}) {
     req.on('end', () => {
       const ok = (body) => setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); }, state.delay || 0);
       if (req.headers['api-subscription-key'] !== 'test-key') { res.writeHead(403); return res.end('{}'); }
-      if (req.url === '/speech-to-text') { calls.stt++; return ok({ transcript: state.transcript, language_code: 'hi-IN' }); }
+      if (state.status) { res.writeHead(state.status); return res.end('{}'); }
+      if (req.url === '/speech-to-text') { calls.stt++; last.stt = Buffer.concat(chunks).toString('latin1'); return ok({ transcript: state.transcript, language_code: 'hi-IN' }); }
       if (req.url === '/v1/chat/completions') { calls.chat++; last.chat = JSON.parse(Buffer.concat(chunks).toString()); return ok({ choices: [{ message: { content: state.chatReply } }] }); }
       if (req.url === '/translate') {
         calls.translate++;
@@ -57,10 +58,10 @@ function startFakeSarvam(opts = {}) {
 }
 
 // Start the app on a free port with the pretend Sarvam server.
-async function startApp({ shares = null, now, fake } = {}) {
+async function startApp({ shares = null, now, fake, apiKey = 'test-key', budget = null, trustProxy } = {}) {
   fake = fake || await startFakeSarvam();
-  const sarvam = createSarvam({ apiKey: 'test-key', baseUrl: fake.url });
-  const server = http.createServer(createApp({ sarvam, shares, now }));
+  const sarvam = createSarvam({ apiKey, baseUrl: fake.url, budget });
+  const server = http.createServer(createApp({ sarvam, shares, now, trustProxy }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const api = async (method, p, body, headers = {}) => {

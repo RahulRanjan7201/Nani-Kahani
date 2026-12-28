@@ -19,11 +19,16 @@ class SarvamError extends Error {
   constructor(code, status) { super(code); this.code = code; this.status = status; }
 }
 
-function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = fetch, timeoutMs = 45000 } = {}) {
+function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = fetch, timeoutMs = 45000, budget = null } = {}) {
   const base = baseUrl.replace(/\/+$/, '');
 
-  async function call(path, init) {
+  // Counted before every call, against the whole-site daily limit.
+  async function spend(kind, n = 1) {
     if (!apiKey) throw new SarvamError('no_key', 503);
+    if (budget && !(await budget.take(kind, n))) throw new SarvamError('daily_limit', 429);
+  }
+
+  async function call(path, init) {
     let res;
     try {
       res = await fetchImpl(base + path, {
@@ -34,18 +39,20 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     } catch {
       throw new SarvamError('sarvam_unreachable', 502);
     }
+    if (res.status === 402) throw new SarvamError('no_credits', 503);
     if (res.status === 429) throw new SarvamError('sarvam_busy', 503);
     if (!res.ok) throw new SarvamError('sarvam_failed', 502);
     try { return await res.json(); } catch { throw new SarvamError('sarvam_failed', 502); }
   }
 
   async function transcribe(pieces) {
+    await spend('stt', pieces.length);
     const parts = [];
     const langs = {};
     for (const [i, p] of pieces.entries()) {
       const form = new FormData();
       form.append('file', new Blob([p.buf], { type: p.mime }), `piece-${i}.${EXT[p.mime] || 'webm'}`);
-      form.append('model', 'saaras:v3');
+      form.append('model', 'saaras:v4');
       form.append('mode', 'transcribe');
       form.append('language_code', 'unknown');
       const out = await call('/speech-to-text', { method: 'POST', body: form });
@@ -99,6 +106,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
   }
 
   async function chatLesson(system, user) {
+    await spend('chat');
     const out = await call('/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -125,6 +133,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     for (const q of lesson.questions) lines.push(q.q, ...q.choices);
     const input = lines.join('\n');
     if (input.length > 2000) return null;
+    await spend('translate');
     const out = await call('/translate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -145,6 +154,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
   async function speak(text, lang, elder) {
     const body = { text, language_code: lang, model: 'bulbul:v3', pace: 0.85 };
     if (VOICES[elder]) body.speaker = VOICES[elder];
+    await spend('tts');
     const out = await call('/text-to-speech', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

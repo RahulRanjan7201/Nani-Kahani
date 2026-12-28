@@ -88,6 +88,8 @@ function errorText(code) {
   if (code === 'offline') return ['err.offline', 'err.offlineHelp', 'wifi'];
   if (code === 'no_speech') return ['err.noSpeech', 'err.noSpeechHelp', 'mic'];
   if (code === 'slow_down' || code === 'sarvam_busy') return ['err.busy', 'err.busyHelp', 'dot'];
+  if (code === 'daily_limit') return ['err.dailyLimit', 'err.dailyLimitHelp', 'dot'];
+  if (code === 'no_credits') return ['err.noCredits', 'err.noCreditsHelp', 'dot'];
   if (code === 'no_key') return ['err.noKey', 'err.noKeyHelp', 'dot'];
   return ['err.failed', 'err.failedHelp', 'dot'];
 }
@@ -143,13 +145,14 @@ async function showHome() {
   try {
     stories = await store.allStories();
   } catch {
-    return messageScreen({ name: 'home', nav: true, title: 'home.storageError', help: 'home.storageHelp', actionLabel: 'action.tryAgain', action: showHome });
+    return messageScreen({ name: 'home', nav: true, title: 'home.storageError', help: 'home.storageHelp', actionLabel: 'action.tryAgain', action: showHome, secondLabel: 'home.sample', second: () => openSample({ fromHome: true }) });
   }
   if (document.body.dataset.screen !== 'home') return;
   root.replaceChildren(
     el('section', { class: 'home' },
       el('h1', { class: 'home-title', text: t('home.title') }),
       button(t('home.tell'), { kind: 'main', iconName: 'mic', cls: 'btn-wide', onclick: showRecord }),
+      button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
       el('ul', { class: 'quilt', role: 'list' },
         stories.length ? [...stories.map(patchFor), ...fillers(stories.length)] : el('li', { class: 'patch patch-empty' },
           el('button', { type: 'button', class: 'patch-btn', onclick: showRecord },
@@ -248,16 +251,33 @@ function showRecord() {
   const status = el('p', { class: 'lead record-status', 'aria-live': 'polite', text: t('record.hint') });
   const big = el('button', { type: 'button', class: 'rec-btn', 'aria-label': t('record.startLabel') },
     icon('mic'), el('span', { class: 'rec-word', text: t('record.start') }));
-  const cancel = button(t('record.cancel'), { kind: 'quiet', onclick: () => { if (rec) { rec.cancel(); rec = null; } showHome(); } });
+  const cancel = button(t('record.cancel'), { kind: 'quiet', onclick: cancelNow });
   const write = button(t('write.open'), { kind: 'soft', iconName: 'pen', cls: 'btn-write', onclick: showWrite });
   let rec = null;
+  let recordedMs = 0;
+  let asking = null; // the open "Delete this recording?" question
 
   async function stopNow() {
     if (!rec) return;
     const r = rec;
     rec = null;
     big.disabled = true;
-    finished(await r.stop());
+    const out = await r.stop();
+    // The 2 minutes can run out while we ask: wait for the answer first.
+    if (asking && await asking) return;
+    finished(out);
+  }
+
+  // Recording goes on while we ask, so a wrong tap loses nothing.
+  async function cancelNow() {
+    if (rec && recordedMs > 3000) {
+      asking = confirmDialog({ title: t('record.dropTitle'), text: t('record.dropText'), yes: t('record.drop'), no: t('record.keep'), safe: true });
+      const drop = await asking;
+      asking = null;
+      if (!drop) return;
+    }
+    if (rec) { rec.cancel(); rec = null; }
+    showHome();
   }
 
   big.addEventListener('click', async () => {
@@ -265,18 +285,20 @@ function showRecord() {
     big.disabled = true;
     try {
       rec = await startRecording({
-        onTick: (ms) => { timer.textContent = t('record.timer', { time: fmt(ms) }); },
+        onTick: (ms) => { recordedMs = ms; timer.textContent = t('record.timer', { time: fmt(ms) }); },
         onLevel: (lv) => addStitch(stitches, lv),
         onAutoStop: stopNow,
       });
     } catch {
       return messageScreen({ name: 'record', iconName: 'mic', title: 'record.micError', help: 'record.micHelp', actionLabel: 'action.tryAgain', action: showRecord, secondLabel: 'action.home', second: showHome });
     }
+    // Left the screen while the phone was asking for the microphone.
+    if (!big.isConnected) { rec.cancel(); rec = null; return; }
     big.disabled = false;
     ideas.hidden = true;
     write.hidden = true;
     root.classList.add('recording');
-    big.setAttribute('aria-label', t('record.stopLabel'));
+    big.setAttribute('aria-label', t('record.stop'));
     big.replaceChildren(icon('stop'), el('span', { class: 'rec-word', text: t('record.stop') }));
     big.classList.add('on');
     status.textContent = t('record.listening');
@@ -371,6 +393,10 @@ async function makeLesson(job) {
   const fail = (err) => {
     const [title, help, ic] = errorText(err.code);
     const again = err.code === 'no_speech';
+    // Trying again today cannot work, so going home is the main choice.
+    if (err.code === 'daily_limit') {
+      return messageScreen({ name: 'making', iconName: ic, title, help, actionLabel: 'action.home', action: showHome, secondLabel: 'action.tryAgain', second: () => makeLesson(job) });
+    }
     messageScreen({
       name: 'making', iconName: ic, title, help,
       actionLabel: again ? 'action.recordAgain' : 'action.tryAgain',
@@ -422,7 +448,7 @@ function openLesson(story, mode, opts = {}) {
     const root = screen(mode === 'grand' ? 'lesson' : 'child-lesson', { nav: false, rerender: render, keepAudio: true });
     const wrap = el('section', { class: `lesson lesson-${step.type}` });
     const top = el('div', { class: 'lesson-top' },
-      mode === 'grand' ? button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick: showHome }) : null,
+      mode === 'grand' || opts.fromHome ? button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick: showHome }) : null,
       el('p', { class: 'lesson-progress', text: t('lesson.progress', { n: ls.at + 1, total: steps.length }) }),
       el('div', { class: 'progress-stitch', 'aria-hidden': 'true' }, el('span', { style: `width:${((ls.at + 1) / steps.length) * 100}%` })));
     const body = el('div', { class: 'lesson-body' });
@@ -536,8 +562,10 @@ function openLesson(story, mode, opts = {}) {
     hear.addEventListener('click', async () => {
       hear.disabled = true;
       try {
-        const out = await api.speak(w.word, story.storyLang, story.elder);
-        playAudio([{ blob: api.base64ToBlob(out.audio, 'audio/wav') }], 'word');
+        // The sample brings its own sound files, so it needs no Sarvam key.
+        const blob = w.audio ? await api.soundFile(w.audio)
+          : api.base64ToBlob((await api.speak(w.word, story.storyLang, story.elder)).audio, 'audio/wav');
+        playAudio([{ blob }], 'word');
         ls.heard.add(i);
         hear.replaceChildren(icon('check'), el('span', { class: 'btn-label', text: t('lesson.heard') }));
       } catch (err) {
@@ -598,7 +626,7 @@ function openLesson(story, mode, opts = {}) {
       el('h1', { class: 'question', lang: story.storyLang, text: q.q }),
       tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: story.childLang, text: tq.q }) : null,
       list, msg);
-    if (mode !== 'grand' && !a.done && canRecord()) body.append(sayButton(q, tq, pick, msg));
+    if (mode === 'child' && !a.done && canRecord()) body.append(sayButton(q, tq, pick, msg));
   }
 
   // The child can say the answer. The voice goes to speech-to-text once and
@@ -666,7 +694,11 @@ function openLesson(story, mode, opts = {}) {
       }
       actions.append(msg);
     } else if (mode === 'sample') {
-      actions.append(el('p', { class: 'lead', text: t('finish.sample') }));
+      actions.append(el('p', { class: 'lead', text: t(opts.fromHome ? 'finish.sampleHome' : 'finish.sample') }));
+      if (opts.fromHome) {
+        actions.append(button(t('home.tell'), { kind: 'main', iconName: 'mic', onclick: showRecord }),
+          button(t('action.home'), { kind: 'soft', iconName: 'quilt', onclick: showHome }));
+      }
     } else {
       if (state.sharing) actions.append(sendButton(story));
       actions.append(button(t('action.home'), { kind: 'soft', iconName: 'quilt', onclick: showHome }));
@@ -698,7 +730,33 @@ function openSend(story) {
         el('p', { class: 'send-title', lang: story.storyLang, text: story.lesson.title })));
       const area = el('div', { class: 'send-area' });
       body.append(area);
-      if (live) ready(); else consent();
+      // A name set in Family after this story was made still counts.
+      if (!live && !story.nickname) story.nickname = state.settings.nickname;
+      if (live) ready(); else if (!story.nickname && !state.settings.nameAsked) askName(); else consent();
+
+      // Asked once, before the first send, if Family has no name yet.
+      function askName() {
+        const input = el('input', { id: 'send-name', type: 'text', maxlength: '24', autocomplete: 'off', 'aria-describedby': 'send-name-hint send-name-err' });
+        const err = el('p', { id: 'send-name-err', class: 'send-error', role: 'alert' });
+        const next = (nickname) => {
+          story.nickname = nickname;
+          state.settings = store.saveSettings(nickname ? { nickname, nameAsked: true } : { nameAsked: true });
+          consent();
+          area.querySelector('button').focus();
+        };
+        const form = el('form', { class: 'stack', novalidate: true },
+          el('div', { class: 'field' }, el('label', { for: 'send-name', text: t('family.child') }), input, el('p', { id: 'send-name-hint', class: 'hint', text: t('family.childHint') }), err),
+          button(t('send.nameNext'), { kind: 'main' }),
+          button(t('send.nameSkip'), { kind: 'quiet', onclick: () => next('') }));
+        form.querySelector('.btn-main').setAttribute('type', 'submit');
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = input.value.trim().slice(0, 24);
+          if (!name) { err.textContent = t('send.nameNeed'); input.focus(); return; }
+          next(name);
+        });
+        area.replaceChildren(el('p', { class: 'sheet-text', text: t('send.nameTitle') }), form);
+      }
 
       function consent() {
         const err = el('p', { class: 'send-error', role: 'alert' });
@@ -824,8 +882,8 @@ async function openGift(id) {
     data = await api.openShare(id);
   } catch (err) {
     if (err.code === 'offline') return messageScreen({ name: 'gift', iconName: 'wifi', title: 'gift.offline', help: 'gift.offlineHelp', actionLabel: 'action.tryAgain', action: () => openGift(id) });
-    if (err.code === 'not_found') return messageScreen({ name: 'gift', art: 'moon', title: 'gift.gone', help: 'gift.goneHelp', actionLabel: 'gift.sample', action: openSample });
-    return messageScreen({ name: 'gift', iconName: 'dot', title: 'err.failed', help: 'err.failedHelp', actionLabel: 'action.tryAgain', action: () => openGift(id), secondLabel: 'gift.sample', second: openSample });
+    if (err.code === 'not_found') return messageScreen({ name: 'gift', art: 'moon', title: 'gift.gone', help: 'gift.goneHelp', actionLabel: 'gift.sample', action: () => openSample() });
+    return messageScreen({ name: 'gift', iconName: 'dot', title: 'err.failed', help: 'err.failedHelp', actionLabel: 'action.tryAgain', action: () => openGift(id), secondLabel: 'gift.sample', second: () => openSample() });
   }
   const story = {
     lesson: data.lesson, translation: data.translation, storyLang: data.storyLang, childLang: data.childLang,
@@ -857,14 +915,16 @@ function showGift(story, id) {
   focusHeading();
 }
 
-async function openSample() {
-  state.mode = 'child';
+// From home the grandparent can go back to the quilt; on a child's phone the
+// sample stands alone.
+async function openSample({ fromHome = false } = {}) {
+  if (!fromHome) state.mode = 'child';
   try {
     const res = await fetch('/sample.json', { cache: 'no-cache' });
     const sample = await res.json();
-    openLesson({ ...sample, recording: [] }, 'sample');
+    openLesson({ ...sample, recording: [] }, 'sample', { fromHome });
   } catch {
-    messageScreen({ name: 'gift', iconName: 'wifi', title: 'gift.offline', help: 'gift.offlineHelp', actionLabel: 'action.tryAgain', action: openSample });
+    messageScreen({ name: 'gift', iconName: 'wifi', title: 'gift.offline', help: 'gift.offlineHelp', actionLabel: 'action.tryAgain', action: () => openSample({ fromHome }), ...(fromHome ? { secondLabel: 'action.home', second: showHome } : {}) });
   }
 }
 

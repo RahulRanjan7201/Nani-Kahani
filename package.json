@@ -2,7 +2,7 @@
   "name": "nani-kahani",
   "version": "1.0.0",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test",
     "chat": "node --env-file=.env chat.js",
     "start": "node server.js",
     "e2e": "node e2e/run.js"

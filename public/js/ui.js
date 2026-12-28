@@ -83,16 +83,17 @@ export function openDialog({ title, build, onClose, labelId = 'dlg-title-' + Mat
 }
 
 // Ask a yes/no question in a dialog. Resolves true or false.
-export function confirmDialog({ title, text, yes, no }) {
+// `safe` makes "no" the main choice, for questions about losing something.
+export function confirmDialog({ title, text, yes, no, safe = false }) {
   return new Promise((resolve) => {
     openDialog({
       title,
       onClose: (v) => resolve(v === true),
       build(body, d) {
         if (text) body.append(el('p', { class: 'sheet-text', text }));
-        body.append(el('div', { class: 'stack' },
-          button(yes, { kind: 'main', onclick: () => d.close(true) }),
-          button(no, { kind: 'soft', onclick: () => d.close(false) })));
+        const yesBtn = button(yes, { kind: safe ? 'soft' : 'main', onclick: () => d.close(true) });
+        const noBtn = button(no, { kind: safe ? 'main' : 'soft', onclick: () => d.close(false) });
+        body.append(el('div', { class: 'stack' }, safe ? [noBtn, yesBtn] : [yesBtn, noBtn]));
       },
     });
   });

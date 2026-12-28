@@ -8,9 +8,18 @@ services:
     healthCheckPath: /api/config
     envVars:
       - key: NODE_VERSION
-        value: "20"
+        value: "22"
       - key: TRUST_PROXY
         value: "1"
+      # Whole-site limits per day (India time), to protect the Sarvam credits.
+      - key: DAILY_STT_CALLS
+        value: "120"
+      - key: DAILY_CHAT_CALLS
+        value: "100"
+      - key: DAILY_TRANSLATE_CALLS
+        value: "60"
+      - key: DAILY_TTS_CALLS
+        value: "200"
       - key: SARVAM_API_KEY
         sync: false
       - key: MONGODB_URI

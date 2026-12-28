@@ -1,16 +1,18 @@
 'use strict';
 const http = require('node:http');
+const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createSarvam, SarvamError } = require('./sarvam');
 const { cleanText, cleanLesson, LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
 const { cleanAudio, MAX_RECORDING_BYTES } = require('./audio');
+const { createBudget, limitsFromEnv } = require('./budget');
 
 const PUBLIC = path.join(__dirname, 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
-  '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.wav': 'audio/wav', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
 };
 
 // Request limits, shared by every API route.
@@ -75,7 +77,9 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   function clientIp(req) {
     if (trustProxy) {
       const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-      if (fwd) return fwd;
+      // A visitor may be able to fake this header, so the daily limits in
+      // budget.js are what really protects the credits.
+      if (net.isIP(fwd)) return fwd;
     }
     return req.socket.remoteAddress || 'unknown';
   }
@@ -214,12 +218,13 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
 
 async function main() {
   try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* no .env file: use the real environment */ }
-  const sarvam = createSarvam({ apiKey: process.env.SARVAM_API_KEY, baseUrl: process.env.SARVAM_BASE_URL || undefined });
   const { createShares } = require('./db');
   const shares = createShares({ uri: process.env.MONGODB_URI });
+  const budget = createBudget({ limits: limitsFromEnv(process.env), store: shares.enabled ? shares : null });
+  const sarvam = createSarvam({ apiKey: process.env.SARVAM_API_KEY, baseUrl: process.env.SARVAM_BASE_URL || undefined, budget });
   const handler = createApp({ sarvam, shares, trustProxy: process.env.TRUST_PROXY === '1' });
   const port = Number(process.env.PORT) || 3000;
-  http.createServer(handler).listen(port, () => {
+  http.createServer(handler).listen(port, '0.0.0.0', () => {
     console.log(`Nani-Kahani is running on http://localhost:${port}`);
     if (!process.env.SARVAM_API_KEY) console.log('SARVAM_API_KEY is not set: making lessons will not work.');
     console.log(shares && shares.enabled ? 'Sharing is on.' : 'Sharing is off (MONGODB_URI is not set).');

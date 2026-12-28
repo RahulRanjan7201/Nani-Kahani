@@ -6,11 +6,13 @@
 //   npm run e2e -- --shots also screenshots of every screen at 320, 390,
 //                          768 and 1280 px, in English and Hindi (e2e/shots/)
 
+const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { startApp, startFakeSarvam } = require('../test/helpers');
 const { createMemoryShares } = require('../db');
+const { createBudget } = require('../budget');
 
 const SHOTS = process.argv.includes('--shots');
 const WIDTHS = [320, 390, 768, 1280];
@@ -75,27 +77,30 @@ async function snap(page, name, lang) {
   await page.setViewportSize(start);
 }
 
-async function journey(browser, base, lang, fake) {
-  const t = (en, hi) => (lang === 'hi' ? hi : en);
-  const settingsInit = (uiLang) => {
+// Two separate profiles: nothing is shared between them but the link.
+async function phones(browser, lang, nickname) {
+  const settingsInit = ([uiLang, nickname]) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang }));
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, nickname }));
   };
   const opts = { viewport: { width: 390, height: 844 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'], reducedMotion: 'no-preference' };
-  // Two separate profiles: nothing is shared between them but the link.
   const elder = await browser.newContext(opts);
   const child = await browser.newContext(opts);
-  await elder.addInitScript(settingsInit, lang);
-  await child.addInitScript(settingsInit, lang);
+  await elder.addInitScript(settingsInit, [lang, nickname]);
+  await child.addInitScript(settingsInit, [lang, nickname]);
   const errors = [];
-  const chatStart = fake.calls.chat;
-  const chatBefore = () => chatStart + 1; // one lesson made earlier in this run
   const A = await elder.newPage();
   const B = await child.newPage();
   for (const p of [A, B]) {
     p.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
     p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${lang} console: ${m.text()}`); });
   }
+  return { elder, child, A, B, errors };
+}
+
+async function journey(browser, lang, { base, fake }) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const { elder, child, A, B, errors } = await phones(browser, lang, '');
 
   // Grandparent: empty home.
   await A.goto(base + '/');
@@ -118,7 +123,7 @@ async function journey(browser, base, lang, fake) {
   await A.waitForTimeout(6500);
   await snap(A, '04-recording', lang);
   fake.state.delay = 1500;
-  await A.getByRole('button', { name: t('Stop recording', 'रिकॉर्डिंग रोकें') }).click();
+  await A.getByRole('button', { name: t('Finish story', 'कहानी पूरी हुई') }).click();
   await A.locator('.step-now').first().waitFor();
   await snap(A, '05-making', lang);
   await A.getByText(t('Your lesson is ready!', 'आपका पाठ तैयार है!')).waitFor({ timeout: 15000 });
@@ -222,7 +227,7 @@ async function journey(browser, base, lang, fake) {
   await A.locator('.bottombar [data-nav="record"]').click();
   await A.getByRole('button', { name: t('Start recording', 'रिकॉर्डिंग शुरू करें') }).click();
   await A.waitForTimeout(5600);
-  await A.getByRole('button', { name: t('Stop recording', 'रिकॉर्डिंग रोकें') }).click();
+  await A.getByRole('button', { name: t('Finish story', 'कहानी पूरी हुई') }).click();
   await A.getByText(t('No internet', 'इंटरनेट नहीं है'), { exact: true }).first().waitFor();
   await snap(A, '21-offline', lang);
   await elder.setOffline(false);
@@ -233,6 +238,16 @@ async function journey(browser, base, lang, fake) {
   await A.getByRole('button', { name: t('Delete story', 'कहानी हटाएँ') }).click();
   await A.locator('dialog[open]').getByRole('button', { name: t('Delete', 'हटाएँ'), exact: true }).click();
   await A.getByText(t('Your first story goes here', 'आपकी पहली कहानी यहाँ आएगी')).waitFor();
+
+  await elder.close();
+  await child.close();
+  return errors;
+}
+
+async function written(browser, lang, { base, fake }) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const { elder, child, A, B, errors } = await phones(browser, lang, 'Aarav');
+  await A.goto(base + '/');
 
   // The app writes a story: no recording, read aloud by a computer voice.
   await A.locator('.bottombar [data-nav="record"]').click();
@@ -245,7 +260,7 @@ async function journey(browser, base, lang, fake) {
   await own.fill('');
   await A.getByRole('button', { name: t('Write the story', 'कहानी लिखें') }).click();
   await A.getByText(t('Pick an idea, or write one.', 'कोई विचार चुनें, या लिखें।')).waitFor();
-  if (fake.calls.chat !== chatBefore()) errors.push('empty idea still called Sarvam');
+  if (fake.calls.chat !== 0) errors.push('empty idea still called Sarvam');
   await own.fill(t('A cow who loved to sing', 'गाना गाने वाली गाय'));
   fake.state.delay = 800;
   const sttBefore = fake.calls.stt;
@@ -295,26 +310,144 @@ async function journey(browser, base, lang, fake) {
   return errors;
 }
 
+// Phase 1 checks: the sample without a key or database, cancelling a
+// recording, the nickname before the first send, and the daily limit.
+async function onePhone(browser, lang) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
+  await ctx.addInitScript((uiLang) => {
+    const k = 'nani-kahani-settings';
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang }));
+  }, lang);
+  const P = await ctx.newPage();
+  P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
+  const btn = (en, hi, exact = true) => P.getByRole('button', { name: t(en, hi), exact });
+  const next = () => btn('Next', 'आगे').click();
+  return { ctx, P, t, btn, next, errors };
+}
+
+async function sampleStory(browser, lang, bare) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
+
+  // Sample from home, on a server with no key and no database.
+  await P.goto(bare.base + '/');
+  await btn('Try a sample story', 'नमूना कहानी देखें').click();
+  await P.locator('.lesson-cover').waitFor();
+  await snap(P, '30-sample-from-home', lang);
+  await next();
+  while (await P.locator('.lesson-page').count()) await next();
+  for (let w = 0; await P.locator('.lesson-word').count(); w++) {
+    await btn('Hear it', 'सुनो').click();
+    await btn('Heard', 'सुन लिया').waitFor({ timeout: 5000 });
+    await next();
+  }
+  if (await btn('Say it', 'बोलकर बताओ').count()) errors.push('sample offers a spoken answer, which needs a key');
+  for (const k of [0, 1, 2]) { await P.locator('.answer').nth(k).click(); await next(); }
+  await P.getByText(t('Now tell one of your own!', 'अब अपनी कहानी सुनाइए!'), { exact: false }).waitFor();
+  await snap(P, '31-sample-finish', lang);
+  await btn('Go to quilt', 'रज़ाई पर जाएँ').click();
+  await P.locator('.quilt').waitFor();
+
+  await ctx.close();
+  return errors;
+}
+
+async function cancelling(browser, lang, bare) {
+  const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
+  await P.goto(bare.base + '/');
+
+  // Cancel at once: no question. After 3 seconds: ask, and keep recording.
+  const start = async () => { await btn('Tell a story', 'कहानी सुनाएँ').click(); await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click(); await btn('Finish story', 'कहानी पूरी हुई').waitFor(); };
+  await start();
+  await btn('Cancel', 'रद्द करें').click();
+  await P.locator('.quilt').waitFor();
+  await start();
+  await P.waitForTimeout(3600);
+  await btn('Cancel', 'रद्द करें').click();
+  const dialog = P.locator('dialog[open]');
+  await dialog.waitFor();
+  const main = await dialog.locator('.btn-main').innerText();
+  if (main.trim() !== t('Keep recording', 'रिकॉर्डिंग जारी रखें')) errors.push(`main choice is "${main}"`);
+  await snap(P, '32-cancel-question', lang);
+  const time = () => P.locator('.timer').innerText();
+  const t1 = await time();
+  await P.waitForTimeout(1300);
+  if (await time() === t1) errors.push('recording stopped while asking');
+  await P.keyboard.press('Escape'); // closing the question keeps the recording
+  await dialog.waitFor({ state: 'detached' });
+  await btn('Finish story', 'कहानी पूरी हुई').waitFor();
+  await btn('Cancel', 'रद्द करें').click();
+  await dialog.getByRole('button', { name: t('Delete', 'हटाएँ'), exact: true }).click();
+  await P.locator('.quilt').waitFor();
+
+  await ctx.close();
+  return errors;
+}
+
+async function nameAndLimit(browser, lang, limited) {
+  const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
+  const dialog = P.locator('dialog[open]');
+
+  // No nickname yet: asked before the first send, and only once.
+  await P.goto(limited.base + '/');
+  const write = async () => { await btn('Tell a story', 'कहानी सुनाएँ').click(); await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click(); await btn('Write the story', 'कहानी लिखें').click(); };
+  await write();
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  await btn('Continue', 'आगे बढ़ें').click();
+  await P.getByRole('alert').filter({ hasText: t('Write a name', 'नाम लिखें') }).waitFor();
+  await snap(P, '33-send-name', lang);
+  await P.locator('#send-name').fill('Meera');
+  await btn('Continue', 'आगे बढ़ें').click();
+  await dialog.getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  await P.getByText(t('Send it to Meera.', 'इसे Meera को भेजें।'), { exact: false }).waitFor();
+  await P.keyboard.press('Escape');
+  await P.locator('.lesson-close').click();
+  await write();
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  await dialog.locator('.consent').waitFor();
+  await P.keyboard.press('Escape');
+  await P.locator('.lesson-close').click();
+
+  // The two stories allowed today are used up.
+  await write();
+  await P.getByText(t('The app has done all it can today.', 'आज के लिए ऐप का काम पूरा हो गया।')).waitFor();
+  await snap(P, '34-daily-limit', lang);
+  await ctx.close();
+  return errors;
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
-  const fake = await startFakeSarvam();
-  const shares = createMemoryShares();
-  const app = await startApp({ shares, fake });
-  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=user-gesture-required'] });
+  const apps = [];
+  // Every run gets its own servers, so runs do not disturb each other.
+  const open = async (opts = {}) => { const app = await startApp({ fake: await startFakeSarvam(), ...opts }); apps.push(app); return app; };
+  // Its own browser too: contexts in one browser share the clipboard.
+  const browsers = [];
+  const launch = async () => { const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=user-gesture-required'] }); browsers.push(b); return b; };
+  const guard = (name, run) => run().catch((err) => [`${name} stopped: ${err.message.split('\n')[0]} at ${(err.stack.match(/run\.js:(\d+)/) || [])[1]}`]);
   let errors = [];
   try {
-    for (const lang of ['en', 'hi']) errors = errors.concat(await journey(browser, app.base, lang, fake));
-  } catch (err) {
-    errors.push(`stopped: ${err.message.split('\n')[0]} at ${(err.stack.match(/run\.js:(\d+)/) || [])[1]}`);
+    const parts = {
+      journey: [journey, () => ({ shares: createMemoryShares() })],
+      written: [written, () => ({ shares: createMemoryShares() })],
+      sample: [sampleStory, () => ({ apiKey: '' })],
+      cancel: [cancelling, () => ({ apiKey: '' })],
+      name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 2, translate: 9, stt: 9, tts: 9 } }) })],
+    };
+    const jobs = ['en', 'hi'].flatMap((lang) => Object.entries(parts).map(([name, [run, opts]]) => () =>
+      guard(`${lang} ${name}`, async () => run(await launch(), lang, await open(opts())))));
+    // Side by side, but no more browsers at once than the computer can carry.
+    const workers = Math.max(2, Math.min(jobs.length, Math.floor(os.availableParallelism() / 2)));
+    await Promise.all(Array.from({ length: workers }, async () => { while (jobs.length) errors.push(...await jobs.shift()()); }));
   } finally {
-    await browser.close();
-    await app.close();
+    await Promise.all(browsers.map((b) => b.close()));
+    await Promise.all(apps.map((a) => a.close()));
   }
   const unique = [...new Set(problems)];
-  console.log(`Sarvam calls (pretend server): ${JSON.stringify(fake.calls)}`);
   if (unique.length) { console.log(`\nLayout problems (${unique.length}):`); unique.forEach((p) => console.log('  ' + p)); }
   if (errors.length) { console.log(`\nJourney problems (${errors.length}):`); errors.forEach((e) => console.log('  ' + e)); }
-  if (!unique.length && !errors.length) console.log('Two-phone journey passed in English and Hindi, with no layout problems.');
+  if (!unique.length && !errors.length) console.log('Two-phone journey and Phase 1 checks passed in English and Hindi, with no layout problems.');
   if (SHOTS) console.log(`Screenshots: ${OUT}`);
   process.exit(unique.length || errors.length ? 1 : 0);
 })();

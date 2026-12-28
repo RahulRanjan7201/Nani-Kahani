@@ -12,11 +12,11 @@
       { "text": "नानी के भाई ने पतंग उतारी, और दोनों ने मीठे आम खाए।", "picture": "food" }
     ],
     "words": [
-      { "word": "पतंग", "meaning": "kite" },
-      { "word": "छत", "meaning": "roof" },
-      { "word": "हवा", "meaning": "wind" },
-      { "word": "पेड़", "meaning": "tree" },
-      { "word": "भाई", "meaning": "brother" }
+      { "word": "पतंग", "meaning": "kite", "audio": "/audio/sample-1.wav" },
+      { "word": "छत", "meaning": "roof", "audio": "/audio/sample-2.wav" },
+      { "word": "हवा", "meaning": "wind", "audio": "/audio/sample-3.wav" },
+      { "word": "पेड़", "meaning": "tree", "audio": "/audio/sample-4.wav" },
+      { "word": "भाई", "meaning": "brother", "audio": "/audio/sample-5.wav" }
     ],
     "questions": [
       { "q": "नानी छत पर क्या उड़ाती थीं?", "choices": ["पतंग", "चिड़िया", "गुब्बारा"], "answer": 0 },

@@ -18,7 +18,7 @@ Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 
 | Step | Sarvam API | Model |
 | --- | --- | --- |
-| Hearing the story (and a child's spoken answer) | Speech to text | `saaras:v3` |
+| Hearing the story (and a child's spoken answer) | Speech to text | `saaras:v4` |
 | Making pages, words and questions | Chat completions | `sarvam-105b-conversations` |
 | Writing a new story from a topic (optional) | Chat completions | `sarvam-105b-conversations` |
 | Story in the child's reading language | Translate | `sarvam-translate:v1` |
@@ -40,16 +40,19 @@ cp .env.example .env    # then put your SARVAM_API_KEY in .env
 npm start               # http://localhost:3000
 ```
 
+Tap **Try a sample story** on the home screen to look around: it works without a
+key or a database. Its five words were read once by Bulbul and ship with the app.
+
 `MONGODB_URI` is optional. Without it, everything works except sending to a
 child: the "Send to child" button is hidden.
 
 ## Try it on two phones
 
-1. Deploy to Render with `render.yaml` and set `SARVAM_API_KEY` and `MONGODB_URI`
+1. Deploy to Render with `render.yaml` (Node 22, health check `/api/config`) and set `SARVAM_API_KEY` and `MONGODB_URI`
    (a free MongoDB Atlas cluster works). Phones need HTTPS for the microphone.
 2. Grandparent's phone: open the site, tap **Family**, choose Nani/Dadi/Nana/Dada,
    type the child's name and reading language, and tap **Save**.
-3. Tap **Tell a story**, tap the round button, speak for at least 5 seconds, tap **Stop**.
+3. Tap **Tell a story**, tap the round button, speak for at least 5 seconds, tap **Finish story**.
 4. When the lesson is ready, tap **Send to child**, read the message, tap **Send**,
    then **Send on WhatsApp** (you pick the contact) or **Copy link**.
 5. Child's phone: open the link. Tap **Open**: the patch unfolds and the
@@ -84,6 +87,12 @@ child: the "Send to child" button is hidden.
   MP4/M4A, MP3, WAV, AAC, checked by their first bytes.
 - A lesson has up to 6 pages, 5 words and 3 questions; text is cut to set lengths.
 - Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls.
+- Whole site, per day (midnight in India): 120 speech-to-text, 100 chat, 60 translate
+  and 200 text-to-speech calls. Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
+  `DAILY_TRANSLATE_CALLS` and `DAILY_TTS_CALLS`. Only counts are stored: in MongoDB if
+  it is set, otherwise in memory, where a restart sets them back to zero.
+- With `TRUST_PROXY=1` the visitor's address comes from `X-Forwarded-For`, which a
+  visitor may be able to fake. The daily limits hold either way.
 - A spoken answer: one piece, up to 1 MB.
 - Story languages: the 11 that Sarvam supports. The app's own words: Hindi and English.
 - No login. Stories are on one phone: clearing the browser deletes them.
@@ -93,7 +102,8 @@ child: the "Send to child" button is hidden.
 ```sh
 npm test               # server tests, with a pretend Sarvam server and an in-memory share store
 npx playwright install chromium   # once
-npm run e2e            # two browser profiles: make, send, open, finish, see the result; then an app-written story
+npm run e2e            # two browser profiles: make, send, open, finish, see the result; an app-written story;
+                       # the sample without a key; cancelling a recording; the daily limit
 npm run e2e -- --shots # also screenshots at 320, 390, 768 and 1280 px, English and Hindi
 ```
 
@@ -103,6 +113,7 @@ No test makes a real Sarvam call.
 
 - `server.js`: plain Node.js HTTP server, request limits, security headers
 - `sarvam.js`: every Sarvam call
+- `budget.js`: daily limits for Sarvam calls
 - `lesson.js`, `audio.js`: input checks (`cleanLesson`, `cleanAudio`)
 - `db.js`, `share-routes.js`: private share links
 - `public/`: vanilla JS app (`js/art.js` has the quilt pictures)
