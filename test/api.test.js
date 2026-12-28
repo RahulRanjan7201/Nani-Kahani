@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { startApp, piece, passFor } = require('./helpers');
 
 test('making a lesson: hear the story, then make the lesson', async (t) => {
@@ -78,7 +80,7 @@ test('pages get safety headers; unknown files are 404', async (t) => {
   assert.equal(home.headers.get('referrer-policy'), 'no-referrer');
   assert.equal((await app.api('GET', '/../server.js')).status, 404);
   assert.equal((await app.api('GET', '/%2e%2e/.env')).status, 404);
-  assert.deepEqual((await app.api('GET', '/api/config')).json, { sharing: false, making: true });
+  assert.deepEqual((await app.api('GET', '/api/config')).json, { sharing: false, making: true, sampleVoice: fs.existsSync(path.join(__dirname, '../public/audio/sample-nani.mp3')) });
 });
 
 test('the sample story page opens', async (t) => {

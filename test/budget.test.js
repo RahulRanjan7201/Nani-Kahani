@@ -112,4 +112,12 @@ test('the sample story ships with its own sounds', async (t) => {
     assert.equal(res.headers.get('content-type'), 'audio/wav');
     assert.equal(res.text.slice(0, 4), 'RIFF');
   }
+  // The pages and the question are read by the computer voice.
+  for (const file of [...sample.lesson.pages.map((p) => p.audio), sample.lesson.askAudio]) {
+    const res = await app.api('GET', file);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'audio/mpeg');
+  }
+  const pictures = [sample.lesson.cover, ...sample.lesson.pages.map((p) => p.picture)];
+  assert.equal(new Set(pictures).size, 5);
 });

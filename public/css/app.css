@@ -360,6 +360,10 @@ fieldset.choices legend { width: 100%; }
   background: var(--cream); border-top: var(--stitch);
 }
 .lesson-nav .btn { min-width: min(128px, 40vw); }
+.lesson-nav .nav-skip { min-width: 0; padding: 8px; margin: 0 auto; }
+.lesson-nav:has(.nav-skip) .btn:not(.nav-skip) { min-width: 104px; padding: 8px 12px; }
+.lesson-nav:has(.nav-skip) .nav-next { margin-left: 0; }
+.demo-tag { margin: 0; }
 .lesson-nav .nav-next { margin-left: auto; flex-direction: row-reverse; }
 
 /* finish: the new patch is stitched into the quilt */
@@ -411,6 +415,8 @@ fieldset.choices legend { width: 100%; }
 
 /* ---------- gift ---------- */
 .gift { display: grid; justify-items: center; gap: 12px; text-align: center; padding-top: 12px; }
+.gift .lesson-close { justify-self: start; }
+.gift .patch-tag { align-self: auto; margin: 0; }
 .gift-title { font-size: 2rem; margin: 8px 0 0; }
 .gift-patch { position: relative; width: min(80vw, 300px, 46vh); aspect-ratio: 1; perspective: 900px; }
 .gift-patch.small { width: 120px; background: var(--pink); border: 2px dashed var(--cream); outline: 2px solid var(--pink); }

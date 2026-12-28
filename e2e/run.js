@@ -3,7 +3,7 @@
 // pretend Sarvam server and an in-memory share store. No real Sarvam calls.
 //
 //   npm run e2e            the two-phone journey, with layout checks
-//   npm run e2e -- --shots also screenshots of every screen at 320, 390,
+//   npm run e2e -- --shots also screenshots of every screen at 320, 360, 390,
 //                          768 and 1280 px, in English and Hindi (e2e/shots/)
 
 const os = require('node:os');
@@ -19,8 +19,8 @@ const SHOTS = process.argv.includes('--shots');
 const listArg = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1]?.split(',');
 const ONLY = listArg('only');
 const SKIP = listArg('skip') || [];
-const WIDTHS = [320, 390, 768, 1280];
-const HEIGHT = { 320: 568, 390: 844, 768: 1024, 1280: 800 };
+const WIDTHS = [320, 360, 390, 768, 1280];
+const HEIGHT = { 320: 568, 360: 640, 390: 844, 768: 1024, 1280: 800 };
 const OUT = path.join(__dirname, 'shots');
 const problems = [];
 
@@ -218,6 +218,7 @@ async function journey(browser, lang, { base, fake }) {
   await B.getByRole('button', { name: t('Read a sample story', 'नमूना कहानी पढ़ें') }).waitFor();
   await snap(B, '18-link-ended', lang);
   await B.getByRole('button', { name: t('Read a sample story', 'नमूना कहानी पढ़ें') }).click();
+  await B.locator('.btn-open').click();
   await B.locator('.lesson-cover').waitFor();
   await snap(B, '19-sample', lang);
 
@@ -620,24 +621,72 @@ async function sampleStory(browser, lang, bare) {
   const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
 
   // Sample from home, on a server with no key and no database.
+  const played = () => P.evaluate(() => window.plays);
+  await P.addInitScript(() => { window.plays = 0; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.plays += 1; return play.call(this); }; });
+  const openGift = async () => { await btn('Try a sample story', 'नमूना कहानी देखें').click(); await P.locator('.gift').waitFor(); };
+  const unwrap = async () => { await btn('Open', 'खोलो').click(); await P.locator('.lesson-cover').waitFor(); };
   await P.goto(bare.base + '/');
-  await btn('Try a sample story', 'नमूना कहानी देखें').click();
-  await P.locator('.lesson-cover').waitFor();
+  await openGift();
+  await snap(P, '30-sample-gift', lang);
+  await unwrap();
+  // Without a real recording, nothing pretends to be Nani.
+  if (await P.locator('.btn-hear').count()) errors.push('"Hear Nani" is offered without a recording');
+  if (await played()) errors.push('the sample made a sound without a recording');
   await snap(P, '30-sample-from-home', lang);
   await next();
-  while (await P.locator('.lesson-page').count()) await next();
+  const pictures = new Set();
+  for (let i = 0; await P.locator('.lesson-page').count(); i++) {
+    pictures.add(await P.locator('.big-pic svg').evaluate((s) => s.innerHTML.replace(/s\d+-/g, '')));
+    await btn('Listen · computer voice', 'सुनो · कंप्यूटर की आवाज़').click();
+    await btn('Stop listening', 'सुनना रोकें').waitFor({ timeout: 5000 });
+    await snap(P, `30-sample-page-${i + 1}`, lang);
+    await next();
+  }
+  if (pictures.size !== 4) errors.push(`the sample has ${pictures.size} different page pictures, not 4`);
   for (let w = 0; await P.locator('.lesson-word').count(); w++) {
     await btn('Hear it', 'सुनो').click();
     await btn('Heard', 'सुन लिया').waitFor({ timeout: 5000 });
+    if (!w) await snap(P, '30-sample-word', lang);
     await next();
   }
   if (await btn('Say it', 'बोलकर बताओ').count()) errors.push('sample offers a spoken answer, which needs a key');
+  await snap(P, '30-sample-quiz', lang);
   for (const k of [0, 1, 2]) { await P.locator('.answer').nth(k).click(); await next(); }
   await P.getByText(t('Now tell one of your own!', 'अब अपनी कहानी सुनाइए!'), { exact: false }).waitFor();
+  if (await P.locator('.lesson-finish .star.got').count() !== 3) errors.push('the sample did not end with 3 stars');
   if (await btn('Make a story', 'कहानी बनाओ').count()) errors.push('making is offered without a key');
+  await P.waitForTimeout(700);
   await snap(P, '31-sample-finish', lang);
+
+  // Call Nani only shows what would happen: no number asked, no tel: link.
+  await btn('Hear the question', 'सवाल सुनो').click();
+  await btn('Call Nani', 'नानी को फ़ोन करो').click();
+  await P.locator('dialog[open]').getByText(t('Nobody is being called.', 'अभी किसी को फ़ोन नहीं लग रहा।'), { exact: false }).waitFor();
+  if (await P.locator('a[href^="tel:"], input[type="tel"]').count()) errors.push('the demo call can really call');
+  await snap(P, '31-sample-call', lang);
+  await btn('Got it', 'समझ गए').click();
   await btn('Go to quilt', 'रज़ाई पर जाएँ').click();
   await P.locator('.quilt').waitFor();
+
+  // In a hurry: skip the words and the quiz.
+  await openGift();
+  await unwrap();
+  for (let i = 0; i < 5; i++) await next();
+  await btn('Skip the words', 'शब्द छोड़ें').click();
+  await P.locator('.lesson-question').waitFor();
+  await btn('Skip the quiz', 'सवाल छोड़ें').click();
+  await P.getByText(t('Answer the questions to win stars.', 'तारे पाने के लिए सवालों के जवाब दो।')).waitFor();
+  if (await P.locator('.lesson-finish .star.got').count()) errors.push('skipping the quiz gave stars');
+
+  // With a real recording added, the gift opens with it and it can be heard again.
+  await P.route('**/api/config', async (r) => r.fulfill({ json: { ...(await (await r.fetch()).json()), sampleVoice: true } }));
+  await P.route('**/audio/sample-nani.mp3', (r) => r.fulfill({ path: path.join(__dirname, '../public/audio/sample-page-1.mp3'), contentType: 'audio/mpeg' }));
+  await P.goto(bare.base + '/sample');
+  await P.locator('.gift').waitFor();
+  await unwrap();
+  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  if (await played() !== 1) errors.push('the recording did not play when the gift opened');
+  await btn('Hear Nani', 'नानी को सुनें').waitFor({ timeout: 8000 });
 
   await ctx.close();
   return errors;
@@ -812,6 +861,7 @@ async function touring(browser, lang, { base }) {
 
   // A child's page never starts one, but Help is there.
   await btn('Try a sample story', 'नमूना कहानी देखें').click();
+  await P.locator('.btn-open').click();
   await P.locator('.lesson-cover').waitFor();
   if (await tour.count()) errors.push('a tour started by itself on a child page');
   await next();
@@ -865,6 +915,7 @@ async function installing(browser, lang, { base }) {
     await snap(P, `92-install-family-${phone}`, lang);
     // A child's page never asks to install.
     await P.goto(base + '/sample');
+    await P.locator('.btn-open').click();
     await P.locator('.lesson-cover').waitFor();
     if (await P.locator('.install-card, .btn-install').count()) errors.push('a child page offers to install');
     await ctx.close();

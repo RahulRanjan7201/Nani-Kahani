@@ -48,6 +48,18 @@ export function callButton(elder, labelKey) {
   return box;
 }
 
+// In the sample the same button only explains itself. It never reads or keeps
+// a number, and there is no tel: link.
+export function demoCallButton(elder, labelKey) {
+  const name = elderName(elder);
+  return el('div', { class: 'call-box' },
+    button(t(labelKey, { elder: name }), { kind: 'main', iconName: 'phone', cls: 'btn-call', onclick: () => openDialog({
+      title: t('demo.title'),
+      build(body, d) { body.append(el('p', { class: 'sheet-text', text: t('demo.text', { elder: name }) }), button(t('demo.ok'), { kind: 'main', onclick: () => d.close() })); },
+    }) }),
+    el('p', { class: 'hint demo-tag', text: t('demo.tag') }));
+}
+
 function askNumber(elder, done) {
   const name = elderName(elder);
   const old = numberOf(elder);

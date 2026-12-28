@@ -6,7 +6,7 @@ import * as api from './api.js';
 import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
-import { callButton } from './call.js';
+import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
 import { hasTour, autoTour, startTour, refreshTour, resetTours } from './guide.js';
 
@@ -595,6 +595,9 @@ async function makeLesson(job) {
 
 // ---------- the lesson (grandparent preview, child, sample) ----------
 
+// The title's own picture, or the first page's.
+const coverOf = (lesson) => lesson.cover || lesson.pages[0].picture;
+
 function openLesson(story, mode, opts = {}) {
   const L = story.lesson;
   const T = story.translation;
@@ -654,7 +657,13 @@ function openLesson(story, mode, opts = {}) {
     const next = button(t('lesson.next'), { kind: 'main', iconName: 'next', cls: 'nav-next', onclick: () => go(1) });
     if (ls.at === 0) back.hidden = true;
     if (step.type === 'finish') next.hidden = true;
-    nav.append(back, next);
+    nav.append(back);
+    // Whoever only wants a look at the sample can leave the words or the quiz.
+    if (mode === 'sample' && (step.type === 'word' || step.type === 'question')) {
+      const to = steps.findIndex((s, i) => i > ls.at && s.type !== step.type);
+      nav.append(button(t('sample.skip'), { kind: 'quiet', cls: 'nav-skip', 'aria-label': t(step.type === 'word' ? 'sample.skipWords' : 'sample.skipQuiz'), onclick: () => go(to - ls.at) }));
+    }
+    nav.append(next);
 
     if (step.type === 'cover') cover(body);
     if (step.type === 'page') page(body, step.i);
@@ -678,7 +687,7 @@ function openLesson(story, mode, opts = {}) {
       const now = p.at.includes(ls.at);
       const done = p.at.filter((i) => i <= ls.at).length / p.at.length;
       const to = p.id === 'quiz' && open > 0 ? p.at[open] : p.at[0];
-      const b = el('button', { type: 'button', class: 'section', 'aria-current': now ? 'step' : null, disabled: p.id === 'stars' && open >= 0, onclick: () => { if (!now) go(to - ls.at); } },
+      const b = el('button', { type: 'button', class: 'section', 'aria-current': now ? 'step' : null, disabled: p.id === 'stars' && open >= 0 && mode !== 'sample', onclick: () => { if (!now) go(to - ls.at); } },
         icon(p.iconName), el('span', { class: 'section-name', text: t(`parts.${p.id}`) }),
         el('span', { class: 'section-bar', 'aria-hidden': 'true' }, el('span', { style: `width:${done * 100}%` })));
       return b;
@@ -719,7 +728,7 @@ function openLesson(story, mode, opts = {}) {
   }
 
   function cover(body) {
-    put(body, el('div', { class: 'big-pic' }, picture(L.pages[0].picture)),
+    put(body, el('div', { class: 'big-pic' }, picture(coverOf(L))),
       el('h1', { class: 'lesson-title', lang: tag(story.storyLang), text: L.title }),
       T && T.title !== L.title ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: T.title }) : null,
       story.written && mode !== 'made' ? writtenLabel(story.ready) : null);
@@ -750,19 +759,21 @@ function openLesson(story, mode, opts = {}) {
     put(body, el('div', { class: 'big-pic' }, picture(L.pages[i].picture)),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...textBlock(L.pages[i].text, T && T.pages[i].text),
-      mode === 'made' ? playButton(i) : story.written ? readAloudButton(aloud.page(i), `page-${i}`, story.passes?.pages[i]) : null,
+      mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(aloud.page(i), `page-${i}`, story.passes?.pages[i], L.pages[i].audio) : null,
       story.written ? voiceNote() : null);
   }
 
   // Written stories have no recording: Bulbul reads each page in the voice
   // picked for the elder. Each page is fetched once and kept for this visit.
-  function readAloudButton(text, kind, pass) {
-    const b = button(t('lesson.readAloud'), { kind: 'soft', iconName: 'speaker', cls: 'btn-wide btn-read' });
+  // The sample's pages ship with the app (`file`), so they need no Sarvam key.
+  function readAloudButton(text, kind, pass, file) {
+    const label = file ? 'sample.listen' : 'lesson.readAloud';
+    const b = button(t(label), { kind: 'soft', iconName: 'speaker', cls: 'btn-wide btn-read' });
     const playing = () => Boolean(player && player.kind === kind);
     const update = () => {
       if (!b.isConnected && b.dataset.ready) { audioSubs.delete(update); return; }
       const on = playing();
-      b.querySelector('.btn-label').textContent = on ? t('lesson.stopListen') : t('lesson.readAloud');
+      b.querySelector('.btn-label').textContent = on ? t('lesson.stopListen') : t(label);
       b.replaceChild(icon(on ? 'stop' : 'speaker'), b.querySelector('.icon'));
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
@@ -771,8 +782,7 @@ function openLesson(story, mode, opts = {}) {
       b.disabled = true;
       try {
         if (!spoken.has(kind)) {
-          const out = await api.speak(text, heardLang, story.elder, pass);
-          spoken.set(kind, api.base64ToBlob(out.audio, 'audio/wav'));
+          spoken.set(kind, file ? await api.soundFile(file) : api.base64ToBlob((await api.speak(text, heardLang, story.elder, pass)).audio, 'audio/wav'));
         }
         if (b.isConnected) playAudio([{ blob: spoken.get(kind) }], kind);
       } catch (err) {
@@ -891,12 +901,12 @@ function openLesson(story, mode, opts = {}) {
       el('h2', { text: t('call.ask', { elder: elder() }) }));
     if (L.ask) {
       put(card, ...textBlock(L.ask, T && T.ask, 'call-question'));
-      if (story.passes?.ask) {
+      if (story.passes?.ask || L.askAudio) {
         const hear = button(t('call.hear'), { kind: 'soft', iconName: 'speaker' });
         hear.addEventListener('click', async () => {
           hear.disabled = true;
           try {
-            if (!spoken.has('ask')) spoken.set('ask', api.base64ToBlob((await api.speak(aloud.ask(), heardLang, undefined, story.passes.ask)).audio, 'audio/wav'));
+            if (!spoken.has('ask')) spoken.set('ask', L.askAudio ? await api.soundFile(L.askAudio) : api.base64ToBlob((await api.speak(aloud.ask(), heardLang, undefined, story.passes.ask)).audio, 'audio/wav'));
             if (hear.isConnected) playAudio([{ blob: spoken.get('ask') }], 'ask');
           } catch (err) {
             announce(t(errorText(err.code)[0]));
@@ -905,16 +915,16 @@ function openLesson(story, mode, opts = {}) {
         put(card, hear, voiceNote());
       }
     } else card.append(el('p', { class: 'call-question', text: t('call.default') }));
-    card.append(callButton(story.elder, 'call.button'));
+    card.append(mode === 'sample' ? demoCallButton(story.elder, 'call.button') : callButton(story.elder, 'call.button'));
     return card;
   }
 
   function finish(body) {
     const quilt = el('div', { class: 'mini-quilt', role: 'img', 'aria-label': t('finish.patch') });
-    const around = PICTURE_NAMES.filter((p) => p !== L.pages[0].picture).slice(0, 8);
+    const around = PICTURE_NAMES.filter((p) => p !== coverOf(L)).slice(0, 8);
     for (let k = 0; k < 9; k++) {
       const cell = el('span', { class: `mq mq-${k}` });
-      if (k === 4) { cell.classList.add('mq-new'); cell.append(picture(L.pages[0].picture)); if (!reducedMotion()) cell.classList.add('stitch-in'); }
+      if (k === 4) { cell.classList.add('mq-new'); cell.append(picture(coverOf(L))); if (!reducedMotion()) cell.classList.add('stitch-in'); }
       else cell.append(picture(around[k > 4 ? k - 1 : k]));
       quilt.append(cell);
     }
@@ -922,7 +932,7 @@ function openLesson(story, mode, opts = {}) {
     const total = L.questions.length;
     const stars = el('div', { class: 'star-row big', role: 'img', 'aria-label': t('finish.stars', { n, total }) },
       L.questions.map((_, k) => el('span', { class: `star ${k < n ? 'got stitch-in' : ''}`, style: `animation-delay:${200 + k * 120}ms` }, icon('star'))));
-    body.append(quilt, el('h1', { text: t('finish.title') }), stars, el('p', { class: 'lead', text: t('finish.stars', { n, total }) }));
+    body.append(quilt, el('h1', { text: t('finish.title') }), stars, el('p', { class: 'lead', text: ls.answers.some((a) => a.done) ? t('finish.stars', { n, total }) : t('finish.open') }));
     const actions = el('div', { class: 'stack' });
     if (mode === 'child') {
       body.append(callCard());
@@ -954,6 +964,7 @@ function openLesson(story, mode, opts = {}) {
       actions.append(button(t('maker.another'), { kind: 'soft', iconName: 'star', cls: 'btn-wide', onclick: opts.another }),
         button(t(opts.leaveLabel), { kind: 'soft', iconName: 'back', onclick: opts.leave }));
     } else if (mode === 'sample') {
+      body.append(callCard());
       actions.append(el('p', { class: 'lead', text: t(opts.fromHome ? 'finish.sampleHome' : 'finish.sample') }));
       if (state.making) actions.append(maker.makeButton({ storyLang: story.storyLang, childLang: story.childLang, elder: opts.fromHome ? null : story.elder, back: render, backLabel: 'maker.backStory' }));
       if (opts.fromHome) {
@@ -1164,20 +1175,22 @@ async function madeHere(id) {
   return { secondLabel: 'maker.mine', second: () => maker.mine({ storyLang: storyCode(), childLang: storyCode(), shareId: id, back, backLabel: 'lesson.back' }) };
 }
 
-function showGift(story, id) {
-  const root = screen('gift', { nav: false, rerender: () => showGift(story, id) });
-  const patch = giftPatch(story.lesson.pages[0].picture);
+function showGift(story, id, sample = null) {
+  const root = screen('gift', { nav: false, rerender: () => showGift(story, id, sample) });
+  const patch = giftPatch(coverOf(story.lesson));
   const open = el('button', { type: 'button', class: 'btn btn-main btn-open' }, el('span', { class: 'btn-label', text: t('gift.open') }));
   open.addEventListener('click', () => {
     open.disabled = true;
     // The first sound only plays after this tap.
     if (story.recording.length) playAudio(story.recording, 'story');
-    const go = () => openLesson(story, 'child', { shareId: id });
+    const go = () => (sample ? openLesson(story, 'sample', sample) : openLesson(story, 'child', { shareId: id }));
     if (reducedMotion()) return go();
     patch.classList.add('opening');
     setTimeout(go, 620);
   });
   root.append(el('section', { class: 'gift' },
+    sample?.fromHome ? button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick: showHome }) : null,
+    sample ? el('p', { class: 'patch-tag', text: t('sample.tag') }) : null,
     patch,
     el('h1', { class: 'gift-title', text: t(story.written ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
     story.written ? writtenLabel(story.ready) : null,
@@ -1193,7 +1206,10 @@ async function openSample({ fromHome = false } = {}) {
   try {
     const res = await fetch('/sample.json', { cache: 'no-cache' });
     const sample = await res.json();
-    openLesson({ ...sample, recording: [] }, 'sample', { fromHome });
+    // Only a real grandparent's recording. Without it there is no "Hear Nani":
+    // a computer voice never stands in for them.
+    const blob = state.sampleVoice ? await api.soundFile(sample.recordingFile).catch(() => null) : null;
+    showGift({ ...sample, recording: blob ? [{ blob }] : [] }, null, { fromHome });
   } catch {
     messageScreen({ name: 'gift', iconName: 'wifi', title: 'gift.offline', help: 'gift.offlineHelp', actionLabel: 'action.tryAgain', action: () => openSample({ fromHome }), ...(fromHome ? { secondLabel: 'action.home', second: showHome } : {}) });
   }
@@ -1206,6 +1222,7 @@ async function loadConfig() {
     const c = await api.getConfig();
     state.sharing = Boolean(c.sharing);
     state.making = c.making !== false;
+    state.sampleVoice = c.sampleVoice === true;
   } catch { state.sharing = false; }
 }
 

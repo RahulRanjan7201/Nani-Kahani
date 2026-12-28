@@ -14,7 +14,7 @@ const PUBLIC = path.join(__dirname, 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
-  '.png': 'image/png', '.wav': 'audio/wav', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
 };
 
 // Request limits, shared by every API route.
@@ -104,7 +104,9 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   const routes = [];
   const route = (method, pattern, handler, headers = {}) => routes.push({ method, pattern, handler, headers });
 
-  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready }));
+  // A real grandparent's recording of the sample story, if one was added.
+  const hasSampleVoice = () => fs.existsSync(path.join(PUBLIC, 'audio', 'sample-nani.mp3'));
+  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready, sampleVoice: hasSampleVoice() }));
 
   // How many browsers have opened the site. The browser says if it is new;
   // only the total is stored, nothing about who came.
