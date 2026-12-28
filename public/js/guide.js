@@ -98,7 +98,7 @@ export function startTour(screen, auto = false) {
     dialog.remove();
     if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true });
     // Whoever skips the first tour does not want more of them by themselves.
-    if (skipped && auto) { shown.add('off'); store.saveSettings({ tips: false }); announce(t('tour.off')); }
+    if (skipped && auto) { shown.add('off'); store.saveSettings({ tips: false }); window.scrollTo(0, 0); announce(t('tour.off')); }
   }
   const moved = () => place(true);
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); stop(true); });

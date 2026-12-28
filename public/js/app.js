@@ -1,6 +1,6 @@
 import { picture, icon, giftPatch, PICTURE_NAMES } from './art.js';
 import { t, setLang, getLang, loadMenus, guessLang, menus, isUnchecked, storyCode, tag, LANGUAGES, elderName, elderChoice, languageName, LANGUAGE_CODES, ELDERS, formatDate } from './i18n.js';
-import { el, button, announce, openDialog, confirmDialog, reducedMotion } from './ui.js';
+import { el, button, announce, hideToast, openDialog, confirmDialog, reducedMotion } from './ui.js';
 import * as store from './store.js';
 import * as api from './api.js';
 import { canRecord, startRecording, playPieces } from './recorder.js';
@@ -26,7 +26,7 @@ function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio
     if (a.dataset.nav === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   if (!keepAudio) stopAudio();
-  document.querySelector('.toast')?.classList.remove('show');
+  hideToast();
   main.replaceChildren();
   window.scrollTo(0, 0);
   return main;
@@ -249,6 +249,7 @@ async function showHome() {
   root.replaceChildren(
     el('section', { class: 'home' },
       el('h1', { class: 'home-title', text: t('home.title') }),
+      stories.some((s) => !s.draft) ? null : el('p', { class: 'lead home-pitch', text: t('home.pitch') }),
       button(t('home.tell'), { kind: 'main', iconName: 'mic', cls: 'btn-wide', onclick: showRecord }),
       button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
       nextCard(stories),

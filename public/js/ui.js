@@ -27,19 +27,22 @@ export function button(label, { kind = 'soft', iconName, onclick, cls = '', ...r
     iconName ? icon(iconName) : null, el('span', { class: 'btn-label', text: label }));
 }
 
+// Short messages. They take their own strip under the top bar, so they never
+// cover a picture or a button, and go away by themselves.
 let announcer;
+export const hideToast = () => announcer?.classList.remove('show');
 export function announce(text) {
   if (!announcer) {
     announcer = el('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
-    document.body.append(announcer);
+    document.getElementById('main').before(announcer);
   }
   announcer.textContent = '';
-  announcer.classList.remove('show');
+  hideToast();
   requestAnimationFrame(() => {
     announcer.textContent = text;
     announcer.classList.add('show');
     clearTimeout(announcer._t);
-    announcer._t = setTimeout(() => announcer.classList.remove('show'), 3500);
+    announcer._t = setTimeout(hideToast, 4500);
   });
 }
 
