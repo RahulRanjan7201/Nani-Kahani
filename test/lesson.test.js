@@ -77,3 +77,15 @@ test('parseJson reads JSON from a code fence', () => {
   assert.deepEqual(parseJson('Here:\n```json\n{"a":1}\n```'), { a: 1 });
   assert.equal(parseJson('no json'), null);
 });
+
+test('a word card shows the page with the word, a matching drawing, or nothing', async () => {
+  const { wordPicture } = await import('../public/js/word-art.js');
+  const { SCENE_NAMES } = await import('../public/js/scenes.js');
+  const card = (word, meaning) => wordPicture({ pages: [{ text: 'पेड़ के नीचे आराम किया।', picture: 'river' }, { text: 'Mira saw the Kites.', picture: 'sun' }], words: [{ word, meaning }] }, 0);
+  assert.equal(card('पेड़', 'tree'), 'river'); // on that page
+  assert.equal(card('आम', 'mango'), 'mango'); // not the "आम" inside "आराम"
+  assert.equal(card('kites', ''), 'sun');
+  assert.equal(card('নদী', 'the river'), 'river');
+  assert.equal(card('शाम', 'evening'), null);
+  assert.ok(SCENE_NAMES.includes(card('হাতি', 'elephant')));
+});

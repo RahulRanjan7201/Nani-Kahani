@@ -646,7 +646,14 @@ async function sampleStory(browser, lang, bare) {
   for (let w = 0; await P.locator('.lesson-word').count(); w++) {
     await btn('Hear it', 'सुनो').click();
     await btn('Heard', 'सुन लिया').waitFor({ timeout: 5000 });
-    if (!w) await snap(P, '30-sample-word', lang);
+    if (!await P.locator('.word-pic svg').count()) errors.push(`word ${w + 1} of the sample has no picture`);
+    if (!w) {
+      const before = await played();
+      await P.locator('.word-patch').click();
+      await P.waitForTimeout(400);
+      if (await played() !== before + 1) errors.push('tapping the word card did not say the word once');
+      await snap(P, '30-sample-word', lang);
+    }
     await next();
   }
   if (await btn('Say it', 'बोलकर बताओ').count()) errors.push('sample offers a spoken answer, which needs a key');
@@ -1022,7 +1029,7 @@ async function small(browser, lang, { base }) {
         const label = `small ${name} ${l} ${width}x${height} ${size}%`;
         const bad = await P.evaluate(() => {
           const nav = document.querySelector('.lesson-nav').getBoundingClientRect();
-          const over = [...document.querySelectorAll('.big-pic, .story-text, .btn-read, .answer')].filter((e) => e.getBoundingClientRect().bottom > nav.top + 1).map((e) => e.className);
+          const over = [...document.querySelectorAll('.big-pic, .story-text, .btn-read, .answer, .word-patch, .btn-word')].filter((e) => e.getBoundingClientRect().bottom > nav.top + 1).map((e) => e.className);
           const pic = document.querySelector('.big-pic svg')?.getBoundingClientRect();
           const broken = [...document.querySelectorAll('.break-word')].filter((e) => e.offsetWidth).map((e) => e.textContent);
           return { broken, over, more: document.querySelector('.lesson-nav').classList.contains('more'), squashed: pic && (Math.abs(pic.width - pic.height) > 2 || pic.height < 110) };

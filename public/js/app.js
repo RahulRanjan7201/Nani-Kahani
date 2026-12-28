@@ -6,6 +6,7 @@ import * as api from './api.js';
 import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
+import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
 import { hasTour, autoTour, startTour, refreshTour, resetTours } from './guide.js';
@@ -844,8 +845,11 @@ function openLesson(story, mode, opts = {}) {
         announce(t(errorText(err.code)[0]));
       } finally { hear.disabled = false; }
     });
+    const pic = wordPicture(L, i);
+    // A tap anywhere on the card says the word too. "Hear it" is the button
+    // for keyboards and screen readers.
     put(body, el('p', { class: 'eyebrow', text: t('lesson.newWord') }),
-      el('div', { class: 'word-patch' }, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
+      el('div', { class: 'word-patch', onclick: () => { if (!hear.disabled) hear.click(); } }, pic ? el('div', { class: 'word-pic' }, picture(pic)) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
         w.meaning ? el('p', { class: 'word-meaning', lang: tag(story.childLang), text: w.meaning }) : null),
       hear, voiceNote());
   }
