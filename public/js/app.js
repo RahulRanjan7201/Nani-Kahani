@@ -1280,7 +1280,8 @@ async function readConfig() {
 
 async function boot() {
   const s = state.settings;
-  await loadMenus();
+  const asked = loadConfig(); // the first screen does not wait for this
+  await loadMenus(s.uiLang || (/^hi\b/i.test(navigator.language) ? 'hi' : null));
   await setLang(s.uiLang || guessLang());
   buildChrome();
   const m = location.pathname.match(/^\/s\/([^/]+)$/);
@@ -1289,9 +1290,11 @@ async function boot() {
     return openGift(decodeURIComponent(m[1]));
   }
   if (location.pathname === '/sample') { document.body.classList.add('child-phone'); return openSample(); }
-  await loadConfig();
   showHome();
   countVisit();
+  await asked;
+  // Sending is possible after all: show its buttons, and look for results.
+  if (state.sharing && ['home', 'lesson'].includes(document.body.dataset.screen) && !document.querySelector('dialog[open]')) state.rerender?.();
 }
 
 boot();

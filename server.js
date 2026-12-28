@@ -269,11 +269,14 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
 
   function serveStatic(req, res, pathname) {
     if (pathname === '/' || pathname === '/sample' || /^\/s\/[^/]*$/.test(pathname)) {
-      const headers = { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', ...SECURITY_HEADERS };
+      const headers = { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', vary: 'accept-language', ...SECURITY_HEADERS };
       // Shared story pages: keep them out of search engines and caches.
       if (pathname.startsWith('/s/')) Object.assign(headers, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' });
       res.writeHead(200, headers);
-      return res.end(req.method === 'HEAD' ? undefined : indexHtml());
+      // A phone set to Hindi gets its words along with the rest, not after it.
+      const hindi = /^hi\b/i.test(req.headers['accept-language'] || '');
+      const page = hindi ? String(indexHtml()).replace('</head>', '  <link rel="preload" href="/i18n/hi.json" as="fetch" crossorigin>\n</head>') : indexHtml();
+      return res.end(req.method === 'HEAD' ? undefined : page);
     }
     let file;
     try { file = path.join(PUBLIC, path.normalize(decodeURIComponent(pathname))); } catch { file = ''; }
@@ -281,7 +284,13 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) return notFound(res);
       const cache = file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'no-cache';
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'content-length': st.size, 'cache-control': cache, ...SECURITY_HEADERS });
+      // A phone that has this file already gets a short "not changed".
+      const etag = `W/"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+      if (String(req.headers['if-none-match'] || '').split(/,\s*/).includes(etag)) {
+        res.writeHead(304, { etag, 'cache-control': cache, ...SECURITY_HEADERS });
+        return res.end();
+      }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)], 'content-length': st.size, 'cache-control': cache, etag, ...SECURITY_HEADERS });
       if (req.method === 'HEAD') return res.end();
       fs.createReadStream(file).pipe(res);
     });

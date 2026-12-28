@@ -90,3 +90,20 @@ test('the sample story page opens', async (t) => {
   assert.equal(res.status, 200);
   assert.match(res.text, /<main id="main"/);
 });
+
+test('files that did not change are not sent again, and Hindi phones get Hindi early', async (t) => {
+  const app = await startApp();
+  t.after(app.close);
+  const first = await fetch(app.base + '/js/app.js');
+  const etag = first.headers.get('etag');
+  await first.text();
+  const again = await fetch(app.base + '/js/app.js', { headers: { 'if-none-match': etag } });
+  assert.equal(again.status, 304);
+  assert.equal(await again.text(), '');
+  assert.equal((await fetch(app.base + '/js/app.js', { headers: { 'if-none-match': 'W/"old"' } })).status, 200);
+  const page = async (lang) => (await fetch(app.base + '/', { headers: { 'accept-language': lang } })).text();
+  assert.match(await page('hi-IN,hi;q=0.9'), /href="\/i18n\/hi\.json"/);
+  assert.doesNotMatch(await page('en-IN'), /href="\/i18n\/hi\.json"/);
+  // Every script the page asks for early exists.
+  for (const [, src] of (await page('en')).matchAll(/modulepreload" href="([^"]+)"/g)) assert.equal((await app.api('GET', src)).status, 200, src);
+});

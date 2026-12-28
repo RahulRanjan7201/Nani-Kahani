@@ -22,15 +22,17 @@ const loaded = new Map();
 
 async function load(name) {
   if (!loaded.has(name)) {
-    const res = await fetch(`/i18n/${name}.json`, { cache: 'no-cache' });
-    if (!res.ok) throw new Error('no menu');
-    loaded.set(name, await res.json());
+    // Kept as a promise: two askers share one download.
+    const file = fetch(`/i18n/${name}.json`).then((res) => { if (!res.ok) throw new Error('no menu'); return res.json(); });
+    loaded.set(name, file);
+    file.catch(() => loaded.delete(name));
   }
   return loaded.get(name);
 }
 
-// Once, before the first screen.
-export async function loadMenus() {
+// Once, before the first screen. `soon` is most likely the menu to show.
+export async function loadMenus(soon) {
+  if (soon) load(soon).catch(() => {});
   const [e, i] = await Promise.all([load('en').catch(() => ({})), load('index').catch(() => index)]);
   en = e;
   index = i;
