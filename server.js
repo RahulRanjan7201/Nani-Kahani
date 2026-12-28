@@ -4,7 +4,9 @@ const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createSarvam, SarvamError } = require('./sarvam');
-const { cleanText, cleanLesson, LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
+const { cleanText, cleanNickname, LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
+const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, hasBadKeys } = require('./guardrails');
+const { readyStory } = require('./ready-stories');
 const { cleanAudio, MAX_RECORDING_BYTES } = require('./audio');
 const { createBudget, limitsFromEnv } = require('./budget');
 
@@ -18,6 +20,10 @@ const TYPES = {
 // Request limits, shared by every API route.
 const BODY_LIMITS = { audio: Math.ceil(MAX_RECORDING_BYTES * 4 / 3) + 64 * 1024, small: 64 * 1024 };
 const RATE = { windowMs: 10 * 60 * 1000, sarvam: 40, other: 120 };
+// New stories from a child's screen, per day. A visitor can be a whole family
+// on one internet connection, so this is above the 3 a day per device.
+const CHILD_DAILY = { visitor: 12, share: 6 };
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const SECURITY_HEADERS = {
   'content-security-policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -33,9 +39,9 @@ class HttpError extends Error {
 
 function createRateLimiter(now) {
   const hits = new Map();
-  return function allow(key, max) {
+  return function allow(key, max, windowMs = RATE.windowMs) {
     const t = now();
-    const list = (hits.get(key) || []).filter((x) => t - x < RATE.windowMs);
+    const list = (hits.get(key) || []).filter((x) => t - x < windowMs);
     if (list.length >= max) { hits.set(key, list); return false; }
     list.push(t);
     hits.set(key, list);
@@ -57,7 +63,10 @@ function readJson(req, max) {
       if (size > max) { req.destroy(); reject(new HttpError(413, 'too_big')); } else chunks.push(c);
     });
     req.on('end', () => {
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { reject(new HttpError(400, 'bad_request')); }
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reject(new HttpError(400, 'bad_request')); }
+      if (hasBadKeys(body)) return reject(new HttpError(400, 'bad_request'));
+      resolve(body);
     });
     req.on('error', () => reject(new HttpError(400, 'bad_request')));
   });
@@ -69,7 +78,9 @@ function send(res, status, body, extra = {}) {
   res.end(data);
 }
 
-function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy = false } = {}) {
+function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy = false, secret = '' } = {}) {
+  const sealer = createSealer(secret);
+  let shareRoutes = null;
   const allow = createRateLimiter(now);
   const speakCache = new Map();
   const indexHtml = () => fs.readFileSync(path.join(PUBLIC, 'index.html'));
@@ -108,20 +119,42 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     return { transcript: [...out.transcript].slice(0, 4000).join(''), language: out.language };
   });
 
+  // Every AI-made story goes through here: written, checked twice, translated,
+  // then signed, so later requests can prove the server approved it.
+  const log = (reason) => console.warn('story blocked:', reason);
+  async function approve(write, { storyLang, childLang, written }) {
+    const made = await makeSafely({ write, judge: sarvam.judgeStory, storyLang, childLang, log, now });
+    let story;
+    if (made.lesson) {
+      let translation = null;
+      try { translation = await sarvam.translateLesson(made.lesson, storyLang, childLang); } catch { translation = null; }
+      // A translation that fails the checks is left out; the story itself passed.
+      if (translation && checkOutput({ ...translation, words: [] }, childLang, childLang)) { log('translation'); translation = null; }
+      story = { lesson: made.lesson, translation, storyLang, childLang, written, ready: false };
+    } else if (written) {
+      story = { ...readyStory(storyLang, childLang), written: true, ready: true };
+    } else {
+      if (made.error) throw made.error;
+      throw new HttpError(422, 'not_safe'); // never swap a grandparent's own story
+    }
+    return { ...story, seal: sealer.seal(story), passes: sealer.passes(story) };
+  }
+
+  const pick = (list, value) => (list.includes(value) ? value : null);
+
   // Step 2: "Making pictures and questions".
   route('POST', /^\/api\/lesson$/, async (req) => {
     limit(req, 'sarvam');
     const body = await readJson(req, BODY_LIMITS.small);
     if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
     const transcript = cleanText(body.transcript, 4000);
-    const elder = ELDERS.includes(body.elder) ? body.elder : null;
-    const childLang = LANGUAGES.includes(body.childLang) ? body.childLang : null;
-    const storyLang = LANGUAGES.includes(body.storyLang) ? body.storyLang : 'hi-IN';
-    if (!transcript || !elder || !childLang) throw new HttpError(400, 'bad_request');
-    const lesson = await sarvam.makeLesson({ transcript, storyLang, childLang, elder });
-    let translation = null;
-    try { translation = await sarvam.translateLesson(lesson, storyLang, childLang); } catch { translation = null; }
-    return { lesson, translation, storyLang, childLang };
+    const elder = pick(ELDERS, body.elder);
+    const childLang = pick(LANGUAGES, body.childLang);
+    const storyLang = pick(LANGUAGES, body.storyLang) || 'hi-IN';
+    const nickname = cleanNickname(body.nickname);
+    if (!transcript || !elder || !childLang || nickname === null) throw new HttpError(400, 'bad_request');
+    const ask = { transcript: hideName(transcript, nickname), storyLang, childLang, elder };
+    return approve(() => sarvam.makeLesson(ask), { storyLang, childLang, written: false });
   });
 
   // The other way to make a lesson: the app writes the story from a topic.
@@ -130,17 +163,40 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const body = await readJson(req, BODY_LIMITS.small);
     if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
     const topic = cleanText(body.topic, 80);
-    const elder = ELDERS.includes(body.elder) ? body.elder : null;
-    const childLang = LANGUAGES.includes(body.childLang) ? body.childLang : null;
-    const storyLang = LANGUAGES.includes(body.storyLang) ? body.storyLang : null;
-    if (!topic || !elder || !childLang || !storyLang) throw new HttpError(400, 'bad_request');
-    const lesson = await sarvam.writeStory({ topic, storyLang, childLang, elder });
-    let translation = null;
-    try { translation = await sarvam.translateLesson(lesson, storyLang, childLang); } catch { translation = null; }
-    return { lesson, translation, storyLang, childLang };
+    const elder = pick(ELDERS, body.elder);
+    const childLang = pick(LANGUAGES, body.childLang);
+    const storyLang = pick(LANGUAGES, body.storyLang);
+    const nickname = cleanNickname(body.nickname);
+    if (!topic || !elder || !childLang || !storyLang || nickname === null) throw new HttpError(400, 'bad_request');
+    if (checkTopic(topic)) { log('topic'); throw new HttpError(422, 'unsafe_topic'); }
+    const ask = { topic: hideName(topic, nickname), storyLang, childLang, elder };
+    return approve(() => sarvam.writeStory(ask), { storyLang, childLang, written: true });
+  });
+
+  // A child's story. Only ids from our own lists: any other field is refused,
+  // so no typed text can come from a child's screen.
+  const CHILD_FIELDS = ['who', 'where', 'what', 'storyLang', 'childLang', 'share'];
+  route('POST', /^\/api\/child-story$/, async (req) => {
+    const body = await readJson(req, BODY_LIMITS.small);
+    if (!isPlainObject(body) || !Object.keys(body).every((k) => CHILD_FIELDS.includes(k))) throw new HttpError(400, 'bad_request');
+    const choices = cleanChoices(body);
+    const storyLang = pick(LANGUAGES, body.storyLang);
+    const childLang = pick(LANGUAGES, body.childLang);
+    if (!choices || !storyLang || !childLang) throw new HttpError(400, 'bad_request');
+    if (body.share !== undefined) {
+      if (typeof body.share !== 'string' || !shareRoutes) throw new HttpError(400, 'bad_request');
+      limit(req, 'other');
+      await shareRoutes.live(body.share); // 404 for a wrong or ended link
+    }
+    limit(req, 'sarvam');
+    if (!allow(`child:${clientIp(req)}`, CHILD_DAILY.visitor, DAY_MS)) throw new HttpError(429, 'child_limit');
+    if (body.share !== undefined && !allow(`child-share:${body.share}`, CHILD_DAILY.share, DAY_MS)) throw new HttpError(429, 'child_limit');
+    const scene = describeChoices(choices);
+    return approve(() => sarvam.writeChildStory({ scene, storyLang, childLang }), { storyLang, childLang, written: true });
   });
 
   // Read a word or a page aloud, in the voice picked for the elder.
+  // Only text from a story this server approved, proved by its pass.
   // Cached so the same text costs one call.
   route('POST', /^\/api\/speak$/, async (req) => {
     const body = await readJson(req, BODY_LIMITS.small);
@@ -149,6 +205,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const lang = LANGUAGES.includes(body.lang) ? body.lang : null;
     const elder = body.elder === undefined ? null : ELDERS.includes(body.elder) ? body.elder : false;
     if (!text || !lang || elder === false) throw new HttpError(400, 'bad_request');
+    if (!sealer.checkPass(body.pass, text, lang)) throw new HttpError(403, 'not_approved');
     const key = `${lang}|${elder || ''}|${text}`;
     if (speakCache.has(key)) return { audio: speakCache.get(key) };
     limit(req, 'sarvam');
@@ -159,7 +216,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   });
 
   if (shares && shares.enabled) {
-    require('./share-routes').addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_LIMITS });
+    shareRoutes = require('./share-routes').addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError, BODY_LIMITS });
   } else {
     const off = async (req) => { req.resume(); throw new HttpError(503, 'sharing_off'); };
     for (const m of ['GET', 'POST', 'DELETE']) route(m, /^\/api\/share(\/.*)?$/, off, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' });
@@ -222,7 +279,7 @@ async function main() {
   const shares = createShares({ uri: process.env.MONGODB_URI });
   const budget = createBudget({ limits: limitsFromEnv(process.env), store: shares.enabled ? shares : null });
   const sarvam = createSarvam({ apiKey: process.env.SARVAM_API_KEY, baseUrl: process.env.SARVAM_BASE_URL || undefined, budget });
-  const handler = createApp({ sarvam, shares, trustProxy: process.env.TRUST_PROXY === '1' });
+  const handler = createApp({ sarvam, shares, trustProxy: process.env.TRUST_PROXY === '1', secret: process.env.STORY_SECRET || process.env.SARVAM_API_KEY });
   const port = Number(process.env.PORT) || 3000;
   http.createServer(handler).listen(port, '0.0.0.0', () => {
     console.log(`Nani-Kahani is running on http://localhost:${port}`);
@@ -233,4 +290,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { createApp, HttpError, BODY_LIMITS, RATE };
+module.exports = { createApp, HttpError, BODY_LIMITS, RATE, CHILD_DAILY };

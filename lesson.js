@@ -13,11 +13,13 @@ const LIMITS = { title: 80, pages: 6, pageText: 300, words: 5, word: 30, meaning
 function cleanText(value, max) {
   if (typeof value !== 'string') return null;
   const text = value
-    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '')
+    // Control characters, and marks that flip or hide text. The joiners
+    // U+200C and U+200D stay: Indian scripts need them.
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!text) return null;
-  return [...text].slice(0, max).join('');
+  return [...text].slice(0, max).join('').trimEnd();
 }
 
 function isPlainObject(v) {

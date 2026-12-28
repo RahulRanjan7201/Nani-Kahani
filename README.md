@@ -20,13 +20,15 @@ Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 | --- | --- | --- |
 | Hearing the story (and a child's spoken answer) | Speech to text | `saaras:v4` |
 | Making pages, words and questions | Chat completions | `sarvam-105b-conversations` |
+| Checking that a story is safe for a small child | Chat completions | `sarvam-105b` |
 | Writing a new story from a topic (optional) | Chat completions | `sarvam-105b-conversations` |
 | Story in the child's reading language | Translate | `sarvam-translate:v1` |
 | Reading a new word, or a written story's page, aloud | Text to speech | `bulbul:v3` (`ishita` for Nani/Dadi, `shubh` for Nana/Dada) |
 
-A lesson costs one speech-to-text call per 25 seconds of recording, one chat call
-and at most one translate call. Opening a shared link never makes a lesson again.
-A written story costs one chat call and at most one translate call. Words and
+A lesson costs one speech-to-text call per 25 seconds of recording, two chat calls
+(writing, then the safety check; four if it has to try again) and at most one
+translate call. Opening a shared link never makes a lesson again.
+A written story costs the same, without speech-to-text. Words and
 pages read aloud are cached on the server, so each costs one call. Voices are set
 in `VOICES` in `sarvam.js`.
 
@@ -61,6 +63,32 @@ child: the "Send to child" button is hidden.
 6. Grandparent's phone: go back to the quilt (or switch back to the tab).
    The patch now says "Finished by" and the child's name, with a gold border.
 
+## Safety
+
+Every AI-made story goes through `guardrails.js`, whoever asked for it:
+
+1. **Input.** A child's request holds only ids from fixed lists, never typed text.
+   A grandparent's topic is cut to 80 letters and refused if it is unsafe or tries
+   to give the model orders. Topics and transcripts are sent as marked data, never
+   in the system prompt. The child's typed nickname is taken out first.
+2. **Rules.** The model gets a fixed list of what a story for ages 4 to 8 may not have.
+3. **Output.** Only a well-formed lesson passes. Links, phone numbers, HTML, blocked
+   words and the wrong script are refused.
+4. **Second check.** A separate `sarvam-105b` call must answer exactly
+   `{"safe": true}`. Anything else, or an error, counts as no.
+5. **One retry.** Then the app shows a ready-made story and says so. A grandparent's
+   own recording is never swapped: it stays on their phone to try again.
+6. **Signed stories.** The server signs what it approved. Reading aloud and sending
+   to a child work only for signed, unchanged text.
+
+Logs hold short reason codes, never stories, names or audio.
+
+Honest limits: no filter is perfect. The word lists cover English, Hindi and Hinglish;
+other languages rely on the model's own check. Hindi and Marathi share a script, so
+one cannot be told from the other. A name said in the recording, or spelled another
+way than in Family, can still reach the model. The recording itself is not checked.
+Ready-made stories are in Hindi and English only. An adult should listen first.
+
 ## Privacy
 
 - Stories and recordings live in the grandparent's browser (IndexedDB). Nothing
@@ -87,12 +115,13 @@ child: the "Send to child" button is hidden.
   MP4/M4A, MP3, WAV, AAC, checked by their first bytes.
 - A lesson has up to 6 pages, 5 words and 3 questions; text is cut to set lengths.
 - Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls.
-- Whole site, per day (midnight in India): 120 speech-to-text, 100 chat, 60 translate
+- Whole site, per day (midnight in India): 120 speech-to-text, 200 chat, 60 translate
   and 200 text-to-speech calls. Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
   `DAILY_TRANSLATE_CALLS` and `DAILY_TTS_CALLS`. Only counts are stored: in MongoDB if
   it is set, otherwise in memory, where a restart sets them back to zero.
 - With `TRUST_PROXY=1` the visitor's address comes from `X-Forwarded-For`, which a
   visitor may be able to fake. The daily limits hold either way.
+- Stories from a child's choices, per day: 6 per link and 12 per visitor.
 - A spoken answer: one piece, up to 1 MB.
 - Story languages: the 11 that Sarvam supports. The app's own words: Hindi and English.
 - No login. Stories are on one phone: clearing the browser deletes them.
@@ -103,7 +132,8 @@ child: the "Send to child" button is hidden.
 npm test               # server tests, with a pretend Sarvam server and an in-memory share store
 npx playwright install chromium   # once
 npm run e2e            # two browser profiles: make, send, open, finish, see the result; an app-written story;
-                       # the sample without a key; cancelling a recording; the daily limit
+                       # the sample without a key; cancelling a recording; the daily limit;
+                       # refused ideas, ready-made stories and kept recordings
 npm run e2e -- --shots # also screenshots at 320, 390, 768 and 1280 px, English and Hindi
 ```
 
@@ -113,6 +143,7 @@ No test makes a real Sarvam call.
 
 - `server.js`: plain Node.js HTTP server, request limits, security headers
 - `sarvam.js`: every Sarvam call
+- `guardrails.js`, `ready-stories.js`: story safety rules and the ready-made stories
 - `budget.js`: daily limits for Sarvam calls
 - `lesson.js`, `audio.js`: input checks (`cleanLesson`, `cleanAudio`)
 - `db.js`, `share-routes.js`: private share links

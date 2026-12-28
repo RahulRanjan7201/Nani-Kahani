@@ -45,7 +45,8 @@ export async function transcribe(recording, purpose = 'story') {
 }
 export const makeLesson = (body) => request('POST', '/api/lesson', body);
 export const writeStory = (body) => request('POST', '/api/write-story', body);
-export const speak = (text, lang, elder) => request('POST', '/api/speak', elder ? { text, lang, elder } : { text, lang });
+// `pass` came with the story: the server reads aloud only text it approved.
+export const speak = (text, lang, elder, pass) => request('POST', '/api/speak', elder ? { text, lang, elder, pass } : { text, lang, pass });
 
 // A sound file that ships with the app (the sample story's words).
 export async function soundFile(path) {
@@ -57,7 +58,7 @@ export async function soundFile(path) {
 export async function createShare(story) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
-    elder: story.elder, nickname: story.nickname,
+    elder: story.elder, nickname: story.nickname, seal: story.seal, ready: story.ready === true,
     ...(story.written ? { written: true } : { recording: await pieces(story.recording) }),
   });
 }

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startApp, piece } = require('./helpers');
+const { startApp, piece, passFor } = require('./helpers');
 
 test('making a lesson: hear the story, then make the lesson', async (t) => {
   const app = await startApp();
@@ -30,13 +30,14 @@ test('no translation call when story and child language match', async (t) => {
   assert.equal(app.fake.calls.translate, 0);
 });
 
-test('a bad model reply gives a clear error', async (t) => {
+test('a recorded story is never swapped: two bad replies give a clear error', async (t) => {
   const app = await startApp();
   t.after(app.close);
   app.fake.state.chatReply = 'Sorry, I cannot.';
   const made = await app.api('POST', '/api/lesson', { transcript: 'एक कहानी', childLang: 'en-IN', elder: 'nani' });
-  assert.equal(made.status, 502);
-  assert.equal(made.json.error, 'lesson_failed');
+  assert.equal(made.status, 422);
+  assert.equal(made.json.error, 'not_safe');
+  assert.equal(app.fake.calls.chat, 2);
 });
 
 test('silence gives no_speech', async (t) => {
@@ -61,8 +62,8 @@ test('input is checked', async (t) => {
 test('speak caches the same word', async (t) => {
   const app = await startApp();
   t.after(app.close);
-  const a = await app.api('POST', '/api/speak', { text: 'आम', lang: 'hi-IN' });
-  const b = await app.api('POST', '/api/speak', { text: 'आम', lang: 'hi-IN' });
+  const a = await app.api('POST', '/api/speak', { text: 'आम', lang: 'hi-IN', pass: passFor('आम', 'hi-IN') });
+  const b = await app.api('POST', '/api/speak', { text: 'आम', lang: 'hi-IN', pass: passFor('आम', 'hi-IN') });
   assert.equal(a.status, 200);
   assert.equal(a.json.audio, b.json.audio);
   assert.equal(app.fake.calls.tts, 1);

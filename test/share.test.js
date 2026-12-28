@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startApp, piece, webm, SAMPLE_LESSON } = require('./helpers');
+const { startApp, piece, webm, SAMPLE_LESSON, sealFor } = require('./helpers');
 const { createMemoryShares, createShares } = require('../db');
 const { hashKey } = require('../share-routes');
 
@@ -10,7 +10,8 @@ const DAY = 24 * 60 * 60 * 1000;
 function shareBody(extra = {}) {
   return {
     lesson: SAMPLE_LESSON, translation: null, storyLang: 'hi-IN', childLang: 'en-IN',
-    elder: 'nani', nickname: 'Aarav', recording: [piece()], ...extra,
+    elder: 'nani', nickname: 'Aarav', recording: [piece()],
+    seal: sealFor({ lesson: SAMPLE_LESSON, storyLang: 'hi-IN', childLang: 'en-IN' }), ...extra,
   };
 }
 

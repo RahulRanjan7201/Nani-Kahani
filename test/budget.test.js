@@ -2,7 +2,7 @@
 // Whole-site daily limits, "out of credits", and visitor addresses.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startApp, piece } = require('./helpers');
+const { startApp, piece, passFor } = require('./helpers');
 const { createBudget, limitsFromEnv, DEFAULTS } = require('../budget');
 const { createMemoryShares } = require('../db');
 
@@ -49,7 +49,7 @@ test('with a database the count survives a restart; a broken database does not s
 });
 
 test('at the limit the visitor gets daily_limit and Sarvam is not called', async (t) => {
-  const app = await startApp({ budget: createBudget({ limits: { stt: 1, chat: 1, translate: 0, tts: 0 } }) });
+  const app = await startApp({ budget: createBudget({ limits: { stt: 1, chat: 2, translate: 0, tts: 0 } }) });
   t.after(app.close);
   // A two-piece recording needs two calls: refused before the first one.
   const long = await app.api('POST', '/api/transcribe', { audio: [piece(), piece()] });
@@ -58,7 +58,7 @@ test('at the limit the visitor gets daily_limit and Sarvam is not called', async
   assert.equal(app.fake.calls.stt, 0);
   assert.equal((await app.api('POST', '/api/lesson', lesson)).status, 200);
   assert.equal((await app.api('POST', '/api/lesson', lesson)).json.error, 'daily_limit');
-  assert.equal((await app.api('POST', '/api/speak', { text: 'आम', lang: 'hi-IN' })).json.error, 'daily_limit');
+  assert.equal((await app.api('POST', '/api/speak', { text: 'आम', lang: 'hi-IN', pass: passFor('आम', 'hi-IN') })).json.error, 'daily_limit');
   assert.equal(app.fake.calls.chat, 1);
   assert.equal(app.fake.calls.tts, 0);
 });

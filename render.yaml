@@ -15,7 +15,7 @@ services:
       - key: DAILY_STT_CALLS
         value: "120"
       - key: DAILY_CHAT_CALLS
-        value: "100"
+        value: "200"
       - key: DAILY_TRANSLATE_CALLS
         value: "60"
       - key: DAILY_TTS_CALLS

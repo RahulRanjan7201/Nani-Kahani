@@ -3,6 +3,8 @@
 const http = require('node:http');
 const { createSarvam } = require('../sarvam');
 const { createApp } = require('../server');
+const { createSealer } = require('../guardrails');
+const { cleanLesson } = require('../lesson');
 
 const SAMPLE_LESSON = {
   title: 'नानी का आम का पेड़',
@@ -22,6 +24,29 @@ const SAMPLE_LESSON = {
   ],
 };
 
+const ENGLISH = {
+  title: "Nani's mango tree",
+  pages: ['There was a big mango tree in the village.', 'In summer all the children played under it.', 'In the evening Nani gave everyone sweet mangoes.'],
+  words: ['tree', 'village', 'mango', 'summer', 'evening'],
+  questions: [['What kind of tree was it?', ['Mango', 'Banana', 'Apple']], ['When did the children play?', ['In winter', 'In summer', 'In the rain']], ['What did Nani give in the evening?', ['Milk', 'Toys', 'Mangoes']]],
+};
+// The pretend model answers in Hindi, or in English when asked to.
+function pretendLesson(story, child) {
+  const en = story === 'English';
+  return {
+    title: en ? ENGLISH.title : SAMPLE_LESSON.title,
+    pages: SAMPLE_LESSON.pages.map((p, i) => ({ ...p, text: en ? ENGLISH.pages[i] : p.text })),
+    words: SAMPLE_LESSON.words.map((w, i) => ({ word: en ? ENGLISH.words[i] : w.word, meaning: child === 'English' ? ENGLISH.words[i] : w.word })),
+    questions: SAMPLE_LESSON.questions.map((q, i) => ({ q: en ? ENGLISH.questions[i][0] : q.q, choices: en ? ENGLISH.questions[i][1] : q.choices, answer: q.answer })),
+  };
+}
+
+// What the server would sign, for tests that start from a finished story.
+const SECRET = 'test-secret';
+const sealer = createSealer(SECRET);
+const sealFor = (story) => sealer.seal({ translation: null, ...story, lesson: cleanLesson(story.lesson) });
+const passFor = (text, lang) => sealer.passes({ storyLang: lang, lesson: { pages: [{ text }], words: [] } }).pages[0];
+
 function webm(size = 64) {
   const b = Buffer.alloc(size, 7);
   b.writeUInt32BE(0x1a45dfa3, 0);
@@ -30,9 +55,9 @@ function webm(size = 64) {
 const piece = (buf = webm(), mime = 'audio/webm;codecs=opus') => ({ mime, data: buf.toString('base64') });
 
 function startFakeSarvam(opts = {}) {
-  const calls = { stt: 0, chat: 0, translate: 0, tts: 0 };
+  const calls = { stt: 0, chat: 0, judge: 0, translate: 0, tts: 0 };
   const last = {};
-  const state = { transcript: 'नानी के गाँव में एक आम का पेड़ था', chatReply: '```json\n' + JSON.stringify(SAMPLE_LESSON) + '\n```', ...opts };
+  const state = { transcript: 'नानी के गाँव में एक आम का पेड़ था', chatReply: null, verdict: '{"safe": true}', ...opts };
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -41,11 +66,27 @@ function startFakeSarvam(opts = {}) {
       if (req.headers['api-subscription-key'] !== 'test-key') { res.writeHead(403); return res.end('{}'); }
       if (state.status) { res.writeHead(state.status); return res.end('{}'); }
       if (req.url === '/speech-to-text') { calls.stt++; last.stt = Buffer.concat(chunks).toString('latin1'); return ok({ transcript: state.transcript, language_code: 'hi-IN' }); }
-      if (req.url === '/v1/chat/completions') { calls.chat++; last.chat = JSON.parse(Buffer.concat(chunks).toString()); return ok({ choices: [{ message: { content: state.chatReply } }] }); }
+      if (req.url === '/v2/chat/completions') {
+        const body = JSON.parse(Buffer.concat(chunks).toString());
+        const reply = (content) => ok({ choices: [{ message: { content } }] });
+        // A list is used one reply at a time; the last one repeats.
+        const next = (key) => (Array.isArray(state[key]) ? (state[key].length > 1 ? state[key].shift() : state[key][0]) : state[key]);
+        if (body.model === 'sarvam-105b') {
+          calls.judge++; last.judge = body;
+          const v = next('verdict');
+          if (typeof v === 'number') { res.writeHead(v); return res.end('{}'); }
+          return reply(v);
+        }
+        calls.chat++; last.chat = body;
+        const r = next('chatReply');
+        if (r) return reply(r);
+        const system = body.messages[0].content;
+        return reply('```json\n' + JSON.stringify(pretendLesson(system.match(/short sentences in (\w+)/)[1], system.match(/short meaning in (\w+)/)[1])) + '\n```');
+      }
       if (req.url === '/translate') {
         calls.translate++;
-        const { input } = JSON.parse(Buffer.concat(chunks).toString());
-        return ok({ translated_text: input.split('\n').map((l) => `EN ${l}`).join('\n'), source_language_code: 'hi-IN' });
+        const { input, target_language_code: to } = JSON.parse(Buffer.concat(chunks).toString());
+        return ok({ translated_text: input.split('\n').map((_, i) => state.translated || (to === 'en-IN' ? `EN line ${i}` : `हिंदी वाक्य ${i}`)).join('\n'), source_language_code: 'hi-IN' });
       }
       if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); return ok({ audios: [Buffer.from('RIFF0000WAVE').toString('base64')] }); }
       res.writeHead(404); res.end('{}');
@@ -58,10 +99,10 @@ function startFakeSarvam(opts = {}) {
 }
 
 // Start the app on a free port with the pretend Sarvam server.
-async function startApp({ shares = null, now, fake, apiKey = 'test-key', budget = null, trustProxy } = {}) {
+async function startApp({ shares = null, now, fake, apiKey = 'test-key', budget = null, trustProxy, secret = SECRET } = {}) {
   fake = fake || await startFakeSarvam();
   const sarvam = createSarvam({ apiKey, baseUrl: fake.url, budget });
-  const server = http.createServer(createApp({ sarvam, shares, now, trustProxy }));
+  const server = http.createServer(createApp({ sarvam, shares, now, trustProxy, secret }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const api = async (method, p, body, headers = {}) => {
@@ -78,4 +119,4 @@ async function startApp({ shares = null, now, fake, apiKey = 'test-key', budget 
   return { base, api, fake, close: async () => { await new Promise((r) => server.close(r)); await fake.close(); } };
 }
 
-module.exports = { SAMPLE_LESSON, webm, piece, startFakeSarvam, startApp };
+module.exports = { SAMPLE_LESSON, sealFor, passFor, webm, piece, startFakeSarvam, startApp };

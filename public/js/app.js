@@ -72,12 +72,13 @@ function labelChrome() {
 // A designed screen for errors, empty and offline states: one clear next step.
 // Texts are i18n keys, so the screen can switch language.
 function messageScreen(opts) {
-  const { name = 'message', iconName = 'dot', title, help, actionLabel, action, secondLabel, second, nav = false, art } = opts;
+  const { name = 'message', iconName = 'dot', title, help, note, actionLabel, action, secondLabel, second, nav = false, art } = opts;
   const root = screen(name, { nav, rerender: () => messageScreen(opts) });
   root.append(el('section', { class: 'message' },
     art ? el('div', { class: 'message-art' }, picture(art)) : el('div', { class: 'message-icon' }, icon(iconName)),
     el('h1', { text: t(title) }),
     help ? el('p', { class: 'lead', text: t(help) }) : null,
+    note ? el('p', { class: 'note', text: t(note) }) : null,
     el('div', { class: 'stack' },
       actionLabel ? button(t(actionLabel), { kind: 'main', onclick: action }) : null,
       secondLabel ? button(t(secondLabel), { kind: 'quiet', onclick: second }) : null)));
@@ -88,6 +89,9 @@ function errorText(code) {
   if (code === 'offline') return ['err.offline', 'err.offlineHelp', 'wifi'];
   if (code === 'no_speech') return ['err.noSpeech', 'err.noSpeechHelp', 'mic'];
   if (code === 'slow_down' || code === 'sarvam_busy') return ['err.busy', 'err.busyHelp', 'dot'];
+  if (code === 'unsafe_topic') return ['err.topic', 'err.topicHelp', 'pen'];
+  if (code === 'not_safe') return ['err.notSafe', 'err.notSafeHelp', 'mic'];
+  if (code === 'not_approved') return ['err.oldStory', 'err.oldStoryHelp', 'dot'];
   if (code === 'daily_limit') return ['err.dailyLimit', 'err.dailyLimitHelp', 'dot'];
   if (code === 'no_credits') return ['err.noCredits', 'err.noCreditsHelp', 'dot'];
   if (code === 'no_key') return ['err.noKey', 'err.noKeyHelp', 'dot'];
@@ -120,7 +124,33 @@ function statusOf(story) {
   return { key: 'notSent', text: t('status.notSent'), iconName: 'dot' };
 }
 
+// A recording whose lesson is not made yet, or could not be made.
+function draftPatch(draft, i) {
+  return el('li', { class: `patch patch-draft cloth-${i % 5}` },
+    el('button', { type: 'button', class: 'patch-btn', onclick: () => openDraft(draft) },
+      el('span', { class: 'patch-pic empty-pic' }, icon('mic')),
+      el('span', { class: 'patch-title', text: t('draft.title') }),
+      el('span', { class: 'patch-status', text: t('draft.status', { date: formatDate(draft.createdAt) }) })));
+}
+
+function openDraft(draft) {
+  openDialog({
+    title: t('draft.title'),
+    build(body, d) {
+      body.append(el('p', { class: 'sheet-text', text: t('draft.text') }), el('div', { class: 'stack' },
+        button(t('draft.make'), { kind: 'main', iconName: 'mic', onclick: () => { d.close(); makeLesson({ ...draft }); } }),
+        button(t('draft.delete'), { kind: 'soft', iconName: 'trash', onclick: async () => {
+          d.close();
+          if (!await confirmDialog({ title: t('record.dropTitle'), text: t('draft.deleteText'), yes: t('record.drop'), no: t('draft.keep'), safe: true })) return;
+          await store.deleteStory(draft.id);
+          showHome();
+        } })));
+    },
+  });
+}
+
 function patchFor(story, i) {
+  if (story.draft) return draftPatch(story, i);
   const s = statusOf(story);
   const title = story.lesson.title;
   return el('li', { class: `patch cloth-${i % 5} ${s.key === 'finished' ? 'patch-finished' : ''}` },
@@ -309,7 +339,7 @@ function showRecord() {
     if (!out.pieces.length || out.ms < 5000) {
       return messageScreen({ name: 'record', iconName: 'mic', title: 'record.tooShort', help: 'record.tooShortHelp', actionLabel: 'action.recordAgain', action: showRecord, secondLabel: 'action.home', second: showHome });
     }
-    makeLesson({ recording: out.pieces });
+    makeLesson({ id: crypto.randomUUID(), createdAt: Date.now(), recording: out.pieces });
   }
 
   root.append(el('section', { class: 'record' },
@@ -321,8 +351,8 @@ function showRecord() {
 
 // Shown on every app-written story, so a child never mistakes the computer
 // voice for their grandparent's.
-function writtenLabel() {
-  return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t('written.label') }));
+function writtenLabel(ready = false) {
+  return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t(ready ? 'ready.label' : 'written.label') }));
 }
 
 const WRITE_IDEAS = [['bird', 'write.idea1'], ['diya', 'write.idea2'], ['kite', 'write.idea3']];
@@ -390,15 +420,29 @@ async function makeLesson(job) {
       el('p', { class: 'lead', text: t('make.wait') })));
     focusHeading();
   };
+  // The recording is saved before anything can go wrong, and stays on the
+  // quilt until its lesson is made.
+  let draftSaved = false;
+  const keepDraft = async () => {
+    try {
+      await store.putStory({ id: job.id, createdAt: job.createdAt, draft: true, recording: job.recording, transcript: job.transcript || null, storyLang: job.storyLang || null });
+      draftSaved = true;
+    } catch { /* storage full or blocked: go on without it */ }
+  };
+  const kept = () => (draftSaved ? 'draft.kept' : null);
   const fail = (err) => {
     const [title, help, ic] = errorText(err.code);
     const again = err.code === 'no_speech';
     // Trying again today cannot work, so going home is the main choice.
     if (err.code === 'daily_limit') {
-      return messageScreen({ name: 'making', iconName: ic, title, help, actionLabel: 'action.home', action: showHome, secondLabel: 'action.tryAgain', second: () => makeLesson(job) });
+      return messageScreen({ name: 'making', iconName: ic, title, help, note: kept(), actionLabel: 'action.home', action: showHome, secondLabel: 'action.tryAgain', second: () => makeLesson(job) });
+    }
+    // Another try with the same words cannot work: pick another topic.
+    if (err.code === 'unsafe_topic') {
+      return messageScreen({ name: 'making', iconName: ic, title, help, actionLabel: 'action.otherTopic', action: showWrite, secondLabel: 'action.home', second: showHome });
     }
     messageScreen({
-      name: 'making', iconName: ic, title, help,
+      name: 'making', iconName: ic, title, help, note: again ? null : kept(),
       actionLabel: again ? 'action.recordAgain' : 'action.tryAgain',
       action: again ? showRecord : () => makeLesson(job),
       secondLabel: 'action.home', second: showHome,
@@ -407,23 +451,29 @@ async function makeLesson(job) {
   try {
     if (job.topic) {
       draw(0);
-      const made = await api.writeStory({ topic: job.topic, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder });
+      const made = await api.writeStory({ topic: job.topic, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname });
       return await save(made, { written: true, recording: [] });
     }
+    draw(job.transcript ? 1 : 0);
+    await keepDraft();
     if (!job.transcript) {
-      draw(0);
       const heard = await api.transcribe(job.recording, 'story');
       job.transcript = heard.transcript;
       job.storyLang = heard.language || 'hi-IN';
+      await keepDraft(); // trying again will not pay for hearing it twice
     }
     draw(1);
-    const made = await api.makeLesson({ transcript: job.transcript, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder });
+    const made = await api.makeLesson({ transcript: job.transcript, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname });
     await save(made, { written: false, recording: job.recording });
-  } catch (err) { fail(err); }
+  } catch (err) {
+    if (err.code === 'no_speech' && draftSaved) await store.deleteStory(job.id).catch(() => {});
+    fail(err);
+  }
 
   async function save(made, extra) {
     const story = {
-      id: crypto.randomUUID(), createdAt: Date.now(), lesson: made.lesson, translation: made.translation,
+      id: job.id || crypto.randomUUID(), createdAt: job.createdAt || Date.now(), lesson: made.lesson, translation: made.translation,
+      seal: made.seal, passes: made.passes, ready: made.ready === true,
       storyLang: made.storyLang, childLang: made.childLang, elder: s.elder, nickname: s.nickname,
       share: null, result: null, ...extra,
     };
@@ -503,8 +553,8 @@ function openLesson(story, mode, opts = {}) {
     put(body, el('div', { class: 'big-pic' }, picture(L.pages[0].picture)),
       el('h1', { class: 'lesson-title', lang: story.storyLang, text: L.title }),
       T && T.title !== L.title ? el('p', { class: 'trans-text', lang: story.childLang, text: T.title }) : null,
-      story.written ? writtenLabel() : null);
-    if (mode === 'grand' && ls.fresh) body.append(el('p', { class: 'lead ready', text: t('lesson.ready') }));
+      story.written ? writtenLabel(story.ready) : null);
+    if (mode === 'grand' && ls.fresh) body.append(el('p', { class: 'lead ready', text: t(story.ready ? 'ready.note' : 'lesson.ready') }));
     const actions = el('div', { class: 'stack' });
     if (mode === 'grand') {
       if (state.sharing) actions.append(sendButton(story));
@@ -521,12 +571,12 @@ function openLesson(story, mode, opts = {}) {
     put(body, el('div', { class: 'big-pic' }, picture(L.pages[i].picture)),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...textBlock(L.pages[i].text, T && T.pages[i].text),
-      story.written ? readAloudButton(L.pages[i].text, `page-${i}`) : null);
+      story.written ? readAloudButton(L.pages[i].text, `page-${i}`, story.passes?.pages[i]) : null);
   }
 
   // Written stories have no recording: Bulbul reads each page in the voice
   // picked for the elder. Each page is fetched once and kept for this visit.
-  function readAloudButton(text, kind) {
+  function readAloudButton(text, kind, pass) {
     const b = button(t('lesson.readAloud'), { kind: 'soft', iconName: 'speaker', cls: 'btn-wide btn-read' });
     const playing = () => Boolean(player && player.kind === kind);
     const update = () => {
@@ -541,7 +591,7 @@ function openLesson(story, mode, opts = {}) {
       b.disabled = true;
       try {
         if (!spoken.has(kind)) {
-          const out = await api.speak(text, story.storyLang, story.elder);
+          const out = await api.speak(text, story.storyLang, story.elder, pass);
           spoken.set(kind, api.base64ToBlob(out.audio, 'audio/wav'));
         }
         if (b.isConnected) playAudio([{ blob: spoken.get(kind) }], kind);
@@ -564,7 +614,7 @@ function openLesson(story, mode, opts = {}) {
       try {
         // The sample brings its own sound files, so it needs no Sarvam key.
         const blob = w.audio ? await api.soundFile(w.audio)
-          : api.base64ToBlob((await api.speak(w.word, story.storyLang, story.elder)).audio, 'audio/wav');
+          : api.base64ToBlob((await api.speak(w.word, story.storyLang, story.elder, story.passes?.words[i])).audio, 'audio/wav');
         playAudio([{ blob }], 'word');
         ls.heard.add(i);
         hear.replaceChildren(icon('check'), el('span', { class: 'btn-label', text: t('lesson.heard') }));
@@ -775,6 +825,7 @@ function openSend(story) {
             ready(true);
           } catch (e) {
             err.textContent = e.code === 'audio_too_big' || e.code === 'too_big' ? t('send.tooBig')
+              : e.code === 'not_approved' ? t('err.oldStoryHelp')
               : e.code === 'share_unavailable' || e.code === 'sharing_off' || e.code === 'slow_down' ? t('send.unavailable') : t('send.fail');
             send.disabled = false;
             cancel.disabled = false;
@@ -887,7 +938,7 @@ async function openGift(id) {
   }
   const story = {
     lesson: data.lesson, translation: data.translation, storyLang: data.storyLang, childLang: data.childLang,
-    elder: data.elder, nickname: data.nickname, written: data.written === true,
+    elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, passes: data.passes,
     recording: data.recording.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })),
   };
   showGift(story, id);
@@ -909,7 +960,7 @@ function showGift(story, id) {
   root.append(el('section', { class: 'gift' },
     patch,
     el('h1', { class: 'gift-title', text: t(story.written ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
-    story.written ? writtenLabel() : null,
+    story.written ? writtenLabel(story.ready) : null,
     story.nickname ? el('p', { class: 'lead', text: t('gift.for', { name: story.nickname }) }) : null,
     open));
   focusHeading();

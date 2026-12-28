@@ -1,0 +1,36 @@
+'use strict';
+// Stories written ahead of time. Shown, and labelled as ready-made, when the
+// app could not write a safe new one.
+const { cleanLesson } = require('./lesson');
+
+const pictures = ['tree', 'bird', 'mango', 'moon'];
+const answers = [1, 0, 2];
+const TEXT = {
+  'hi-IN': {
+    title: 'तोते का मीठा आम',
+    pages: ['एक बगीचे में हरे रंग का एक तोता रहता था।', 'एक दिन उसे पेड़ के नीचे रोती हुई छोटी चिड़िया मिली।', 'तोते ने अपना मीठा आम चिड़िया के साथ बाँटा।', 'रात को दोनों दोस्त चाँद देखते हुए आराम से सो गए।'],
+    words: ['तोता', 'बगीचा', 'चिड़िया', 'आम', 'दोस्त'],
+    questions: [['तोता कहाँ रहता था?', ['नदी में', 'बगीचे में', 'घर में']], ['तोते को कौन मिला?', ['छोटी चिड़िया', 'एक गाय', 'एक मछली']], ['तोते ने क्या बाँटा?', ['पतंग', 'रोटी', 'मीठा आम']]],
+  },
+  'en-IN': {
+    title: "The parrot's sweet mango",
+    pages: ['A green parrot lived in a garden.', 'One day he met a little bird crying under a tree.', 'The parrot shared his sweet mango with the bird.', 'That night the two friends watched the moon and slept well.'],
+    words: ['parrot', 'garden', 'bird', 'mango', 'friend'],
+    questions: [['Where did the parrot live?', ['In a river', 'In a garden', 'In a house']], ['Who did the parrot meet?', ['A little bird', 'A cow', 'A fish']], ['What did the parrot share?', ['A kite', 'Some bread', 'A sweet mango']]],
+  },
+};
+
+// Hindi and English only, until the other languages are added and checked.
+function readyStory(storyLang, childLang) {
+  const from = TEXT[storyLang] ? storyLang : 'hi-IN';
+  const to = TEXT[childLang] ? childLang : 'en-IN';
+  const build = (lang) => cleanLesson({
+    title: TEXT[lang].title,
+    pages: TEXT[lang].pages.map((text, i) => ({ text, picture: pictures[i] })),
+    words: TEXT[from].words.map((word, i) => ({ word, meaning: TEXT[to].words[i] })),
+    questions: TEXT[lang].questions.map(([q, choices], i) => ({ q, choices, answer: answers[i] })),
+  });
+  return { lesson: build(from), translation: from === to ? null : build(to), storyLang: from, childLang: to };
+}
+
+module.exports = { readyStory };

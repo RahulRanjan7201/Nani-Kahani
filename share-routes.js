@@ -17,7 +17,7 @@ function sameHash(a, b) {
   return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
-function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_LIMITS }) {
+function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError, BODY_LIMITS }) {
   const store = async (fn) => {
     try { return await fn(); } catch (err) {
       if (err instanceof StoreError) throw new HttpError(503, 'share_unavailable');
@@ -59,6 +59,10 @@ function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_L
     // A story the app wrote has no recording; every other story needs one.
     if (body.written !== undefined && typeof body.written !== 'boolean') throw new HttpError(400, 'bad_request');
     const written = body.written === true;
+    if (body.ready !== undefined && typeof body.ready !== 'boolean') throw new HttpError(400, 'bad_request');
+    const ready = body.ready === true;
+    // Only stories this server made and checked, unchanged, can be sent.
+    if (!sealer.checkSeal(body.seal, { lesson, translation, storyLang, childLang, written, ready })) throw new HttpError(403, 'not_approved');
     let audio = { pieces: [] };
     if (written) {
       if (body.recording !== undefined && !(Array.isArray(body.recording) && body.recording.length === 0)) throw new HttpError(400, 'bad_audio');
@@ -73,7 +77,7 @@ function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_L
     const expiresAt = new Date(createdAt.getTime() + SHARE_DAYS * 24 * 60 * 60 * 1000);
     await store(() => shares.insert({
       _id: id, ownerHash: hashKey(ownerKey), createdAt, expiresAt,
-      lesson, translation, storyLang, childLang, elder, nickname, written,
+      lesson, translation, storyLang, childLang, elder, nickname, written, ready,
       recording: audio.pieces.map((p) => ({ mime: p.mime, buf: p.buf })),
       result: null,
     }));
@@ -86,7 +90,7 @@ function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_L
     const doc = await live(idFrom(match));
     return {
       lesson: doc.lesson, translation: doc.translation, storyLang: doc.storyLang, childLang: doc.childLang,
-      elder: doc.elder, nickname: doc.nickname, written: doc.written === true, expiresAt: doc.expiresAt.toISOString(),
+      elder: doc.elder, nickname: doc.nickname, written: doc.written === true, ready: doc.ready === true, passes: sealer.passes(doc), expiresAt: doc.expiresAt.toISOString(),
       recording: (doc.recording || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
     };
   }, PRIVATE);
@@ -127,6 +131,8 @@ function addShareRoutes({ route, shares, readJson, limit, now, HttpError, BODY_L
     if (!gone) throw new HttpError(404, 'not_found');
     return { ok: true };
   }, PRIVATE);
+
+  return { live: (id) => live(idFrom([null, id])) };
 }
 
 module.exports = { addShareRoutes, hashKey, SHARE_DAYS };
