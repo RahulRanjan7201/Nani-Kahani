@@ -3,7 +3,7 @@
 **A grandparent tells a story in their own language. The child hears it, learns from it, and calls them back.**
 
 - **Live:** https://nani-kahani.onrender.com
-- **Demo video:** coming
+- **Demo video (2 minutes, with sound):** [docs/nani-kahani-demo.mp4](docs/nani-kahani-demo.mp4)
 - Sarvam Year-End Hackathon 2026, track "Call Family More"
 
 | Home | The story | A new word | Call Nani |
@@ -11,6 +11,12 @@
 | ![Home: Tell a story, or try a sample story](docs/screenshots/home.png) | ![A story page in Hindi and English, with a Listen button](docs/screenshots/story.png) | ![A word card for the Hindi word for kite](docs/screenshots/word.png) | ![A question to ask Nani, and a Call Nani button](docs/screenshots/call.png) |
 
 The screenshots show the built-in sample story.
+
+[![Watch the 2-minute demo video](docs/screenshots/video.png)](docs/nani-kahani-demo.mp4)
+
+The video was recorded on the live site. Its app-written story replays a real test from
+28 December 2026 with the waits shortened. The grandparent's voice in it is a Sarvam
+computer voice: no real person's voice was copied.
 
 ## The problem
 
@@ -38,6 +44,48 @@ No sign-up and no microphone needed.
 5. On the last screen, tap **Call Nani**. In the sample it is a demo: nobody is called.
 
 Then tap **Tell a story** to make one from your own voice, or let the app write one.
+
+## How to use the app
+
+### Grandparent
+
+| 1. Tell a story | 2. Or let the app write one | 3. Add your voice (optional) | 4. Listen, then send |
+| --- | --- | --- | --- |
+| ![Tell a story: ideas to talk about and a round Start button](docs/screenshots/record.png) | ![Write a story: pick an idea and a language, and choose a copy of your voice](docs/screenshots/write.png) | ![Add my voice: a tick box and a consent sentence to read aloud](docs/screenshots/voice.png) | ![Send to child: hear the whole story before going on](docs/screenshots/send.png) |
+
+First, open **Family** once: choose Nani, Dadi, Nana or Dada, the child's name and the
+language the child reads, then tap **Save**.
+
+1. **Tell a story.** Tap **Tell a story**, then the round **Start** button. Allow the
+   microphone, talk for 5 seconds to 2 minutes, and tap **Finish story**.
+2. **Or let the app write one.** Tap **Write a story for me**, pick an idea or type your
+   own, choose the language and tap **Write the story**.
+3. **Add your voice, if you want to.** This is only for stories the app writes. Tap
+   **Add my voice**, tick the box, tap **Start recording** and read the sentence aloud.
+   Then keep **Read it in a copy of my voice** ticked. Use only your own voice.
+4. **Send it.** Tap **Send to child**. If the story uses a copy of your voice, listen to
+   all of it first. Read the message, tap **Send**, then **Send on WhatsApp** or
+   **Copy link**. The link works for 7 days.
+5. **See the stars.** When the child has finished and tapped **Tell Nani**, your quilt
+   shows it, with an idea for the next story.
+
+To take a story back, open it and tap **Stop sharing** or **Delete story**. To remove your
+voice, open **Family** and tap **Delete my voice sample**.
+
+### Child
+
+| 1. Open the gift | 2. Read and listen | 3. Answer for stars | 4. Call Nani |
+| --- | --- | --- | --- |
+| ![A gift from Nani, labelled as written by the app in an AI copy of her voice](docs/screenshots/gift.png) | ![A story page in Hindi and English with a listen button](docs/screenshots/listen.png) | ![A quiz question answered right, with a star](docs/screenshots/quiz.png) | ![A question for Nani and a Call Nani button](docs/screenshots/call.png) |
+
+1. Open the link and tap **Open**.
+2. Turn the pages with **Next**. Tap **Listen** or **Hear Nani** to hear the story.
+3. Tap **Hear it** on the word cards, then answer three questions for stars.
+4. Tap **Tell Nani** to send your stars, then **Call Nani**. The first time, a grown-up
+   types the phone number. It stays on that phone.
+
+**On a phone**, open **Family** and use **Put Nani-Kahani on your phone** to get an app icon.
+**Language:** tap the globe at the top. **Stuck?** Tap **Help**.
 
 ## How each Sarvam model is used
 
@@ -218,20 +266,11 @@ with the app. To add a real grandparent telling it, put the recording at
 `MONGODB_URI` is optional. Without it, everything works except sending to a
 child: the "Send to child" button is hidden.
 
-### Try it on two phones
+### Put it online
 
-1. Deploy to Render with `render.yaml` (Node 22, health check `/api/config`) and set `SARVAM_API_KEY` and `MONGODB_URI`
-   (a free MongoDB Atlas cluster works). Phones need HTTPS for the microphone.
-2. Grandparent's phone: open the site, tap **Family**, choose Nani/Dadi/Nana/Dada,
-   type the child's name and reading language, and tap **Save**.
-3. Tap **Tell a story**, tap the round button, speak for at least 5 seconds, tap **Finish story**.
-4. When the lesson is ready, tap **Send to child**, read the message, tap **Send**,
-   then **Send on WhatsApp** (you pick the contact) or **Copy link**.
-5. Child's phone: open the link. Tap **Open**: the patch unfolds and the
-   grandparent's voice plays. Go through the pages, words and questions.
-   On the last screen tap **Tell Nani**.
-6. Grandparent's phone: go back to the quilt (or switch back to the tab).
-   The patch now says "Finished by" and the child's name, with a gold border.
+Deploy to Render with `render.yaml` (Node 22, health check `/api/config`) and set
+`SARVAM_API_KEY` and `MONGODB_URI` (a free MongoDB Atlas cluster works). Phones need HTTPS
+for the microphone. Then follow [How to use the app](#how-to-use-the-app) on two phones.
 
 Menus are in `public/i18n/`, one file per language. `scripts/translate-menus.js`
 makes the missing ones once; without `--run` it only counts the cost. Languages

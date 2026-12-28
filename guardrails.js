@@ -159,8 +159,11 @@ function textProblem(text) {
 
 // The question for a call and tomorrow's idea are extras: a bad one is left
 // out, instead of paying for the whole story again.
+const CALLED = /^(?:(?:नानी|दादी|नाना|दादा|आजी|आजोबा)(?:\s?(?:जी|माँ|मां))?|(?:nani|dadi|nana|dada)(?:\s?ji)?|grand(?:ma|pa|mother|father))\s*[,،!]\s*/iu;
 function dropBadExtras(lesson, storyLang) {
   const out = { ...lesson };
+  // The app says who is asked, so "Dadi, did you…" is wrong beside "Ask Nani".
+  if (out.ask) out.ask = out.ask.replace(CALLED, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase());
   for (const key of ['ask', 'idea']) if (out[key] && (textProblem(out[key]) || !rightScript(out[key], storyLang))) delete out[key];
   return out;
 }
@@ -285,5 +288,5 @@ function hasBadKeys(value, depth = 0) {
 
 module.exports = {
   SCRIPTS, spreadAnswers, CHOICES, cleanChoices, describeChoices, checkTopic, hideName, asData, STORY_RULES, SAFETY_PROMPT,
-  rightScript, checkOutput, readVerdict, makeSafely, createSealer, heardConsent, hasBadKeys,
+  rightScript, dropBadExtras, checkOutput, readVerdict, makeSafely, createSealer, heardConsent, hasBadKeys,
 };

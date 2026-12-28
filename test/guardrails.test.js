@@ -510,3 +510,11 @@ test('the browser code never uses innerHTML', () => {
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(code), f);
   }
 });
+
+test('the question for a call does not name a grandparent', () => {
+  const ask = (text, lang) => g.dropBadExtras({ ask: text }, lang).ask;
+  assert.equal(ask('दादी, क्या आपने बचपन में कोई तरकीब सोची थी?', 'hi-IN'), 'क्या आपने बचपन में कोई तरकीब सोची थी?');
+  assert.equal(ask('नानी जी, आप क्या खेलती थीं?', 'hi-IN'), 'आप क्या खेलती थीं?');
+  assert.equal(ask('Grandma, did you fly kites?', 'en-IN'), 'Did you fly kites?');
+  assert.equal(ask('आपकी नानी क्या पकाती थीं?', 'hi-IN'), 'आपकी नानी क्या पकाती थीं?');
+});
