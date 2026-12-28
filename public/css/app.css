@@ -339,7 +339,7 @@ fieldset.choices legend { width: 100%; }
 .section-bar span { display: block; height: 100%; background: var(--leaf); }
 .lesson-body { display: grid; gap: 12px; justify-items: center; text-align: center; }
 .lesson-body .stack { width: 100%; max-width: 480px; }
-.big-pic { width: min(100%, 44vh, 420px); aspect-ratio: 1; }
+.big-pic { width: min(100%, 38vh, 420px); aspect-ratio: 1; }
 /* On a phone the picture gives way first: it takes what the words and the
    buttons leave free, but never less than a third of the width. */
 @media (max-width: 767px) {
