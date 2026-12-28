@@ -85,7 +85,7 @@ async function snap(page, name, lang) {
 async function phones(browser, lang, nickname) {
   const settingsInit = ([uiLang, nickname]) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, nickname }));
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, nickname, tips: false }));
   };
   const opts = { viewport: { width: 390, height: 844 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'], reducedMotion: 'no-preference' };
   const elder = await browser.newContext(opts);
@@ -370,7 +370,7 @@ async function safety(browser, lang, { base, fake }) {
   await snap(A, '44-draft-dialog', lang);
   fake.state.verdict = '{"safe": true}';
   const heard = fake.calls.stt;
-  await btn('Make the lesson', 'पाठ बनाएँ').click();
+  await A.locator('dialog[open] .btn-main').click();
   await A.getByText(t('Your lesson is ready!', 'आपका पाठ तैयार है!')).waitFor();
   if (fake.calls.stt !== heard) errors.push('the kept recording was heard (and paid for) twice');
   await A.locator('.lesson-close').click();
@@ -595,14 +595,14 @@ async function calling(browser, lang, { base, fake }) {
 
 // Phase 1 checks: the sample without a key or database, cancelling a
 // recording, the nickname before the first send, and the daily limit.
-async function onePhone(browser, lang) {
+async function onePhone(browser, lang, { tips = false } = {}) {
   const t = (en, hi) => (lang === 'hi' ? hi : en);
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
-  await ctx.addInitScript((uiLang) => {
+  await ctx.addInitScript(({ uiLang, tips }) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang }));
-  }, lang);
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, ...(tips ? {} : { tips: false }) }));
+  }, { uiLang: lang, tips });
   const P = await ctx.newPage();
   P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
   const btn = (en, hi, exact = true) => P.getByRole('button', { name: t(en, hi), exact });
@@ -701,6 +701,120 @@ async function nameAndLimit(browser, lang, limited) {
   return errors;
 }
 
+// The walkthrough, the parts bar of a lesson, and the next step on home.
+async function touring(browser, lang, { base }) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang, { tips: true });
+  const tour = P.locator('dialog.tour');
+  const count = () => tour.locator('.tour-count').innerText();
+  const gone = () => tour.waitFor({ state: 'detached' });
+  // The bubble is on the screen and does not cover what it points at.
+  const check = async (label) => {
+    for (const w of SHOTS ? WIDTHS : [320, 390]) {
+      await P.setViewportSize({ width: w, height: HEIGHT[w] });
+      await P.waitForTimeout(350);
+      const bad = await P.evaluate(() => {
+        const b = document.querySelector('.tour-bubble').getBoundingClientRect();
+        const l = document.querySelector('.tour-light').getBoundingClientRect();
+        const out = [];
+        if (b.top < 0 || b.bottom > innerHeight + 1 || b.left < 0 || b.right > innerWidth + 1) out.push('bubble off screen');
+        if (l.width < 40 || l.height < 40) out.push('nothing is lit');
+        if (l.height < innerHeight / 2 && b.top < l.bottom - 1 && b.bottom > l.top + 1) out.push('bubble covers the lit part');
+        for (const x of document.querySelectorAll('.tour button')) { const h = x.getBoundingClientRect().height; if (h && h < 55.5) out.push(`small target ${h}`); }
+        return out;
+      });
+      bad.forEach((x) => problems.push(`tour ${label} ${lang} ${w}: ${x}`));
+      if (SHOTS) await P.screenshot({ path: path.join(OUT, `${lang}-80-tour-${label}-${w}.png`) });
+    }
+    await P.setViewportSize({ width: 390, height: 844 });
+  };
+  const through = async (name) => {
+    const total = Number((await count()).match(/\d+/g)[1]);
+    for (let n = 1; n <= total; n++) {
+      if (Number((await count()).match(/\d+/)[0]) !== n) errors.push(`${name}: wrong tip number`);
+      await check(`${name}-${n}`);
+      await tour.locator('.tour-next').click();
+    }
+    await gone();
+    return total;
+  };
+
+  // First visit: it starts by itself, once.
+  await P.goto(base + '/');
+  await tour.waitFor();
+  if (await through('home') !== 5) errors.push('the home tour should have 5 tips');
+  await P.reload();
+  await P.locator('.quilt').waitFor();
+  if (await tour.count()) errors.push('the tour came back after it was seen');
+  await btn('Help', 'मदद').click();
+  await tour.waitFor();
+  await P.keyboard.press('Escape');
+  await gone();
+  if (await P.evaluate(() => document.activeElement.id) !== 'help') errors.push('focus did not return to Help');
+
+  // Its own tips when recording; Skip there turns the others off.
+  await btn('Tell a story', 'कहानी सुनाएँ').click();
+  await tour.waitFor();
+  await check('record');
+  await tour.getByRole('button', { name: t('Skip', 'छोड़ें') }).click();
+  await gone();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await btn('Help', 'मदद').click();
+  await through('write');
+  await btn('Write the story', 'कहानी लिखें').click();
+  await P.locator('.lesson-cover').waitFor();
+  if (await tour.count()) errors.push('a tour started after Skip');
+  await snap(P, '81-lesson-parts', lang);
+  await btn('Help', 'मदद').click();
+  await through('lesson');
+
+  // Jump between the parts. The stars wait for the quiz.
+  const part = (en, hi) => P.locator('.sections').getByRole('button', { name: t(en, hi) });
+  if (await part('Stars', 'तारे').isEnabled()) errors.push('stars are open before the quiz');
+  await part('Quiz', 'सवाल').click();
+  await P.locator('.lesson-question').waitFor();
+  await P.locator('.answer').nth(0).click();
+  await part('Words', 'शब्द').click();
+  await P.locator('.lesson-word').waitFor();
+  await part('Quiz', 'सवाल').click();
+  if (!/2/.test(await P.locator('.lesson-question .eyebrow').innerText())) errors.push('the quiz did not open at the next question');
+  await P.locator('.answer').nth(1).click();
+  await next();
+  await P.locator('.answer').nth(2).click();
+  await part('Stars', 'तारे').click();
+  await P.locator('.lesson-finish').waitFor();
+  await P.waitForTimeout(700);
+  await snap(P, '82-parts-stars', lang);
+  await P.locator('.lesson-close').click();
+
+  // Home offers the next step.
+  await P.locator('.next-card').waitFor();
+  await snap(P, '83-next-step', lang);
+  await P.locator('.next-card').getByRole('button').click();
+  await P.locator('dialog.sheet[open]').waitFor();
+  await P.keyboard.press('Escape');
+
+  // Family shows that tips are off, and turns them on again.
+  await P.locator('.bottombar [data-nav="family"]').click();
+  const box = P.getByLabel(t('Show the walkthrough', 'ऐप चलाना सिखाएँ'));
+  if (await box.isChecked()) errors.push('Family says tips are on after Skip');
+  await box.check();
+  await btn('Save', 'सहेजें').click();
+  await P.locator('.bottombar [data-nav="home"]').click();
+  await tour.waitFor();
+  await tour.getByRole('button', { name: t('Skip', 'छोड़ें') }).click();
+  await gone();
+
+  // A child's page never starts one, but Help is there.
+  await btn('Try a sample story', 'नमूना कहानी देखें').click();
+  await P.locator('.lesson-cover').waitFor();
+  if (await tour.count()) errors.push('a tour started by itself on a child page');
+  await next();
+  await btn('Help', 'मदद').click();
+  await through('child');
+  await ctx.close();
+  return errors;
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
   const apps = [];
@@ -718,6 +832,7 @@ async function nameAndLimit(browser, lang, limited) {
       safety: [safety, () => ({ shares: createMemoryShares() })],
       maker: [maker, () => ({ shares: createMemoryShares() })],
       call: [calling, () => ({ shares: createMemoryShares() })],
+      tour: [touring, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],
       name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 4, translate: 9, stt: 9, tts: 9 } }) })],
@@ -734,7 +849,7 @@ async function nameAndLimit(browser, lang, limited) {
   const unique = [...new Set(problems)];
   if (unique.length) { console.log(`\nLayout problems (${unique.length}):`); unique.forEach((p) => console.log('  ' + p)); }
   if (errors.length) { console.log(`\nJourney problems (${errors.length}):`); errors.forEach((e) => console.log('  ' + e)); }
-  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker and calling checks passed in English and Hindi, with no layout problems.');
+  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker, calling and walkthrough checks passed in English and Hindi, with no layout problems.');
   if (SHOTS) console.log(`Screenshots: ${OUT}`);
   process.exit(unique.length || errors.length ? 1 : 0);
 })();

@@ -1,67 +1,11 @@
-import { choicePictures } from './choice-art.js';
+import { scene, SCENE_NAMES } from './scenes.js';
 
-// Sujani quilt pictures: flat cut-cloth shapes with running stitches.
-// These are fixed strings written here, never story text, and are parsed
-// as SVG (not innerHTML) so nothing from a story can become markup.
+// Pictures (scenes.js), line icons and the gift cloth. These are fixed
+// strings written here, never story text, and are parsed as SVG (not
+// innerHTML) so nothing from a story can become markup.
 
 const C = { ink: '#1d3557', marigold: '#f2a900', pink: '#e5739b', leaf: '#4a8b3b', pale: '#cfe3f2', cream: '#fbf6ec', clay: '#b5651d' };
 const S = (color = C.cream, w = 2) => `fill="none" stroke="${color}" stroke-width="${w}" stroke-dasharray="5 4" stroke-linecap="round"`;
-
-const PICTURES = {
-  home: { bg: C.pale, body: `
-    <path d="M24 60 L60 28 L96 60 Z" fill="${C.pink}"/><path d="M30 58 L60 33 L90 58" ${S()}/>
-    <rect x="32" y="58" width="56" height="40" fill="${C.marigold}"/><rect x="37" y="63" width="46" height="30" ${S(C.ink)}/>
-    <rect x="52" y="72" width="16" height="26" fill="${C.ink}"/><circle cx="40" cy="70" r="5" fill="${C.leaf}"/>` },
-  tree: { bg: C.cream, body: `
-    <rect x="54" y="62" width="12" height="38" fill="${C.clay}"/><path d="M60 66 L60 98" ${S(C.cream)}/>
-    <circle cx="60" cy="44" r="26" fill="${C.leaf}"/><circle cx="38" cy="58" r="14" fill="${C.leaf}"/><circle cx="82" cy="58" r="14" fill="${C.leaf}"/>
-    <circle cx="60" cy="44" r="19" ${S()}/><circle cx="52" cy="40" r="4" fill="${C.marigold}"/><circle cx="70" cy="52" r="4" fill="${C.marigold}"/><circle cx="40" cy="60" r="3.5" fill="${C.pink}"/>` },
-  river: { bg: C.leaf, body: `
-    <path d="M0 50 Q30 38 60 50 T120 50 V90 Q90 102 60 90 T0 90 Z" fill="${C.pale}"/>
-    <path d="M8 62 Q30 54 52 62 T96 62" ${S(C.ink)}/><path d="M24 78 Q46 70 68 78 T112 78" ${S(C.ink)}/>
-    <path d="M70 66 q10 -8 20 0 q-10 8 -20 0 l-6 -5 v10 z" fill="${C.pink}"/>` },
-  sun: { bg: C.pale, body: `
-    <g fill="${C.pink}"><path d="M60 14 l6 16 h-12z"/><path d="M60 106 l6 -16 h-12z"/><path d="M14 60 l16 -6 v12z"/><path d="M106 60 l-16 -6 v12z"/>
-    <path d="M27 27 l15 7 -8 8z"/><path d="M93 93 l-15 -7 8 -8z"/><path d="M93 27 l-7 15 -8 -8z"/><path d="M27 93 l7 -15 8 8z"/></g>
-    <circle cx="60" cy="60" r="24" fill="${C.marigold}"/><circle cx="60" cy="60" r="17" ${S(C.ink)}/>` },
-  moon: { bg: C.ink, body: `
-    <path d="M70 22 A36 36 0 1 0 98 78 A28 28 0 1 1 70 22 Z" fill="${C.marigold}"/>
-    <path d="M64 32 A27 27 0 1 0 88 80" ${S(C.ink)}/>
-    <g fill="${C.cream}"><circle cx="86" cy="34" r="3"/><circle cx="98" cy="52" r="2"/><circle cx="26" cy="28" r="2.5"/></g>` },
-  cow: { bg: C.leaf, body: `
-    <rect x="26" y="48" width="58" height="32" rx="12" fill="${C.cream}"/><rect x="31" y="53" width="48" height="22" rx="8" ${S(C.ink)}/>
-    <circle cx="44" cy="60" r="5" fill="${C.ink}"/><circle cx="66" cy="68" r="4" fill="${C.ink}"/>
-    <rect x="80" y="38" width="22" height="24" rx="8" fill="${C.cream}"/><path d="M82 38 l-4 -8 M100 38 l4 -8" stroke="${C.marigold}" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="88" cy="48" r="2" fill="${C.ink}"/><circle cx="96" cy="48" r="2" fill="${C.ink}"/>
-    <g fill="${C.cream}"><rect x="32" y="78" width="7" height="18"/><rect x="70" y="78" width="7" height="18"/></g>` },
-  bird: { bg: C.pale, body: `
-    <path d="M30 66 Q40 36 74 44 Q94 50 92 66 Q84 86 52 84 Q34 82 30 66 Z" fill="${C.pink}"/>
-    <path d="M40 66 Q48 46 72 52" ${S()}/><path d="M50 62 Q62 52 78 62 Q66 76 50 62 Z" fill="${C.leaf}"/>
-    <path d="M92 58 l12 4 -12 4 z" fill="${C.marigold}"/><circle cx="82" cy="56" r="3" fill="${C.ink}"/>
-    <path d="M52 84 v12 M62 84 v12" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>` },
-  kite: { bg: C.pale, body: `
-    <path d="M60 14 L90 50 L60 86 L30 50 Z" fill="${C.marigold}"/><path d="M60 14 L60 86 M30 50 L90 50" stroke="${C.pink}" stroke-width="5"/>
-    <path d="M60 22 L84 50 L60 78 L36 50 Z" ${S(C.ink)}/>
-    <path d="M60 86 q-10 8 0 14 q10 6 -2 14" ${S(C.ink, 2.5)}/><path d="M54 98 l-8 -4 v8z M64 108 l8 -4 v8z" fill="${C.pink}"/>` },
-  food: { bg: C.pink, body: `
-    <circle cx="60" cy="60" r="40" fill="${C.pale}"/><circle cx="60" cy="60" r="34" ${S(C.ink)}/>
-    <circle cx="44" cy="46" r="11" fill="${C.marigold}"/><circle cx="76" cy="46" r="11" fill="${C.leaf}"/><circle cx="60" cy="76" r="15" fill="${C.cream}"/>
-    <circle cx="60" cy="76" r="10" ${S(C.clay)}/>` },
-  diya: { bg: C.ink, body: `
-    <path d="M60 22 Q74 42 60 56 Q46 42 60 22 Z" fill="${C.marigold}"/><path d="M60 32 Q66 44 60 50 Q54 44 60 32 Z" fill="${C.pink}"/>
-    <path d="M24 64 H96 Q90 92 60 92 Q30 92 24 64 Z" fill="${C.clay}"/><path d="M32 70 H88 Q82 86 60 86 Q38 86 32 70 Z" ${S()}/>
-    <circle cx="46" cy="76" r="3" fill="${C.marigold}"/><circle cx="60" cy="78" r="3" fill="${C.marigold}"/><circle cx="74" cy="76" r="3" fill="${C.marigold}"/>` },
-  mango: { bg: C.leaf, body: `
-    <path d="M62 30 Q96 30 92 66 Q88 98 58 96 Q28 94 32 66 Q36 46 62 30 Z" fill="${C.marigold}"/>
-    <path d="M60 40 Q84 42 82 66 Q80 86 58 86" ${S(C.ink)}/>
-    <path d="M62 30 Q66 14 80 12 Q78 28 62 30 Z" fill="${C.pale}"/><path d="M62 30 v-8" stroke="${C.clay}" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="46" cy="56" r="5" fill="${C.pink}"/>` },
-  rain: { bg: C.cream, body: `
-    <path d="M28 56 Q26 36 46 38 Q52 22 70 28 Q88 26 90 44 Q104 48 96 60 H34 Q24 60 28 56 Z" fill="${C.pale}"/>
-    <path d="M36 54 Q34 42 48 44 Q54 32 68 36 Q82 34 84 48" ${S(C.ink)}/>
-    <g fill="${C.ink}"><path d="M40 72 q4 8 0 10 q-4 -2 0 -10z"/><path d="M60 68 q4 8 0 10 q-4 -2 0 -10z"/><path d="M80 72 q4 8 0 10 q-4 -2 0 -10z"/>
-    <path d="M50 88 q4 8 0 10 q-4 -2 0 -10z"/><path d="M70 88 q4 8 0 10 q-4 -2 0 -10z"/></g>` },
-};
 
 const parser = new DOMParser();
 function parseSvg(markup) {
@@ -69,18 +13,13 @@ function parseSvg(markup) {
   return document.importNode(doc.documentElement, true);
 }
 
-// A cut-cloth picture with a stitched edge. Pictures are decoration: the
+// A painted picture with a stitched edge. Pictures are decoration: the
 // story text next to them is what screen readers read.
-Object.assign(PICTURES, choicePictures(C, S));
-
 export function picture(name) {
-  const p = PICTURES[name] || PICTURES.home;
-  return parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" class="art" aria-hidden="true" focusable="false">
-    <rect width="120" height="120" fill="${p.bg}"/>${p.body}
-    <rect x="5" y="5" width="110" height="110" rx="3" ${S(p.bg === C.cream || p.bg === C.pale ? C.ink : C.cream, 2)}/></svg>`);
+  return parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" class="art" aria-hidden="true" focusable="false">${scene(name)}</svg>`);
 }
 
-export const PICTURE_NAMES = Object.keys(PICTURES);
+export const PICTURE_NAMES = SCENE_NAMES;
 
 // Line icons, drawn to sit next to a word, never alone.
 const ICONS = {
@@ -106,6 +45,8 @@ const ICONS = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   unlink: '<path d="M9 15l-2 2a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0M15 9l2-2a3 3 0 0 1 4 4l-3 3a3 3 0 0 1-4 0M4 4l16 16"/>',
   wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path d="M3 3l18 18"/>',
+  words: '<path d="M4 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-5a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h5z"/>',
+  quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
 };
 

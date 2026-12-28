@@ -23,15 +23,17 @@
   --nav-h: 76px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --page: 760px;
+  --lift: 0 1px 2px rgba(58, 36, 18, .18), 0 8px 20px rgba(58, 36, 18, .13);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { font-size: 20px; -webkit-text-size-adjust: 100%; }
+html { background: var(--cream); font-size: 20px; -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--cream);
+  /* Handloom cloth: fine threads, and a warm light from above. */
+  background: radial-gradient(120% 420px at 50% 0, #fffdf6, transparent), repeating-linear-gradient(0deg, rgba(181, 101, 29, .035) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(181, 101, 29, .035) 0 1px, transparent 1px 4px), var(--cream);
   color: var(--ink);
   font-family: var(--body);
   font-size: 1rem;
@@ -66,9 +68,9 @@ svg { display: block; }
   background: var(--paper); cursor: pointer;
   touch-action: manipulation;
 }
-.btn-main { background: var(--marigold); box-shadow: 0 3px 0 var(--ink); }
+.btn-main { background: linear-gradient(#ffc53d, var(--marigold)); box-shadow: 0 3px 0 var(--ink), 0 8px 16px rgba(58, 36, 18, .18); }
 .btn-main:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-.btn-soft { background: var(--paper); }
+.btn-soft { background: linear-gradient(#fff, var(--paper)); box-shadow: 0 2px 6px rgba(58, 36, 18, .12); }
 .btn-quiet { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: 4px; font-weight: 600; }
 .btn-wide { width: 100%; }
 .btn:disabled { opacity: .55; cursor: default; }
@@ -87,8 +89,14 @@ svg { display: block; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--head); font-weight: 700; font-size: 1.15rem; margin-right: auto; min-width: 0; }
 .brand-mark { width: 30px; height: 30px; flex: none; }
 .brand-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lang-switch { padding: 8px 12px; min-width: 56px; text-decoration: none; }
-.lang-switch .icon { width: 22px; height: 22px; }
+.topbar { gap: 4px; }
+.top-btn { flex: none; flex-direction: column; gap: 2px; min-width: 64px; padding: 4px 6px; font-size: .9rem; text-decoration: none; }
+.top-btn .icon { width: 24px; height: 24px; }
+@media (max-width: 359px) {
+  .topbar { padding-left: 10px; padding-right: 6px; }
+  .brand { gap: 6px; font-size: .95rem; }
+  .brand-mark { width: 24px; height: 24px; }
+}
 
 .topnav { display: none; }
 .bottombar {
@@ -129,7 +137,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .quilt {
   list-style: none; margin: 0; padding: 10px;
   display: grid; grid-template-columns: repeat(2, 1fr);
-  background: var(--pink); border-radius: 6px;
+  background: var(--pink); border-radius: 6px; box-shadow: var(--lift);
   outline: 2px dashed var(--cream); outline-offset: -5px;
 }
 .patch { position: relative; border: 1px dashed var(--ink); }
@@ -165,6 +173,8 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .patch-plain.cloth-4 { background-color: var(--pink-l); }
 .patch-plain.cloth-0 { background-color: var(--pale-l); }
 .patch-empty .patch-btn { align-items: center; text-align: center; padding: 24px 16px; }
+.empty-scene { width: min(100%, 280px); }
+.empty-scene svg { border-radius: 8px; }
 .empty-pic { display: grid; place-items: center; width: 110px; height: 110px; border: 3px dashed var(--ink); border-radius: 50%; background: var(--marigold-l); }
 .empty-pic .icon { width: 48px; height: 48px; }
 
@@ -180,6 +190,32 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .message-art { width: 160px; margin-bottom: 8px; }
 .quiet-load { margin-top: 48px; }
 .note { padding: 10px 16px; background: var(--leaf-l); border: 2px dashed var(--ink); border-radius: var(--radius); font-weight: 600; }
+
+/* ---------- the next step, on home ---------- */
+.next-card { display: grid; grid-template-columns: 84px 1fr; gap: 10px 14px; align-items: center; margin-bottom: 20px; padding: 14px; background: var(--leaf-l); border: 2px dashed var(--ink); border-radius: var(--radius); box-shadow: var(--lift); }
+.next-pic svg { width: 100%; height: 100%; border-radius: 8px; }
+.next-card h2 { margin: 0 0 2px; font-size: 1.15rem; }
+.next-card p { display: grid; gap: 2px; margin: 0; line-height: 1.3; }
+.next-idea { font-weight: 700; }
+.next-card .btn { grid-column: 1 / -1; }
+
+/* ---------- walkthrough ---------- */
+dialog.tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); overflow: hidden; }
+dialog.tour::backdrop { background: transparent; }
+.tour-light { position: absolute; border: 4px solid var(--marigold); border-radius: 16px; box-shadow: 0 0 0 200vmax rgba(20, 34, 58, .68); transition: top 220ms ease-out, left 220ms ease-out, width 220ms ease-out, height 220ms ease-out; }
+.tour-bubble { position: absolute; left: 50%; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); padding: 8px 16px 16px; background: var(--paper); border: 3px solid var(--ink); border-radius: 18px; box-shadow: var(--lift); }
+.tour-head, .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+.tour-count { margin: 0; color: var(--ink-2); font-weight: 600; }
+.tour-skip { padding: 8px; }
+.tour-title { font-size: 1.35rem; margin: 0 0 4px; }
+.tour-text { font-size: 1.1rem; margin: 0 0 12px; }
+.tour-next { margin-left: auto; min-width: 128px; }
+
+@media (max-height: 620px) {
+  .tour-bubble { padding: 0 12px 8px; }
+  .tour-title { font-size: 1.2rem; margin: 0; }
+  .tour-text { font-size: 1rem; line-height: 1.35; margin: 0 0 6px; }
+}
 
 /* ---------- family ---------- */
 .family { display: grid; gap: 20px; max-width: 560px; }
@@ -249,12 +285,21 @@ fieldset.choices legend { width: 100%; }
 .lesson-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .lesson-close { padding-left: 4px; padding-right: 12px; }
 .lesson-progress { margin: 0 0 0 auto; font-size: 1rem; color: var(--ink-2); }
-.progress-stitch { flex-basis: 100%; height: 8px; border-bottom: 2px dashed var(--ink-2); position: relative; }
-.progress-stitch span { position: absolute; left: 0; bottom: -2px; height: 4px; background: var(--leaf); border-radius: 2px; }
+.sections { flex-basis: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.section {
+  display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; min-height: 64px; padding: 6px 4px;
+  font-family: var(--head); font-weight: 600; font-size: .95rem; line-height: 1.1; color: var(--ink);
+  background: var(--paper); border: 2px solid transparent; border-radius: 12px; cursor: pointer; touch-action: manipulation;
+}
+.section .icon { width: 24px; height: 24px; }
+.section[aria-current] { background: var(--marigold-l); border: 2px dashed var(--ink); font-weight: 700; }
+.section:disabled { color: var(--ink-2); background: transparent; cursor: default; }
+.section-bar { width: 80%; height: 5px; margin-top: 2px; background: var(--pale); border-radius: 3px; overflow: hidden; }
+.section-bar span { display: block; height: 100%; background: var(--leaf); }
 .lesson-body { display: grid; gap: 12px; justify-items: center; text-align: center; }
 .lesson-body .stack { width: 100%; max-width: 480px; }
 .big-pic { width: min(100%, 44vh, 420px); aspect-ratio: 1; }
-.big-pic svg { width: 100%; height: 100%; border-radius: 6px; }
+.big-pic svg { width: 100%; height: 100%; border-radius: 10px; box-shadow: var(--lift); }
 .lesson-title { font-size: 1.8rem; margin: 4px 0 0; }
 .story-text { font-size: 1.35rem; line-height: 1.55; max-width: 30ch; margin: 0; }
 .trans-text { font-size: 1.05rem; color: var(--ink-2); max-width: 36ch; margin: 0; }
@@ -291,7 +336,7 @@ fieldset.choices legend { width: 100%; }
 .lesson-nav .nav-next { margin-left: auto; flex-direction: row-reverse; }
 
 /* finish: the new patch is stitched into the quilt */
-.mini-quilt { display: grid; grid-template-columns: repeat(3, 1fr); width: min(100%, 300px); background: var(--pink); padding: 6px; outline: 2px dashed var(--cream); outline-offset: -4px; }
+.mini-quilt { box-shadow: var(--lift); display: grid; grid-template-columns: repeat(3, 1fr); width: min(100%, 300px); background: var(--pink); padding: 6px; outline: 2px dashed var(--cream); outline-offset: -4px; }
 .mq { aspect-ratio: 1; border: 1px dashed var(--ink); opacity: .9; }
 .mq svg { width: 100%; height: 100%; }
 .mq-new { opacity: 1; position: relative; outline: 4px dashed var(--gold); outline-offset: -4px; z-index: 1; }
@@ -385,6 +430,8 @@ dialog.sheet::backdrop { background: rgba(29, 53, 87, .55); }
 
 /* ---------- motion: short, only after a tap or a finished step ---------- */
 @keyframes stitch-in { from { transform: scale(.4) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes nudge { 50% { box-shadow: 0 3px 0 var(--ink), 0 0 0 10px rgba(242, 169, 0, .45); } }
+.nudge { animation: nudge 1.6s ease-in-out 1.2s 4; }
 @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .stitch-in { animation: stitch-in 520ms cubic-bezier(.2, .9, .3, 1.2) both; }
 dialog.sheet[open] { animation: sheet-up 240ms ease-out; }

@@ -21,6 +21,14 @@ The last screen gives the child one question to ask, read aloud, and a big
 **Call Nani** button. When the child has finished, the patch on the grandparent's
 phone shows an idea for tomorrow's story.
 
+A short walkthrough lights up the real buttons the first time a grandparent opens
+the home, recording and lesson screens. It can be skipped at any step, switched off
+in **Family**, and opened again with **Help**. In a lesson, the Story, Words, Quiz
+and Stars buttons jump between parts, and home shows one card with the next step.
+
+The pictures are detailed drawings made for this app, not photos and not made by an
+image model.
+
 Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 
 ## Sarvam AI tools used
@@ -163,8 +171,9 @@ No test makes a real Sarvam call.
 - `budget.js`: daily limits for Sarvam calls
 - `lesson.js`, `audio.js`: input checks (`cleanLesson`, `cleanAudio`)
 - `db.js`, `share-routes.js`: private share links
-- `public/`: vanilla JS app (`js/art.js` and `js/choice-art.js` have the quilt
-  pictures, `js/maker.js` the child's story maker, `js/voice.js` the page reader,
+- `public/`: vanilla JS app (`js/scenes.js` has the storybook pictures,
+  drawn as fixed SVG, `js/art.js` the icons, `js/guide.js` the walkthrough,
+  `js/maker.js` the child's story maker, `js/voice.js` the page reader,
   `js/call.js` the call button)
 - `chat.js`: one chat call, to check that the Sarvam key works
 

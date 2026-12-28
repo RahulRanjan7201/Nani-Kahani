@@ -46,7 +46,7 @@ export const putStory = (story) => tx('readwrite', (s) => s.put(story));
 export const deleteStory = (id) => tx('readwrite', (s) => s.delete(id));
 
 const SETTINGS_KEY = 'nani-kahani-settings';
-const DEFAULTS = { elder: 'nani', nickname: '', childLang: 'en-IN', uiLang: null, makeStory: true };
+const DEFAULTS = { elder: 'nani', nickname: '', childLang: 'en-IN', uiLang: null, makeStory: true, tips: true, toured: [] };
 
 export function getSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { return { ...DEFAULTS }; }

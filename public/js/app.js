@@ -7,6 +7,7 @@ import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
 import { callButton } from './call.js';
+import { hasTour, autoTour, startTour, refreshTour, resetTours } from './guide.js';
 
 const main = document.getElementById('main');
 const state = { settings: store.getSettings(), sharing: false, making: true, mode: 'grand', rerender: null, busy: false };
@@ -18,6 +19,8 @@ function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio
   document.body.dataset.screen = name;
   document.body.classList.toggle('no-nav', !nav || state.mode !== 'grand');
   document.getElementById('lang-switch').hidden = lockLang;
+  document.getElementById('help').hidden = !hasTour(name);
+  queueMicrotask(refreshTour); // the screen is drawn by then
   document.querySelectorAll('[data-nav]').forEach((a) => {
     if (a.dataset.nav === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -45,6 +48,7 @@ function buildChrome() {
     labelChrome();
     if (state.rerender) state.rerender();
   });
+  document.getElementById('help').addEventListener('click', () => startTour(document.body.dataset.screen));
   document.querySelectorAll('[data-nav]').forEach((a) => a.addEventListener('click', (e) => {
     e.preventDefault();
     const to = a.dataset.nav;
@@ -65,6 +69,7 @@ function labelChrome() {
   sw.querySelector('.btn-label').textContent = t('langSwitch');
   sw.setAttribute('aria-label', t('langSwitchLabel'));
   sw.setAttribute('lang', getLang() === 'hi' ? 'en' : 'hi');
+  document.querySelector('#help .btn-label').textContent = t('help');
   document.querySelector('.brand-name').textContent = t('app');
   document.title = t('app');
   document.querySelectorAll('[data-nav-label]').forEach((s) => { s.textContent = t(s.dataset.navLabel); });
@@ -181,6 +186,33 @@ function fillers(n) {
   return Array.from({ length: want }, (_, k) => el('li', { class: `patch patch-plain cloth-${(n + k + 1) % 5}`, 'aria-hidden': 'true' }));
 }
 
+// The one thing worth doing next, so nobody has to look for it: make a lesson
+// from a kept recording, send the newest story, or tell the next one.
+function nextCard(stories) {
+  const draft = stories.find((s) => s.draft);
+  const story = draft || stories[0];
+  if (!story) return null;
+  let art = 'boy';
+  let text;
+  let act;
+  if (draft) {
+    art = 'grandmother';
+    text = el('span', { text: t('step.draft') });
+    act = button(t('draft.make'), { kind: 'soft', iconName: 'next', onclick: () => makeLesson({ ...draft }) });
+  } else if (story.result) {
+    const idea = nextIdea(story);
+    text = [el('span', { text: story.nickname ? t('step.finishedBy', { name: story.nickname }) : t('step.finished') }), el('span', { class: 'next-idea', lang: idea.lang, text: idea.text })];
+    act = button(t('idea.tell'), { kind: 'soft', iconName: 'mic', onclick: () => showRecord({ idea }) });
+  } else if (!story.share && state.sharing) {
+    art = story.lesson.pages[0].picture;
+    text = el('span', { text: story.nickname ? t('step.sendTo', { name: story.nickname }) : t('step.send') });
+    act = button(t('send.button'), { kind: 'soft', iconName: 'send', onclick: () => openSend(story) });
+  } else return null;
+  return el('section', { class: 'next-card', 'aria-label': t('step.head') },
+    el('span', { class: 'next-pic' }, picture(art)),
+    el('div', { class: 'next-words' }, el('h2', { text: t('step.head') }), el('p', {}, text)), act);
+}
+
 async function showHome() {
   const root = screen('home', { rerender: showHome });
   root.append(el('section', { class: 'message quiet-load' }, el('p', { class: 'lead', text: t('home.loading') })));
@@ -196,13 +228,16 @@ async function showHome() {
       el('h1', { class: 'home-title', text: t('home.title') }),
       button(t('home.tell'), { kind: 'main', iconName: 'mic', cls: 'btn-wide', onclick: showRecord }),
       button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
+      nextCard(stories),
       el('ul', { class: 'quilt', role: 'list' },
         stories.length ? [...stories.map(patchFor), ...fillers(stories.length)] : el('li', { class: 'patch patch-empty' },
           el('button', { type: 'button', class: 'patch-btn', onclick: showRecord },
-            el('span', { class: 'patch-pic empty-pic' }, icon('mic')),
+            el('span', { class: 'patch-pic empty-scene' }, picture('moonlit_roof')),
             el('span', { class: 'patch-title', text: t('home.empty') }),
             el('span', { class: 'patch-status', text: t('home.emptyHint') }))))));
   focusHeading();
+  refreshTour();
+  autoTour('home');
   checkResults(stories);
 }
 
@@ -235,9 +270,9 @@ document.addEventListener('visibilitychange', () => {
 
 function showFamily() {
   const root = screen('family', { rerender: showFamily });
-  const s = state.settings;
+  const s = store.getSettings(); // the tour may have changed the tips setting
   const form = el('form', { class: 'family', novalidate: true });
-  const elderSet = el('fieldset', { class: 'choices' }, el('legend', { text: t('family.elder') }),
+  const elderSet = el('fieldset', { class: 'choices elder-set' }, el('legend', { text: t('family.elder') }),
     ...ELDERS.map((e) => el('label', { class: 'choice' },
       el('input', { type: 'radio', name: 'elder', value: e, checked: s.elder === e }), el('span', { text: elderName(e) }))));
   const nameInput = el('input', { id: 'f-name', name: 'nickname', type: 'text', maxlength: '24', autocomplete: 'off', value: s.nickname, 'aria-describedby': 'f-name-hint' });
@@ -256,13 +291,19 @@ function showFamily() {
     el('div', { class: 'field' },
       el('label', { class: 'choice choice-check' }, el('input', { type: 'checkbox', name: 'makeStory', checked: s.makeStory !== false, 'aria-describedby': 'f-make-hint' }), el('span', { text: t('family.make') })),
       el('p', { id: 'f-make-hint', class: 'hint', text: t('family.makeHint') })),
+    el('div', { class: 'field' },
+      el('label', { class: 'choice choice-check' }, el('input', { type: 'checkbox', name: 'tips', checked: s.tips !== false, 'aria-describedby': 'f-tips-hint' }), el('span', { text: t('family.tips') })),
+      el('p', { id: 'f-tips-hint', class: 'hint', text: t('family.tipsHint') })),
     button(t('family.save'), { kind: 'main', cls: 'btn-wide', type: 'submit' }));
   form.querySelector('button[type="submit"]')?.setAttribute('type', 'submit');
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const data = new FormData(form);
     const uiLang = data.get('uiLang') === 'hi' ? 'hi' : 'en';
+    const tips = data.get('tips') !== null;
+    if (tips && store.getSettings().tips === false) resetTours();
     state.settings = store.saveSettings({
+      tips,
       elder: ELDERS.includes(data.get('elder')) ? data.get('elder') : 'nani',
       nickname: String(data.get('nickname') || '').trim().slice(0, 24),
       childLang: LANGUAGE_CODES.includes(data.get('childLang')) ? data.get('childLang') : 'en-IN',
@@ -351,6 +392,7 @@ function showRecord({ idea } = {}) {
     big.classList.add('on');
     status.textContent = t('record.listening');
     document.getElementById('lang-switch').hidden = true;
+    document.getElementById('help').hidden = true;
   });
 
   function finished(out) {
@@ -363,6 +405,7 @@ function showRecord({ idea } = {}) {
   root.append(el('section', { class: 'record' },
     el('h1', { text: t('record.title') }), ideas, el('div', { class: 'rec-stage' }, big, timer, stitches), status, write, cancel));
   focusHeading();
+  autoTour('record');
 }
 
 // ---------- the app writes a story ----------
@@ -510,6 +553,9 @@ function openLesson(story, mode, opts = {}) {
   const L = story.lesson;
   const T = story.translation;
   const steps = [{ type: 'cover' }, ...L.pages.map((p, i) => ({ type: 'page', i })), ...L.words.map((w, i) => ({ type: 'word', i })), ...L.questions.map((q, i) => ({ type: 'question', i })), { type: 'finish' }];
+  // The four parts of a lesson, to jump between.
+  const parts = [['story', 'quilt', ['cover', 'page']], ['words', 'words', ['word']], ['quiz', 'quiz', ['question']], ['stars', 'star', ['finish']]]
+    .map(([id, iconName, types]) => ({ id, iconName, at: steps.flatMap((s, i) => (types.includes(s.type) ? [i] : [])) })).filter((p) => p.at.length);
   const spoken = new Map();
   const ls = { at: opts.at || 0, heard: new Set(), answers: L.questions.map(() => ({ tries: 0, done: false, right: false })), told: false, fresh: opts.fresh };
   const elder = () => elderName(story.elder);
@@ -548,8 +594,8 @@ function openLesson(story, mode, opts = {}) {
     const wrap = el('section', { class: `lesson lesson-${step.type}` });
     const top = el('div', { class: 'lesson-top' },
       mode === 'grand' || opts.fromHome || opts.leave ? button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick: opts.leave || showHome }) : null,
-      el('p', { class: 'lesson-progress', text: t('lesson.progress', { n: ls.at + 1, total: steps.length }) }),
-      el('div', { class: 'progress-stitch', 'aria-hidden': 'true' }, el('span', { style: `width:${((ls.at + 1) / steps.length) * 100}%` })));
+      el('p', { class: 'lesson-progress sr-only', text: t('lesson.progress', { n: ls.at + 1, total: steps.length }) }),
+      sections());
     const body = el('div', { class: 'lesson-body' });
     wrap.append(top, body);
     if (mode === 'made') top.after(madeLabel());
@@ -566,8 +612,27 @@ function openLesson(story, mode, opts = {}) {
     if (step.type === 'question') question(body, step.i, next);
     if (step.type === 'finish') finish(body);
 
+    // A small nudge for a child who has just opened the story.
+    if (step.type === 'cover' && mode !== 'grand' && mode !== 'made') next.classList.add('nudge');
+
     root.append(wrap, nav);
     focusHeading();
+    if (mode === 'grand') autoTour('lesson');
+  }
+
+  // Story, Words, Quiz, Stars: shows where we are, and a tap goes there. The
+  // quiz opens at the first open question, the stars once all are answered.
+  function sections() {
+    const open = ls.answers.findIndex((a) => !a.done);
+    return el('nav', { class: 'sections', 'aria-label': t('parts.label') }, parts.map((p) => {
+      const now = p.at.includes(ls.at);
+      const done = p.at.filter((i) => i <= ls.at).length / p.at.length;
+      const to = p.id === 'quiz' && open > 0 ? p.at[open] : p.at[0];
+      const b = el('button', { type: 'button', class: 'section', 'aria-current': now ? 'step' : null, disabled: p.id === 'stars' && open >= 0, onclick: () => { if (!now) go(to - ls.at); } },
+        icon(p.iconName), el('span', { class: 'section-name', text: t(`parts.${p.id}`) }),
+        el('span', { class: 'section-bar', 'aria-hidden': 'true' }, el('span', { style: `width:${done * 100}%` })));
+      return b;
+    }));
   }
 
   function go(d) {
@@ -587,7 +652,7 @@ function openLesson(story, mode, opts = {}) {
 
   function hearButton() {
     if (!story.recording || !story.recording.length) return null;
-    const b = button(t('lesson.listen', { elder: elder() }), { kind: 'soft', iconName: 'play', cls: 'btn-wide' });
+    const b = button(t('lesson.listen', { elder: elder() }), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-hear' });
     const playing = () => Boolean(player && player.kind === 'story');
     const update = () => {
       if (!b.isConnected && b.dataset.ready) { audioSubs.delete(update); return; }
@@ -672,7 +737,7 @@ function openLesson(story, mode, opts = {}) {
   function word(body, i) {
     const w = L.words[i];
     const heard = ls.heard.has(i);
-    const hear = button(heard ? t('lesson.heard') : t('lesson.hearIt'), { kind: 'soft', iconName: heard ? 'check' : 'speaker', cls: 'btn-wide' });
+    const hear = button(heard ? t('lesson.heard') : t('lesson.hearIt'), { kind: 'soft', iconName: heard ? 'check' : 'speaker', cls: 'btn-wide btn-word' });
     hear.addEventListener('click', async () => {
       hear.disabled = true;
       try {
@@ -732,7 +797,7 @@ function openLesson(story, mode, opts = {}) {
         else msg.textContent = t('lesson.wrong');
       }
       paint();
-      if (a.done) { body.querySelector('.say')?.remove(); next.disabled = false; next.focus(); }
+      if (a.done) { main.querySelector('.sections')?.replaceWith(sections()); body.querySelector('.say')?.remove(); next.disabled = false; next.focus(); }
     }
     paint();
     if (a.done) msg.textContent = a.right ? t('lesson.right') : t('lesson.reveal', { answer: q.choices[q.answer] });

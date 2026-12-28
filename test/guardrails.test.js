@@ -121,19 +121,33 @@ test('every choice on screen is known to the server, and has a name, a picture a
   const read = (f) => fs.readFileSync(path.join(pub, f), 'utf8');
   // Browser modules, read as text: Node would treat .js here as CommonJS.
   const load = (f) => import(`data:text/javascript,${encodeURIComponent(read(f))}`);
-  const { choicePictures } = await load('js/choice-art.js');
-  const pictures = { river: 1, ...choicePictures({}, () => '') };
+  const { SCENE_NAMES, scene } = await load('js/scenes.js');
+  // Every picture is drawn, and none falls back to another one's drawing.
+  const drawn = new Set(SCENE_NAMES.map((n) => scene(n).replace(/s\d+-/g, '')));
+  assert.equal(drawn.size, SCENE_NAMES.length);
+  for (const n of require('../lesson').PICTURES || []) assert.ok(SCENE_NAMES.includes(n), n);
   const i18n = read('js/i18n.js');
   const maker = read('js/maker.js');
   for (const [kind, list] of Object.entries(g.CHOICES)) {
     const line = maker.match(new RegExp(`${kind}: \\[(.*?)\\]`))[1];
     assert.deepEqual(line.match(/\w+/g), Object.keys(list));
     for (const id of Object.keys(list)) {
-      assert.ok(pictures[id], id);
+      assert.ok(SCENE_NAMES.includes(id), id);
       assert.equal(i18n.split(`'ch.${id}'`).length - 1, 2, id);
       for (const lang of ['en', 'hi']) assert.equal(read(`audio/choices/${lang}-${id}.wav`).slice(0, 4), 'RIFF');
     }
   }
+});
+
+test('English and Hindi have the same words, and every walkthrough tip has both', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/js', f), 'utf8');
+  const [, en, hi] = read('i18n.js').split(/const (?:en|hi) = \{/).map((part) => part.split('\n};')[0]);
+  const keys = (text) => [...text.matchAll(/(?:^|, |\n)\s*(?:'([\w.]+)'|(\w+)): ['"]/g)].map((m) => m[1] || m[2]).sort();
+  assert.ok(keys(en).length > 200);
+  assert.deepEqual(keys(hi), keys(en));
+  const tips = [...read('guide.js').matchAll(/\['[^']*', '(\w+)'\]/g)].map((m) => m[1]);
+  assert.ok(tips.length > 20);
+  for (const tip of tips) for (const key of [`tour.${tip}`, `tour.${tip}.text`]) assert.ok(keys(en).includes(key), key);
 });
 
 // ---------- what the model is told ----------
