@@ -500,6 +500,99 @@ async function maker(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Phase 4 checks: the question for a call, the number that never leaves the
+// phone, and tomorrow's idea on the finished patch.
+async function calling(browser, lang, { base, fake }) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const { elder, child, A, B, errors } = await phones(browser, lang, 'Aarav');
+  const a = (en, hi) => A.getByRole('button', { name: t(en, hi), exact: true });
+  const b = (en, hi) => B.getByRole('button', { name: t(en, hi), exact: true });
+  const sent = [];
+  B.on('request', (r) => sent.push(`${r.url()} ${r.postData() || ''}`));
+  await A.goto(base + '/');
+  await A.locator('.bottombar [data-nav="family"]').click();
+  await A.getByText(t('Dadi', 'दादी'), { exact: true }).click();
+  await A.getByRole('button', { name: t('Save', 'सहेजें') }).click();
+  await A.locator('.bottombar [data-nav="record"]').click();
+  await a('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await a('Write the story', 'कहानी लिखें').click();
+  await a('Send to child', 'बच्चे को भेजें').click();
+  await A.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  await A.getByRole('link', { name: t('Send on WhatsApp', 'WhatsApp पर भेजें') }).waitFor();
+  const link = await A.locator('#share-link').inputValue();
+  await A.keyboard.press('Escape');
+
+  const finishLesson = async () => {
+    while (!(await B.locator('.lesson-finish').count())) {
+      if (await B.locator('.lesson-question').count()) await B.locator('.answer').nth(Number((await B.locator('.lesson-question .eyebrow').innerText()).match(/\d/)[0]) - 1).click();
+      await B.locator('.nav-next').click();
+    }
+  };
+  const openAndFinish = async () => { await B.goto(link); await b('Open', 'खोलो').click(); await B.locator('.lesson-cover').waitFor(); await finishLesson(); };
+  await openAndFinish();
+  await B.getByRole('heading', { name: t('Ask Dadi:', 'दादी से पूछो:') }).waitFor();
+  await B.getByText(t('Who played with you under the tree?', 'पेड़ के नीचे आपके साथ कौन खेलता था?')).waitFor();
+  await snap(B, '70-call-question', lang);
+  const tts = fake.calls.tts;
+  await b('Hear the question', 'सवाल सुनो').click();
+  await b('Hear the question', 'सवाल सुनो').and(B.locator(':enabled')).waitFor();
+  if (fake.calls.tts !== tts + 1) errors.push('the question was not read aloud');
+  if (fake.last.tts.speaker) errors.push('the question was read in an elder voice');
+
+  // The first tap asks an adult for the number.
+  await b('Call Dadi', 'दादी को फ़ोन करो').click();
+  const field = B.getByLabel(t('Phone number of Dadi', 'दादी का फ़ोन नंबर'));
+  for (const bad of ['', '123', 'javascript:alert(1)', '98765 abcde']) {
+    await field.fill(bad);
+    await b('Save', 'सहेजें').click();
+    await B.getByText(t('Please check the number.', 'कृपया नंबर देखें।'), { exact: false }).waitFor();
+  }
+  await field.fill(t('+91 98765-43210', '+९१ ९८७६५ ४३२१०'));
+  if (await B.locator('#call-err').innerText()) errors.push('the number error stayed after typing');
+  await snap(B, '71-call-number', lang);
+  await b('Save', 'सहेजें').click();
+  const call = B.getByRole('link', { name: t('Call Dadi', 'दादी को फ़ोन करो') });
+  await call.waitFor();
+  if (await call.getAttribute('href') !== 'tel:+919876543210') errors.push('the call link is wrong');
+  await snap(B, '72-call-ready', lang);
+
+  // It is remembered on this phone.
+  await openAndFinish();
+  if (await call.getAttribute('href') !== 'tel:+919876543210') errors.push('the number was not remembered');
+  await b('Tell Dadi', 'दादी को बताओ').click();
+  await B.getByText(t('Done! Dadi will see your stars.', 'हो गया! तारे दादी को भेज दिए।')).waitFor();
+
+  // After an AI story the same button says something else.
+  await b('Make a story', 'कहानी बनाओ').click();
+  await b('Surprise me!', 'कोई भी चुनो!').click();
+  await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+  await finishLesson();
+  const tell = B.getByRole('link', { name: t('Tell Dadi this story', 'दादी को यह कहानी सुनाओ') });
+  if (await tell.getAttribute('href') !== 'tel:+919876543210') errors.push('no call link after the AI story');
+  if (await B.locator('.call-card').count()) errors.push('an AI story shows a question about a story from Dadi');
+  await snap(B, '73-tell-this-story', lang);
+  await b('Change the number', 'नंबर बदलें').click();
+  await b('Remove the number', 'नंबर हटाएँ').click();
+  await b('Tell Dadi this story', 'दादी को यह कहानी सुनाओ').waitFor();
+  if (await B.evaluate(() => JSON.stringify({ ...localStorage })).then((s) => s.includes('9876543210'))) errors.push('the removed number is still saved');
+  if (sent.some((r) => /9876543210|98765|९८७६५/.test(decodeURIComponent(r.replace(/%(?![0-9a-f]{2})/gi, ''))))) errors.push('THE PHONE NUMBER WAS SENT');
+
+  // The grandparent's finished patch has an idea for tomorrow.
+  await A.locator('.lesson-close').click();
+  const idea = t('A rainy day in your village', 'गाँव में बारिश का एक दिन');
+  await A.locator('.patch-finished').getByText(idea).waitFor();
+  await snap(A, '74-home-idea', lang);
+  await A.locator('.patch-finished .patch-btn').click();
+  await A.locator('.idea-card').getByText(idea).waitFor();
+  await snap(A, '75-lesson-idea', lang);
+  await a('Tell this story', 'यह कहानी सुनाएँ').click();
+  await A.locator('.ideas-next').getByText(idea).waitFor();
+  await snap(A, '76-record-idea', lang);
+  await elder.close();
+  await child.close();
+  return errors;
+}
+
 // Phase 1 checks: the sample without a key or database, cancelling a
 // recording, the nickname before the first send, and the daily limit.
 async function onePhone(browser, lang) {
@@ -624,6 +717,7 @@ async function nameAndLimit(browser, lang, limited) {
       written: [written, () => ({ shares: createMemoryShares() })],
       safety: [safety, () => ({ shares: createMemoryShares() })],
       maker: [maker, () => ({ shares: createMemoryShares() })],
+      call: [calling, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],
       name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 4, translate: 9, stt: 9, tts: 9 } }) })],
@@ -640,7 +734,7 @@ async function nameAndLimit(browser, lang, limited) {
   const unique = [...new Set(problems)];
   if (unique.length) { console.log(`\nLayout problems (${unique.length}):`); unique.forEach((p) => console.log('  ' + p)); }
   if (errors.length) { console.log(`\nJourney problems (${errors.length}):`); errors.forEach((e) => console.log('  ' + e)); }
-  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety and story maker checks passed in English and Hindi, with no layout problems.');
+  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker and calling checks passed in English and Hindi, with no layout problems.');
   if (SHOTS) console.log(`Screenshots: ${OUT}`);
   process.exit(unique.length || errors.length ? 1 : 0);
 })();

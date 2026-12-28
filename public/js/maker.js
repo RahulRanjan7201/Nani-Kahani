@@ -38,7 +38,7 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
     } catch { /* the picture and the word are still there */ }
   }
 
-  // `from`: { storyLang, childLang, shareId, back, backLabel }
+  // `from`: { storyLang, childLang, shareId, elder, back, backLabel }
   function open(from) {
     if (madeToday() >= PER_DAY) return resting(from);
     choose(from, {}, 0);
@@ -97,6 +97,7 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
       const story = {
         id: crypto.randomUUID(), createdAt: Date.now(), lesson: made.lesson, translation: made.translation,
         storyLang: made.storyLang, childLang: made.childLang, written: true, ready: made.ready === true, passes: made.passes,
+        forElder: from.elder || null, // whose name the call button shows, not who told it
       };
       if (!story.ready) { countOne(); await store.putMade(story).catch(() => {}); }
       if (mineTurn === turn) listen(story, from);
@@ -110,7 +111,7 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
     }
   }
 
-  const listen = (story, from) => openLesson(story, 'made', { another: () => open(from), leave: from.back, leaveLabel: from.backLabel });
+  const listen = (story, from) => openLesson(story, 'made', { another: () => open(from), leave: from.back, leaveLabel: from.backLabel, callElder: from.elder || story.forElder });
 
   // Enough for today, or making is off: old stories can still be heard.
   async function resting(from) {

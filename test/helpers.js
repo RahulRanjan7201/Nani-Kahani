@@ -31,13 +31,14 @@ const ENGLISH = {
   questions: [['What kind of tree was it?', ['Mango', 'Banana', 'Apple']], ['When did the children play?', ['In winter', 'In summer', 'In the rain']], ['What did Nani give in the evening?', ['Milk', 'Toys', 'Mangoes']]],
 };
 // The pretend model answers in Hindi, or in English when asked to.
-function pretendLesson(story, child) {
+function pretendLesson(story, child, extras) {
   const en = story === 'English';
   return {
     title: en ? ENGLISH.title : SAMPLE_LESSON.title,
     pages: SAMPLE_LESSON.pages.map((p, i) => ({ ...p, text: en ? ENGLISH.pages[i] : p.text })),
     words: SAMPLE_LESSON.words.map((w, i) => ({ word: en ? ENGLISH.words[i] : w.word, meaning: child === 'English' ? ENGLISH.words[i] : w.word })),
     questions: SAMPLE_LESSON.questions.map((q, i) => ({ q: en ? ENGLISH.questions[i][0] : q.q, choices: en ? ENGLISH.questions[i][1] : q.choices, answer: q.answer })),
+    ...(extras ? { ask: en ? 'Who played with you under the tree?' : 'पेड़ के नीचे आपके साथ कौन खेलता था?', idea: en ? 'A rainy day in your village' : 'गाँव में बारिश का एक दिन' } : {}),
   };
 }
 
@@ -90,7 +91,7 @@ function startFakeSarvam(opts = {}) {
         const r = next('chatReply');
         if (r) return reply(r);
         const system = body.messages[0].content;
-        return reply('```json\n' + JSON.stringify(pretendLesson(system.match(/short sentences in (\w+)/)[1], system.match(/short meaning in (\w+)/)[1])) + '\n```');
+        return reply('```json\n' + JSON.stringify(pretendLesson(system.match(/short sentences in (\w+)/)[1], system.match(/short meaning in (\w+)/)[1], system.includes('"ask"'))) + '\n```');
       }
       if (req.url === '/translate') {
         calls.translate++;

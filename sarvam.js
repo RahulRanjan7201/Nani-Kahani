@@ -14,6 +14,7 @@ const LANGUAGE_NAMES = {
 const VOICES = { nani: 'ishita', dadi: 'ishita', nana: 'shubh', dada: 'shubh' };
 const ELDER_WORDS = { nani: 'Nani (mother\'s mother)', dadi: 'Dadi (father\'s mother)', nana: 'Nana (mother\'s father)', dada: 'Dada (father\'s father)' };
 const LESSON_SHAPE = `{"title":string,"pages":[{"text":string,"picture":string}],"words":[{"word":string,"meaning":string}],"questions":[{"q":string,"choices":[string,string,string],"answer":number}]}`;
+const CALL_SHAPE = LESSON_SHAPE.replace(/}$/, ',"ask":string,"idea":string}');
 const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' };
 
 class SarvamError extends Error {
@@ -67,12 +68,22 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return { transcript: parts.join(' '), language };
   }
 
+  // Extra parts for stories that come from a grandparent.
+  function callRules(storyLang) {
+    const story = LANGUAGE_NAMES[storyLang] || 'Hindi';
+    return [
+      `"ask" is one gentle, open question in ${story} that the child can ask the grandparent on a phone call about this story or their own childhood. One short sentence. Do not use a name or say who is asked.`,
+      `"idea" is an idea in ${story}, at most 8 words, for the grandparent's next story from their own life. No name.`,
+    ];
+  }
+
   // Each of these asks the model once and returns whatever JSON came back.
   // guardrails.js decides if it may be shown.
   function makeLesson({ transcript, storyLang, childLang, elder }) {
     return askForLesson([
       `You turn a grandparent's spoken story into a short lesson for a child aged 4 to 8.`,
-      ...lessonRules(storyLang, childLang),
+      ...lessonRules(storyLang, childLang, CALL_SHAPE),
+      ...callRules(storyLang),
       `Keep the grandparent's own details if the rules allow them. The storyteller is the child's ${elder}.`,
     ], asData('What the grandparent said', transcript.slice(0, 4000)));
   }
@@ -84,7 +95,8 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return askForLesson([
       `Write a new, original short story for a child aged 4 to 8, told the way a loving ${who} tells a bedtime story:`,
       `warm and gentle, talking to the child (for example "Listen, my dear", said in the language of the story), everyday words, a small surprise and a happy ending.`,
-      ...lessonRules(storyLang, childLang),
+      ...lessonRules(storyLang, childLang, CALL_SHAPE),
+      ...callRules(storyLang),
     ], asData('Topic of the story', topic.slice(0, 80)));
   }
 
@@ -116,13 +128,13 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return readVerdict(content);
   }
 
-  function lessonRules(storyLang, childLang) {
+  function lessonRules(storyLang, childLang, shape = LESSON_SHAPE) {
     const story = LANGUAGE_NAMES[storyLang] || 'Hindi';
     const child = LANGUAGE_NAMES[childLang] || 'English';
     const letters = (lang) => `${SCRIPTS[lang] === 'Oriya' ? 'Odia' : SCRIPTS[lang]} letters`;
     return [
       `Reply with JSON only, no other text. Shape:`,
-      LESSON_SHAPE,
+      shape,
       `Rules: 3 to 5 pages, each 1 or 2 short sentences in ${story}, simple words, kind tone.`,
       `"picture" must be one of: ${PICTURES.join(', ')}. Pick the closest one.`,
       `Title, pages, words, questions and choices: only ${story}, in ${letters(storyLang)}. Do not mix in words or letters of another language.`,
@@ -161,6 +173,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     if (!from || !to || from === to) return null;
     const lines = [lesson.title, ...lesson.pages.map((p) => p.text)];
     for (const q of lesson.questions) lines.push(q.q, ...q.choices);
+    if (lesson.ask) lines.push(lesson.ask);
     const input = lines.map((l, i) => `[${i + 1}] ${l}`).join('\n');
     if (input.length > 2000) return null;
     await spend('translate');
@@ -177,6 +190,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
       pages: lesson.pages.map((p) => ({ text: back[i++], picture: p.picture })),
       words: lesson.words,
       questions: lesson.questions.map((q) => ({ q: back[i++], choices: q.choices.map(() => back[i++]), answer: q.answer })),
+      ...(lesson.ask ? { ask: back[i++] } : {}),
     };
     return cleanTranslation(t, lesson) || null;
   }

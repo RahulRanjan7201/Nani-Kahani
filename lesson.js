@@ -7,7 +7,7 @@ const PICTURES = ['home', 'tree', 'river', 'sun', 'moon', 'cow', 'bird', 'kite',
 const LANGUAGES = ['hi-IN', 'en-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN'];
 const ELDERS = ['nani', 'dadi', 'nana', 'dada'];
 
-const LIMITS = { title: 80, pages: 6, pageText: 300, words: 5, word: 30, meaning: 80, questions: 3, question: 150, choice: 60 };
+const LIMITS = { title: 80, pages: 6, pageText: 300, words: 5, word: 30, meaning: 80, questions: 3, question: 150, choice: 60, ask: 140, idea: 80 };
 
 // Accept only real strings. Numbers, objects and arrays (including MongoDB
 // operators like {"$ne": ""}) are rejected, not converted.
@@ -72,7 +72,16 @@ function cleanLesson(input) {
     questions.push({ q: text, choices, answer: q.answer });
   }
 
-  return { title, pages, words, questions };
+  // Optional: a question to ask on a call, and an idea for the next story.
+  const extras = {};
+  for (const key of ['ask', 'idea']) {
+    if (input[key] === undefined || input[key] === null || input[key] === '') continue;
+    const text = cleanText(input[key], LIMITS[key]);
+    if (!text) return null;
+    extras[key] = text;
+  }
+
+  return { title, pages, words, questions, ...extras };
 }
 
 // A translation must line up with the lesson it belongs to: same number of
@@ -85,6 +94,9 @@ function cleanTranslation(input, lesson) {
   for (let i = 0; i < t.questions.length; i++) {
     if (t.questions[i].answer !== lesson.questions[i].answer || t.questions[i].choices.length !== lesson.questions[i].choices.length) return undefined;
   }
+  // The idea is for the grandparent, so it is not translated.
+  delete t.idea;
+  if (Boolean(t.ask) !== Boolean(lesson.ask)) return undefined;
   t.pages.forEach((p, i) => { p.picture = lesson.pages[i].picture; });
   return t;
 }

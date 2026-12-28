@@ -250,6 +250,42 @@ test('a bad translation is left out, not shown', async (t) => {
   assert.equal(res.json.translation, null);
 });
 
+test('a call question and an idea come with a grandparent story, not with a child story', async (t) => {
+  const app = await startApp({ shares: createMemoryShares() });
+  t.after(app.close);
+  const made = (await app.api('POST', '/api/lesson', { transcript: 'एक पेड़ था', storyLang: 'hi-IN', childLang: 'en-IN', elder: 'dadi' })).json;
+  assert.equal(made.lesson.ask, 'पेड़ के नीचे आपके साथ कौन खेलता था?');
+  assert.equal(made.lesson.idea, 'गाँव में बारिश का एक दिन');
+  assert.match(made.translation.ask, /^EN line/);
+  assert.equal(made.translation.idea, undefined);
+  assert.equal(app.fake.calls.chat, 1); // no extra writing call
+  assert.match(app.fake.last.judge.messages[1].content, /"ask":.*"idea":/);
+  assert.equal((await app.api('POST', '/api/speak', { text: made.lesson.ask, lang: 'hi-IN', pass: made.passes.ask })).status, 200);
+  const sent = await app.api('POST', '/api/share', { ...made, passes: undefined, elder: 'dadi', nickname: '', recording: [piece()] });
+  assert.equal(sent.status, 201);
+  const open = (await app.api('GET', `/api/share/${sent.json.id}`)).json;
+  assert.equal(open.lesson.ask, made.lesson.ask);
+  assert.equal(open.passes.ask, made.passes.ask);
+
+  const child = (await app.api('POST', '/api/child-story', childBody())).json;
+  assert.equal(child.lesson.ask, undefined);
+  assert.equal(child.passes.ask, null);
+});
+
+test('a bad question or idea is left out without a second try', async (t) => {
+  for (const [ask, idea] of [['अपना पता 98765 43210 पर बताओ', 'एक बारिश का दिन'], ['What did you play?', 'बंदूक की कहानी'], ['<b>क्या?</b>', 'www.example.com']]) {
+    const app = await startApp();
+    app.fake.state.chatReply = JSON.stringify({ ...SAMPLE_LESSON, ask, idea });
+    const made = (await app.api('POST', '/api/write-story', topicBody('एक तोता'))).json;
+    assert.equal(made.ready, false);
+    assert.equal(made.lesson.ask, undefined, ask);
+    assert.equal(made.lesson.idea, idea === 'एक बारिश का दिन' ? idea : undefined);
+    assert.equal(app.fake.calls.chat, 1);
+    await app.close();
+  }
+  assert.equal(cleanLesson({ ...SAMPLE_LESSON, ask: { $ne: '' } }), null);
+});
+
 // ---------- only approved text can be spoken or sent ----------
 
 test('speak reads only approved text', async (t) => {

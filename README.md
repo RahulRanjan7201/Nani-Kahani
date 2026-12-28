@@ -17,6 +17,10 @@ At the end of a story the child can tap **Make a story**: three taps on pictures
 always labelled "Made by AI, computer voice". An adult can turn this off in
 **Family** before sending a link.
 
+The last screen gives the child one question to ask, read aloud, and a big
+**Call Nani** button. When the child has finished, the patch on the grandparent's
+phone shows an idea for tomorrow's story.
+
 Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 
 ## Sarvam AI tools used
@@ -104,6 +108,8 @@ Ready-made stories are in Hindi and English only. An adult should listen first.
   deletion can run late), or at once with **Stop sharing** or **Delete story**.
 - Stories a child makes stay on the child's device. Only the three picture choices,
   the languages and the link's id are sent. No voice is recorded for them.
+- The phone number for **Call Nani** is typed by an adult and kept only in the
+  child's browser. It is used in a `tel:` link and never sent to the server.
 - The link id is 128 random bits. A separate random owner key stays on the
   grandparent's phone; the server stores only its SHA-256 hash. Reading the
   result or deleting the share needs the owner key.
@@ -158,7 +164,8 @@ No test makes a real Sarvam call.
 - `lesson.js`, `audio.js`: input checks (`cleanLesson`, `cleanAudio`)
 - `db.js`, `share-routes.js`: private share links
 - `public/`: vanilla JS app (`js/art.js` and `js/choice-art.js` have the quilt
-  pictures, `js/maker.js` the child's story maker, `js/voice.js` the page reader)
+  pictures, `js/maker.js` the child's story maker, `js/voice.js` the page reader,
+  `js/call.js` the call button)
 - `chat.js`: one chat call, to check that the Sarvam key works
 
 Fonts: Baloo 2 and Mukta, SIL Open Font License (`public/fonts/LICENSE.txt`).
