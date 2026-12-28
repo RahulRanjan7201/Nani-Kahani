@@ -27,6 +27,7 @@ function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio
   });
   if (!keepAudio) stopAudio();
   hideToast();
+  document.querySelector('.topbar .lesson-close')?.remove();
   main.replaceChildren();
   window.scrollTo(0, 0);
   return main;
@@ -40,15 +41,46 @@ function focusHeading() {
   if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
 }
 
+// Close sits in the top bar, in place of the app's name on a phone: a whole
+// row more for the story.
+function closeButton(onclick) {
+  document.querySelector('.topbar .brand').after(button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick }));
+}
+
+// A word too long for its button gets smaller letters: it is never broken in
+// the middle, unless even 14px is too wide.
+function fitWord(e) {
+  e.style.fontSize = '';
+  e.classList.remove('break-word');
+  if (!e.offsetWidth || e.scrollWidth <= e.clientWidth) return;
+  let size = parseFloat(getComputedStyle(e).fontSize);
+  while (size > 14 && e.scrollWidth > e.clientWidth) { size -= 1; e.style.fontSize = `${size}px`; }
+  if (e.scrollWidth > e.clientWidth) e.classList.add('break-word');
+}
+
 // The bar at the bottom is taller in languages with long words. The page
 // keeps that much room free, so nothing hides behind it.
 function fitBar() {
+  document.querySelectorAll('.brand-name, .section-name, .lesson-nav .btn-label, .bottombar span').forEach(fitWord);
   const bar = [...document.querySelectorAll('.lesson-nav, .bottombar')].find((b) => b.offsetHeight);
   if (bar) document.documentElement.style.setProperty('--nav-h', `${Math.max(76, bar.offsetHeight)}px`);
+  document.documentElement.style.setProperty('--top-h', `${document.querySelector('.topbar').offsetHeight}px`);
+  moreBelow();
+}
+
+// When a lesson page is longer than the screen, a small arrow over the bottom
+// bar says so. It goes away at the end of the page.
+function moreBelow() {
+  const nav = main.querySelector('.lesson-nav');
+  if (!nav) return;
+  const left = document.scrollingElement.scrollHeight - window.innerHeight - window.scrollY;
+  nav.classList.toggle('more', left > 8);
 }
 
 function buildChrome() {
   addEventListener('resize', fitBar);
+  addEventListener('scroll', moreBelow, { passive: true });
+  new ResizeObserver(moreBelow).observe(main);
   document.fonts?.addEventListener?.('loadingdone', fitBar);
   const sw = document.getElementById('lang-switch');
   sw.addEventListener('click', pickLanguage);
@@ -645,8 +677,8 @@ function openLesson(story, mode, opts = {}) {
     const step = steps[ls.at];
     const root = screen(mode === 'grand' ? 'lesson' : 'child-lesson', { nav: false, rerender: render, keepAudio: true });
     const wrap = el('section', { class: `lesson lesson-${step.type}` });
+    if (mode === 'grand' || opts.fromHome || opts.leave) closeButton(opts.leave || showHome);
     const top = el('div', { class: 'lesson-top' },
-      mode === 'grand' || opts.fromHome || opts.leave ? button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick: opts.leave || showHome }) : null,
       el('p', { class: 'lesson-progress sr-only', text: t('lesson.progress', { n: ls.at + 1, total: steps.length }) }),
       sections());
     const body = el('div', { class: 'lesson-body' });
@@ -858,11 +890,12 @@ function openLesson(story, mode, opts = {}) {
         else msg.textContent = t('lesson.wrong');
       }
       paint();
-      if (a.done) { main.querySelector('.sections')?.replaceWith(sections()); body.querySelector('.say')?.remove(); next.disabled = false; next.focus(); }
+      if (a.done) { main.querySelector('.sections')?.replaceWith(sections()); body.querySelector('.say')?.remove(); next.disabled = false; next.focus({ preventScroll: true }); }
+      msg.scrollIntoView({ block: 'nearest' }); // the answer to a tap is always seen
     }
     paint();
     if (a.done) msg.textContent = a.right ? t('lesson.right') : t('lesson.reveal', { answer: q.choices[q.answer] });
-    put(body, stars, el('p', { class: 'eyebrow', text: t('lesson.question', { n: i + 1, total: L.questions.length }) }),
+    put(body, el('div', { class: 'quiz-head' }, el('p', { class: 'eyebrow', text: t('lesson.question', { n: i + 1, total: L.questions.length }) }), stars),
       el('h1', { class: 'question', lang: tag(story.storyLang), text: q.q }),
       tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: tq.q }) : null,
       list, msg);
@@ -1177,6 +1210,7 @@ async function madeHere(id) {
 
 function showGift(story, id, sample = null) {
   const root = screen('gift', { nav: false, rerender: () => showGift(story, id, sample) });
+  if (sample?.fromHome) closeButton(showHome);
   const patch = giftPatch(coverOf(story.lesson));
   const open = el('button', { type: 'button', class: 'btn btn-main btn-open' }, el('span', { class: 'btn-label', text: t('gift.open') }));
   open.addEventListener('click', () => {
@@ -1189,7 +1223,6 @@ function showGift(story, id, sample = null) {
     setTimeout(go, 620);
   });
   root.append(el('section', { class: 'gift' },
-    sample?.fromHome ? button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick: showHome }) : null,
     sample ? el('p', { class: 'patch-tag', text: t('sample.tag') }) : null,
     patch,
     el('h1', { class: 'gift-title', text: t(story.written ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),

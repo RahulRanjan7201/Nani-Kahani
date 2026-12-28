@@ -987,6 +987,72 @@ async function languages(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Small phones: the picture, the words and Listen fit over the bottom bar, or
+// the arrow says there is more. Tamil, Malayalam and Bengali have no menu yet,
+// so their long words here are for this test only.
+const LONG = {
+  ta: { text: 'பாட்டி சிறுமியாக இருந்தபோது மொட்டை மாடியில் பட்டம் விட்டார்.', word: 'பட்டம்', skip: 'தவிர்', next: 'அடுத்த பக்கம்', back: 'முந்தைய பக்கம்', listen: 'கேளுங்கள் · கணினிக் குரல்', part: 'கேள்விகள்' },
+  ml: { text: 'മുത്തശ്ശി കുട്ടിയായിരുന്നപ്പോൾ മേൽക്കൂരയിൽ നിന്ന് പട്ടം പറത്തിയിരുന്നു.', word: 'പട്ടം', skip: 'ഒഴിവാക്കുക', next: 'അടുത്തത്', back: 'തിരികെ പോകുക', listen: 'കേൾക്കുക · കമ്പ്യൂട്ടർ ശബ്ദം', part: 'ചോദ്യങ്ങൾ' },
+  bn: { text: 'দিদা যখন ছোট ছিলেন, তখন ছাদে ঘুড়ি ওড়াতেন।', word: 'ঘুড়ি', skip: 'বাদ দাও', next: 'পরের পাতা', back: 'আগের পাতা', listen: 'শোনো · কম্পিউটারের গলা', part: 'প্রশ্ন' },
+};
+async function small(browser, lang, { base }) {
+  const errors = [];
+  const cases = lang === 'en' ? ['en', 'ta', 'bn'] : ['hi', 'ml'];
+  for (const l of cases) for (const size of [100, 130]) {
+    const { ctx, P } = await onePhone(browser, l);
+    P.on('pageerror', (e) => errors.push(`${l} page error: ${e.message}`));
+    const L = LONG[l];
+    if (L) {
+      await P.route('**/i18n/index.json', (r) => r.fulfill({ json: { menus: ['en', l], unchecked: [l] } }));
+      await P.route(`**/i18n/${l}.json`, (r) => r.fulfill({ json: { 'lesson.next': L.next, 'lesson.back': L.back, 'sample.listen': L.listen, 'sample.skip': L.skip, 'parts.story': L.part, 'parts.words': L.part, 'parts.quiz': L.part, 'parts.stars': L.part, 'nav.quilt': L.part, 'nav.tell': L.next, 'nav.family': L.part } }));
+      await P.route('**/sample.json', async (r) => {
+        const s = await (await r.fetch()).json();
+        s.storyLang = `${l}-IN`;
+        s.lesson.title = L.word;
+        s.lesson.pages.forEach((p) => { p.text = L.text; });
+        s.lesson.words.forEach((w) => { w.word = L.word; });
+        s.lesson.questions.forEach((q) => { q.q = L.text; q.choices = [L.word, L.listen, L.next]; });
+        r.fulfill({ json: s });
+      });
+    }
+    const look = async (name) => {
+      for (const [width, height] of [[360, 640], [360, 740], [390, 844]]) {
+        await P.setViewportSize({ width, height });
+        await P.waitForTimeout(120);
+        const label = `small ${name} ${l} ${width}x${height} ${size}%`;
+        const bad = await P.evaluate(() => {
+          const nav = document.querySelector('.lesson-nav').getBoundingClientRect();
+          const over = [...document.querySelectorAll('.big-pic, .story-text, .btn-read, .answer')].filter((e) => e.getBoundingClientRect().bottom > nav.top + 1).map((e) => e.className);
+          const pic = document.querySelector('.big-pic svg')?.getBoundingClientRect();
+          const broken = [...document.querySelectorAll('.break-word')].filter((e) => e.offsetWidth).map((e) => e.textContent);
+          return { broken, over, more: document.querySelector('.lesson-nav').classList.contains('more'), squashed: pic && (Math.abs(pic.width - pic.height) > 2 || pic.height < 110) };
+        });
+        // At the normal size all must fit; with larger text the arrow may say more.
+        if (bad.over.length && (size === 100 && !L || !bad.more)) problems.push(`${label}: does not fit: ${bad.over.join(', ')}`);
+        if (bad.broken.length && !L) problems.push(`${label}: a word is broken: ${bad.broken.join(', ')}`);
+        if (bad.squashed) problems.push(`${label}: the picture is squashed`);
+        if (SHOTS && width === 360 && height === 640) await P.screenshot({ path: path.join(OUT, `${l}-99-small-${name}-${size}.png`) });
+        await audit(P, label);
+      }
+    };
+    await P.goto(base + '/sample');
+    await P.locator('.btn-open').waitFor();
+    if (size !== 100) await P.evaluate((s) => { document.documentElement.style.fontSize = `${1.25 * s}%`; }, size);
+    await P.locator('.btn-open').click();
+    await P.locator('.lesson-cover').waitFor();
+    await look('cover');
+    const go = async () => { await P.setViewportSize({ width: 390, height: 844 }); await P.locator('.nav-next').click(); };
+    for (let i = 1; i <= 4; i++) { await go(); await look(`page-${i}`); }
+    await go();
+    await look('word');
+    await P.locator('.nav-skip').click();
+    for (let i = 1; i <= 3; i++) { await look(`quiz-${i}`); await P.locator('.answer').nth(i - 1).click(); await go(); }
+    await look('stars');
+    await ctx.close();
+  }
+  return errors;
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
   const apps = [];
@@ -1008,6 +1074,7 @@ async function languages(browser, lang, { base, fake }) {
       install: [installing, () => ({ apiKey: '' })],
       languages: [languages, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
+      small: [small, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],
       name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 4, translate: 9, stt: 9, tts: 9 } }) })],
     };
