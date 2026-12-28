@@ -170,8 +170,9 @@ story is.
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
   they are: there is no login, and another voice clone could read it.
-- Voice cloning is a beta at Sarvam. It has been tested here only with a pretend server,
-  so how close a copy sounds is not known yet.
+- Voice cloning is a beta at Sarvam. One real four-page Hindi story was made and shared
+  on the live site, with a computer voice as the sample. No real person's voice has been
+  tried yet, so how close a copy sounds to a grandparent is not known.
 - "Call Nani" opens the phone's own dialler. The app cannot tell if a call was made.
 - No login. Stories live on one phone: clearing the browser deletes them.
 - The installed app still needs the internet to start.
