@@ -102,7 +102,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   const routes = [];
   const route = (method, pattern, handler, headers = {}) => routes.push({ method, pattern, handler, headers });
 
-  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled) }));
+  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready }));
 
   // Step 1 of making a lesson: "Hearing your story". Also used, with a
   // single short piece, to hear a child's spoken answer. Nothing is stored.
@@ -186,7 +186,8 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     if (body.share !== undefined) {
       if (typeof body.share !== 'string' || !shareRoutes) throw new HttpError(400, 'bad_request');
       limit(req, 'other');
-      await shareRoutes.live(body.share); // 404 for a wrong or ended link
+      const doc = await shareRoutes.live(body.share); // 404 for a wrong or ended link
+      if (doc.makeStory === false) throw new HttpError(403, 'making_off');
     }
     limit(req, 'sarvam');
     if (!allow(`child:${clientIp(req)}`, CHILD_DAILY.visitor, DAY_MS)) throw new HttpError(429, 'child_limit');

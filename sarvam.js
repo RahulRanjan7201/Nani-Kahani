@@ -195,7 +195,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return audio;
   }
 
-  return { transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLesson, speak };
+  return { ready: Boolean(apiKey), transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLesson, speak };
 }
 
 // Splits "[1] … [2] …" back into pieces, or null if any number is missing or

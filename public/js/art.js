@@ -1,3 +1,5 @@
+import { choicePictures } from './choice-art.js';
+
 // Sujani quilt pictures: flat cut-cloth shapes with running stitches.
 // These are fixed strings written here, never story text, and are parsed
 // as SVG (not innerHTML) so nothing from a story can become markup.
@@ -69,6 +71,8 @@ function parseSvg(markup) {
 
 // A cut-cloth picture with a stitched edge. Pictures are decoration: the
 // story text next to them is what screen readers read.
+Object.assign(PICTURES, choicePictures(C, S));
+
 export function picture(name) {
   const p = PICTURES[name] || PICTURES.home;
   return parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" class="art" aria-hidden="true" focusable="false">
@@ -95,6 +99,7 @@ const ICONS = {
   play: '<path d="M7 4l13 8-13 8z"/>',
   pen: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>',
   speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="4"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   unlink: '<path d="M9 15l-2 2a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0M15 9l2-2a3 3 0 0 1 4 4l-3 3a3 3 0 0 1-4 0M4 4l16 16"/>',

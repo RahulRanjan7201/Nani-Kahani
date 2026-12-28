@@ -78,7 +78,7 @@ test('pages get safety headers; unknown files are 404', async (t) => {
   assert.equal(home.headers.get('referrer-policy'), 'no-referrer');
   assert.equal((await app.api('GET', '/../server.js')).status, 404);
   assert.equal((await app.api('GET', '/%2e%2e/.env')).status, 404);
-  assert.equal((await app.api('GET', '/api/config')).json.sharing, false);
+  assert.deepEqual((await app.api('GET', '/api/config')).json, { sharing: false, making: true });
 });
 
 test('the sample story page opens', async (t) => {

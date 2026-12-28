@@ -99,6 +99,43 @@ test('child stories are limited per link and per visitor', async (t) => {
   assert.equal((await app.api('POST', '/api/child-story', childBody())).status, 200);
 });
 
+test('an adult can turn child stories off for a link', async (t) => {
+  const app = await startApp({ shares: createMemoryShares() });
+  t.after(app.close);
+  const base = { lesson: SAMPLE_LESSON, translation: null, storyLang: 'hi-IN', childLang: 'en-IN' };
+  const send = (extra) => app.api('POST', '/api/share', { ...base, elder: 'nani', nickname: '', recording: [piece()], seal: sealFor(base), ...extra });
+  const off = (await send({ makeStory: false })).json.id;
+  const on = (await send({})).json.id;
+  assert.equal((await app.api('GET', `/api/share/${off}`)).json.makeStory, false);
+  assert.equal((await app.api('GET', `/api/share/${on}`)).json.makeStory, true);
+  assert.equal((await app.api('POST', '/api/child-story', childBody({ share: off }))).json.error, 'making_off');
+  assert.equal(app.fake.calls.chat, 0);
+  assert.equal((await app.api('POST', '/api/child-story', childBody({ share: on }))).status, 200);
+  assert.equal((await send({ makeStory: 'no' })).status, 400);
+});
+
+test('every choice on screen is known to the server, and has a name, a picture and a sound', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const pub = path.join(__dirname, '../public');
+  const read = (f) => fs.readFileSync(path.join(pub, f), 'utf8');
+  // Browser modules, read as text: Node would treat .js here as CommonJS.
+  const load = (f) => import(`data:text/javascript,${encodeURIComponent(read(f))}`);
+  const { choicePictures } = await load('js/choice-art.js');
+  const pictures = { river: 1, ...choicePictures({}, () => '') };
+  const i18n = read('js/i18n.js');
+  const maker = read('js/maker.js');
+  for (const [kind, list] of Object.entries(g.CHOICES)) {
+    const line = maker.match(new RegExp(`${kind}: \\[(.*?)\\]`))[1];
+    assert.deepEqual(line.match(/\w+/g), Object.keys(list));
+    for (const id of Object.keys(list)) {
+      assert.ok(pictures[id], id);
+      assert.equal(i18n.split(`'ch.${id}'`).length - 1, 2, id);
+      for (const lang of ['en', 'hi']) assert.equal(read(`audio/choices/${lang}-${id}.wav`).slice(0, 4), 'RIFF');
+    }
+  }
+});
+
 // ---------- what the model is told ----------
 
 test('typed and spoken words stay out of the system prompt and cannot close the data block', async (t) => {

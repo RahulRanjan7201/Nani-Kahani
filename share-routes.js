@@ -59,6 +59,9 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     // A story the app wrote has no recording; every other story needs one.
     if (body.written !== undefined && typeof body.written !== 'boolean') throw new HttpError(400, 'bad_request');
     const written = body.written === true;
+    // The adult can turn "Make a story" off for the child who opens this link.
+    if (body.makeStory !== undefined && typeof body.makeStory !== 'boolean') throw new HttpError(400, 'bad_request');
+    const makeStory = body.makeStory !== false;
     if (body.ready !== undefined && typeof body.ready !== 'boolean') throw new HttpError(400, 'bad_request');
     const ready = body.ready === true;
     // Only stories this server made and checked, unchanged, can be sent.
@@ -77,7 +80,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     const expiresAt = new Date(createdAt.getTime() + SHARE_DAYS * 24 * 60 * 60 * 1000);
     await store(() => shares.insert({
       _id: id, ownerHash: hashKey(ownerKey), createdAt, expiresAt,
-      lesson, translation, storyLang, childLang, elder, nickname, written, ready,
+      lesson, translation, storyLang, childLang, elder, nickname, written, ready, makeStory,
       recording: audio.pieces.map((p) => ({ mime: p.mime, buf: p.buf })),
       result: null,
     }));
@@ -90,7 +93,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     const doc = await live(idFrom(match));
     return {
       lesson: doc.lesson, translation: doc.translation, storyLang: doc.storyLang, childLang: doc.childLang,
-      elder: doc.elder, nickname: doc.nickname, written: doc.written === true, ready: doc.ready === true, passes: sealer.passes(doc), expiresAt: doc.expiresAt.toISOString(),
+      elder: doc.elder, nickname: doc.nickname, written: doc.written === true, ready: doc.ready === true, passes: sealer.passes(doc), makeStory: doc.makeStory !== false, expiresAt: doc.expiresAt.toISOString(),
       recording: (doc.recording || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
     };
   }, PRIVATE);

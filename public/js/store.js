@@ -7,9 +7,18 @@ let dbPromise = null;
 function open() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('stories', { keyPath: 'id' });
-      req.onsuccess = () => resolve(req.result);
+      const req = indexedDB.open(DB_NAME, 2);
+      req.onupgradeneeded = () => {
+        // 'made': stories a child made here, kept apart from the family quilt.
+        for (const name of ['stories', 'made']) {
+          if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => {
+        // A newer version in another tab may upgrade: do not hold it up.
+        req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+        resolve(req.result);
+      };
       req.onerror = () => { dbPromise = null; reject(req.error); };
       req.onblocked = () => { dbPromise = null; reject(new Error('blocked')); };
     });
@@ -17,27 +26,27 @@ function open() {
   return dbPromise;
 }
 
-async function tx(mode, fn) {
+async function tx(mode, fn, name = 'stories') {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const t = db.transaction('stories', mode);
-    const out = fn(t.objectStore('stories'));
+    const t = db.transaction(name, mode);
+    const out = fn(t.objectStore(name));
     t.oncomplete = () => resolve(out && 'result' in out ? out.result : undefined);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error);
   });
 }
 
-export async function allStories() {
-  const list = await tx('readonly', (s) => s.getAll());
-  return (list || []).sort((a, b) => b.createdAt - a.createdAt);
-}
+const newestFirst = (list) => (list || []).sort((a, b) => b.createdAt - a.createdAt);
+export const allStories = async () => newestFirst(await tx('readonly', (s) => s.getAll()));
+export const allMade = async () => newestFirst(await tx('readonly', (s) => s.getAll(), 'made'));
+export const putMade = (story) => tx('readwrite', (s) => s.put(story), 'made');
 export const getStory = (id) => tx('readonly', (s) => s.get(id));
 export const putStory = (story) => tx('readwrite', (s) => s.put(story));
 export const deleteStory = (id) => tx('readwrite', (s) => s.delete(id));
 
 const SETTINGS_KEY = 'nani-kahani-settings';
-const DEFAULTS = { elder: 'nani', nickname: '', childLang: 'en-IN', uiLang: null };
+const DEFAULTS = { elder: 'nani', nickname: '', childLang: 'en-IN', uiLang: null, makeStory: true };
 
 export function getSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch { return { ...DEFAULTS }; }

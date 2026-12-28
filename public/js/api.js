@@ -44,6 +44,7 @@ export async function transcribe(recording, purpose = 'story') {
   return request('POST', '/api/transcribe', { audio: await pieces(recording), purpose });
 }
 export const makeLesson = (body) => request('POST', '/api/lesson', body);
+export const childStory = (body) => request('POST', '/api/child-story', body);
 export const writeStory = (body) => request('POST', '/api/write-story', body);
 // `pass` came with the story: the server reads aloud only text it approved.
 export const speak = (text, lang, elder, pass) => request('POST', '/api/speak', elder ? { text, lang, elder, pass } : { text, lang, pass });
@@ -55,10 +56,10 @@ export async function soundFile(path) {
   return res.blob();
 }
 
-export async function createShare(story) {
+export async function createShare(story, makeStory) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
-    elder: story.elder, nickname: story.nickname, seal: story.seal, ready: story.ready === true,
+    elder: story.elder, nickname: story.nickname, seal: story.seal, ready: story.ready === true, makeStory,
     ...(story.written ? { written: true } : { recording: await pieces(story.recording) }),
   });
 }

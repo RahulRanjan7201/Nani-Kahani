@@ -15,6 +15,10 @@ const { createMemoryShares } = require('../db');
 const { createBudget } = require('../budget');
 
 const SHOTS = process.argv.includes('--shots');
+// --only=maker,sample runs just those parts; --skip=maker runs the others.
+const listArg = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || '').split('=')[1]?.split(',');
+const ONLY = listArg('only');
+const SKIP = listArg('skip') || [];
 const WIDTHS = [320, 390, 768, 1280];
 const HEIGHT = { 320: 568, 390: 844, 768: 1024, 1280: 800 };
 const OUT = path.join(__dirname, 'shots');
@@ -30,7 +34,7 @@ async function audit(page, label) {
     for (const e of document.querySelectorAll('button, a.btn, input, select, .answer')) {
       if (!visible(e) || e.closest('.bottombar, .lesson-nav, dialog')) continue;
       const r = e.getBoundingClientRect();
-      if (r.height < 55.5 && !e.matches('input[type=radio]')) out.push(`small target ${Math.round(r.height)}px: ${(e.textContent || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 30)}`);
+      if (r.height < 55.5 && !(e.matches('input[type=radio], input[type=checkbox]') && e.closest('label')?.getBoundingClientRect().height >= 55.5)) out.push(`small target ${Math.round(r.height)}px: ${(e.textContent || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 30)}`);
       if (r.right > window.innerWidth + 1 || r.left < -1) out.push(`off screen: ${(e.textContent || e.tagName).trim().slice(0, 30)}`);
     }
     // At the very bottom of the page nothing may hide behind a fixed bar.
@@ -378,6 +382,124 @@ async function safety(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Phase 3 checks: a child makes a story from pictures and listens to it.
+async function maker(browser, lang, { base, fake }) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const { elder, child, A, B, errors } = await phones(browser, lang, 'Aarav');
+  const on = (P) => (en, hi) => P.getByRole('button', { name: t(en, hi), exact: true });
+  const a = on(A);
+  const b = on(B);
+  // The adult writes and sends two stories: one with making on, one with it off.
+  const sendOne = async () => {
+    await A.goto(base + '/');
+    await A.locator('.home .btn-main').click();
+    await a('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+    await a('Write the story', 'कहानी लिखें').click();
+    await a('Send to child', 'बच्चे को भेजें').click();
+    await A.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+    await A.getByRole('link', { name: t('Send on WhatsApp', 'WhatsApp पर भेजें') }).waitFor();
+    return A.locator('#share-link').inputValue();
+  };
+  const link = await sendOne();
+  await A.goto(base + '/');
+  await A.locator('.bottombar [data-nav="family"]').click();
+  await A.getByLabel(t('Let the child make AI stories', 'बच्चा AI से कहानी बना सके')).uncheck();
+  await snap(A, '50-family-switch', lang);
+  await A.getByRole('button', { name: t('Save', 'सहेजें') }).click();
+  const offLink = await sendOne();
+
+  // To the end of a lesson, tapping the right answers.
+  const finishLesson = async (P) => {
+    while (!(await P.locator('.lesson-finish').count())) {
+      if (await P.locator('.lesson-question').count()) await P.locator('.answer').nth(Number((await P.locator('.lesson-question .eyebrow').innerText()).match(/\d/)[0]) - 1).click();
+      await P.locator('.nav-next').click();
+    }
+  };
+  await B.goto(offLink);
+  await b('Open', 'खोलो').click();
+  await B.locator('.lesson-cover').waitFor();
+  await finishLesson(B);
+  if (await b('Make a story', 'कहानी बनाओ').count()) errors.push('making was turned off but is still offered');
+
+  await B.goto(link);
+  await b('Open', 'खोलो').click();
+  await B.locator('.lesson-cover').waitFor();
+  await finishLesson(B);
+  await snap(B, '51-finish-make', lang);
+  await b('Make a story', 'कहानी बनाओ').click();
+  const next = B.locator('.nav-next');
+  if (await next.isEnabled()) errors.push('could go on without choosing');
+  const sound = B.waitForResponse((r) => r.url().includes(`/audio/choices/${lang}-elephant.wav`));
+  await B.locator('[data-id="elephant"]').click();
+  if (!(await sound).ok()) errors.push('no sound for the elephant');
+  await snap(B, '52-maker-who', lang);
+  await next.click();
+  await B.locator('[data-id="moonlit_roof"]').click();
+  await snap(B, '53-maker-where', lang);
+  await next.click();
+  await B.locator('[data-id="festival"]').click();
+  await snap(B, '54-maker-what', lang);
+  if (await B.locator('input, textarea, select').count()) errors.push('a child screen has a typing field');
+  fake.state.delay = 1500;
+  await next.click();
+  await B.locator('.stitching').waitFor();
+  await snap(B, '55-maker-wait', lang);
+  await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+  fake.state.delay = 0;
+  if (!/gentle elephant.*moonlit roof.*festival/.test(fake.last.chat.messages[1].content)) errors.push('the choices did not reach the model');
+  const label = B.getByText(t('Made by AI, computer voice', 'AI ने बनाई, कंप्यूटर की आवाज़'));
+  await label.waitFor();
+  await snap(B, '56-made-cover', lang);
+
+  // The whole story: pages turn by themselves, one sound ahead at most.
+  fake.state.soundMs = 1500;
+  const tts = fake.calls.tts;
+  await b('Listen to the whole story', 'पूरी कहानी सुनो').click();
+  await b('Pause', 'रुको').waitFor();
+  await B.waitForTimeout(500);
+  if (fake.calls.tts !== tts + 2) errors.push(`first page asked for ${fake.calls.tts - tts} sounds, not 2`);
+  if (fake.last.tts.speaker) errors.push('a child story used an elder voice');
+  await b('Pause', 'रुको').click();
+  await b('Play', 'सुनो').waitFor();
+  const step = () => B.locator('.lesson-progress').innerText();
+  const at = await step();
+  await snap(B, '57-listen-page', lang);
+  await B.waitForTimeout(1700);
+  if (await step() !== at) errors.push('the page turned while paused');
+  await b('Play', 'सुनो').click();
+  await B.waitForFunction((was) => document.querySelector('.lesson-progress').textContent !== was, at, { timeout: 8000 });
+  await label.waitFor();
+  await B.waitForFunction(() => /4/.test(document.querySelector('.lesson-progress').textContent.replace(/\D*(\d+).*/s, '$1')), null, { timeout: 9000 });
+  await b('Play', 'सुनो').waitFor({ timeout: 8000 }); // stops by itself on the last page
+  if (fake.calls.tts !== tts + 3) errors.push(`three pages cost ${fake.calls.tts - tts} sounds`);
+  await finishLesson(B);
+  await snap(B, '58-made-finish', lang);
+
+  // Two more by "Surprise me", then that is enough for today.
+  for (let n = 0; n < 2; n++) {
+    await b('Make another story', 'एक और कहानी बनाओ').click();
+    await b('Surprise me!', 'कोई भी चुनो!').click();
+    await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+    await finishLesson(B);
+  }
+  const chats = fake.calls.chat;
+  await b('Make another story', 'एक और कहानी बनाओ').click();
+  await B.getByText(t('No new stories right now.', 'अभी नई कहानी नहीं बनेगी।')).waitFor();
+  if (fake.calls.chat !== chats) errors.push('a fourth story was made');
+  await snap(B, '59-maker-rest', lang);
+  await b('My stories', 'मेरी कहानियाँ').click();
+  await B.locator('.patch-btn').first().waitFor();
+  if (await B.locator('.patch-btn').count() !== 3) errors.push('expected three stories to replay');
+  await snap(B, '60-my-stories', lang);
+  await B.locator('.patch-btn').first().click();
+  await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+  await b('Close', 'बंद करें').click();
+  await b('Tell Nani', 'नानी को बताओ').waitFor(); // back where the child came from
+  await elder.close();
+  await child.close();
+  return errors;
+}
+
 // Phase 1 checks: the sample without a key or database, cancelling a
 // recording, the nickname before the first send, and the daily limit.
 async function onePhone(browser, lang) {
@@ -413,6 +535,7 @@ async function sampleStory(browser, lang, bare) {
   if (await btn('Say it', 'बोलकर बताओ').count()) errors.push('sample offers a spoken answer, which needs a key');
   for (const k of [0, 1, 2]) { await P.locator('.answer').nth(k).click(); await next(); }
   await P.getByText(t('Now tell one of your own!', 'अब अपनी कहानी सुनाइए!'), { exact: false }).waitFor();
+  if (await btn('Make a story', 'कहानी बनाओ').count()) errors.push('making is offered without a key');
   await snap(P, '31-sample-finish', lang);
   await btn('Go to quilt', 'रज़ाई पर जाएँ').click();
   await P.locator('.quilt').waitFor();
@@ -500,11 +623,12 @@ async function nameAndLimit(browser, lang, limited) {
       journey: [journey, () => ({ shares: createMemoryShares() })],
       written: [written, () => ({ shares: createMemoryShares() })],
       safety: [safety, () => ({ shares: createMemoryShares() })],
+      maker: [maker, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
       cancel: [cancelling, () => ({ apiKey: '' })],
       name: [nameAndLimit, () => ({ shares: createMemoryShares(), budget: createBudget({ limits: { chat: 4, translate: 9, stt: 9, tts: 9 } }) })],
     };
-    const jobs = ['en', 'hi'].flatMap((lang) => Object.entries(parts).map(([name, [run, opts]]) => () =>
+    const jobs = ['en', 'hi'].flatMap((lang) => Object.entries(parts).filter(([name]) => (!ONLY || ONLY.includes(name)) && !SKIP.includes(name)).map(([name, [run, opts]]) => () =>
       guard(`${lang} ${name}`, async () => run(await launch(), lang, await open(opts())))));
     // Side by side, but no more browsers at once than the computer can carry.
     const workers = Math.max(2, Math.min(jobs.length, Math.floor(os.availableParallelism() / 2)));
@@ -516,7 +640,7 @@ async function nameAndLimit(browser, lang, limited) {
   const unique = [...new Set(problems)];
   if (unique.length) { console.log(`\nLayout problems (${unique.length}):`); unique.forEach((p) => console.log('  ' + p)); }
   if (errors.length) { console.log(`\nJourney problems (${errors.length}):`); errors.forEach((e) => console.log('  ' + e)); }
-  if (!unique.length && !errors.length) console.log('Two-phone journey, basics and safety checks passed in English and Hindi, with no layout problems.');
+  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety and story maker checks passed in English and Hindi, with no layout problems.');
   if (SHOTS) console.log(`Screenshots: ${OUT}`);
   process.exit(unique.length || errors.length ? 1 : 0);
 })();

@@ -2,7 +2,8 @@
 // Shared rules for what a lesson may contain. Everything that reaches the
 // browser or the database goes through cleanLesson first.
 
-const PICTURES = ['home', 'tree', 'river', 'sun', 'moon', 'cow', 'bird', 'kite', 'food', 'diya', 'mango', 'rain'];
+const PICTURES = ['home', 'tree', 'river', 'sun', 'moon', 'cow', 'bird', 'kite', 'food', 'diya', 'mango', 'rain',
+  'elephant', 'parrot', 'girl', 'boy', 'grandmother', 'cloud', 'village', 'train', 'mango_garden', 'fair', 'moonlit_roof'];
 const LANGUAGES = ['hi-IN', 'en-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN'];
 const ELDERS = ['nani', 'dadi', 'nana', 'dada'];
 

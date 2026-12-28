@@ -12,6 +12,11 @@ and the app writes a short story the way a grandparent tells it, then reads each
 page in a computer voice. These stories are always labelled "Written by the app ·
 computer voice", so a child never mistakes it for their grandparent's real voice.
 
+At the end of a story the child can tap **Make a story**: three taps on pictures
+(who, where, what happens) and AI writes a new one, read aloud page by page. It is
+always labelled "Made by AI, computer voice". An adult can turn this off in
+**Family** before sending a link.
+
 Built for the Sarvam Year-End Hackathon 2026, track "Call Family More".
 
 ## Sarvam AI tools used
@@ -97,6 +102,8 @@ Ready-made stories are in Hindi and English only. An adult should listen first.
   the child's nickname and the recording (a written story has none). It is deleted 7 days after sending
   (MongoDB TTL index; the server also checks the time itself, because TTL
   deletion can run late), or at once with **Stop sharing** or **Delete story**.
+- Stories a child makes stay on the child's device. Only the three picture choices,
+  the languages and the link's id are sent. No voice is recorded for them.
 - The link id is 128 random bits. A separate random owner key stays on the
   grandparent's phone; the server stores only its SHA-256 hash. Reading the
   result or deleting the share needs the owner key.
@@ -121,7 +128,9 @@ Ready-made stories are in Hindi and English only. An adult should listen first.
   it is set, otherwise in memory, where a restart sets them back to zero.
 - With `TRUST_PROXY=1` the visitor's address comes from `X-Forwarded-For`, which a
   visitor may be able to fake. The daily limits hold either way.
-- Stories from a child's choices, per day: 6 per link and 12 per visitor.
+- Stories from a child's choices, per day: 3 per device, 6 per link and 12 per visitor.
+  The device limit is kept in the browser, so clearing it starts again; the others
+  are on the server.
 - A spoken answer: one piece, up to 1 MB.
 - Story languages: the 11 that Sarvam supports. The app's own words: Hindi and English.
 - No login. Stories are on one phone: clearing the browser deletes them.
@@ -133,7 +142,8 @@ npm test               # server tests, with a pretend Sarvam server and an in-me
 npx playwright install chromium   # once
 npm run e2e            # two browser profiles: make, send, open, finish, see the result; an app-written story;
                        # the sample without a key; cancelling a recording; the daily limit;
-                       # refused ideas, ready-made stories and kept recordings
+                       # refused ideas, ready-made stories, kept recordings
+                       # and the child's story maker
 npm run e2e -- --shots # also screenshots at 320, 390, 768 and 1280 px, English and Hindi
 ```
 
@@ -147,7 +157,8 @@ No test makes a real Sarvam call.
 - `budget.js`: daily limits for Sarvam calls
 - `lesson.js`, `audio.js`: input checks (`cleanLesson`, `cleanAudio`)
 - `db.js`, `share-routes.js`: private share links
-- `public/`: vanilla JS app (`js/art.js` has the quilt pictures)
+- `public/`: vanilla JS app (`js/art.js` and `js/choice-art.js` have the quilt
+  pictures, `js/maker.js` the child's story maker, `js/voice.js` the page reader)
 - `chat.js`: one chat call, to check that the Sarvam key works
 
 Fonts: Baloo 2 and Mukta, SIL Open Font License (`public/fonts/LICENSE.txt`).

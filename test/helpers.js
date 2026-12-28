@@ -47,6 +47,15 @@ const sealer = createSealer(SECRET);
 const sealFor = (story) => sealer.seal({ translation: null, ...story, lesson: cleanLesson(story.lesson) });
 const passFor = (text, lang) => sealer.passes({ storyLang: lang, lesson: { pages: [{ text }], words: [] } }).pages[0];
 
+// Half a second of real, silent sound, so browsers can play it.
+function wav(ms = 500) {
+  const n = 8 * ms;
+  const b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF'); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  return b;
+}
+
 function webm(size = 64) {
   const b = Buffer.alloc(size, 7);
   b.writeUInt32BE(0x1a45dfa3, 0);
@@ -89,7 +98,7 @@ function startFakeSarvam(opts = {}) {
         const { input, target_language_code: to } = JSON.parse(Buffer.concat(chunks).toString());
         return ok({ translated_text: input.split('\n').map((l, i) => `${i === 2 ? ' ' : '\n'}${l.match(/^\[\d+\]/)[0]} ${state.translated || (to === 'en-IN' ? `EN line ${i}` : `हिंदी वाक्य ${i}`)}`).join(''), source_language_code: 'hi-IN' });
       }
-      if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); return ok({ audios: [Buffer.from('RIFF0000WAVE').toString('base64')] }); }
+      if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); return ok({ audios: [wav(state.soundMs).toString('base64')] }); }
       res.writeHead(404); res.end('{}');
     });
   });
