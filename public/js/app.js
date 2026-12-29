@@ -8,6 +8,7 @@ import { whichAnswer } from './heard.js';
 import { createReader, silence } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
+import { showReel } from './videos.js';
 import { chime, sparkle, placeSound, hush, confetti } from './play.js';
 import { createStage, lively } from './stage.js';
 import { wordPicture } from './word-art.js';
@@ -297,6 +298,7 @@ async function showHome() {
       stories.some((s) => !s.draft) ? null : el('p', { class: 'lead home-pitch', text: t('home.pitch') }),
       button(t('home.tell'), { kind: 'main', iconName: 'mic', cls: 'btn-wide', onclick: showRecord }),
       button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
+      videosButton(showHome),
       nextCard(stories),
       installCard(),
       el('ul', { class: 'quilt', role: 'list' },
@@ -1154,6 +1156,7 @@ function openLesson(story, mode, opts = {}) {
       }
       actions.append(msg);
       if (state.making && story.makeStory !== false) actions.append(maker.makeButton({ storyLang: story.storyLang, childLang: story.childLang, shareId: opts.shareId, elder: story.elder, back: render, backLabel: 'maker.backStory' }));
+      actions.append(videosButton(render));
     } else if (mode === 'made') {
       if (opts.callElder) actions.append(callButton(opts.callElder, 'call.tellStory'));
       actions.append(button(t('maker.another'), { kind: 'soft', iconName: 'star', cls: 'btn-wide', onclick: opts.another }),
@@ -1437,6 +1440,39 @@ async function openSample({ fromHome = false } = {}) {
   }
 }
 
+// ---------- story videos ----------
+
+const videosButton = (back) => button(t('video.open'), { kind: 'soft', iconName: 'video', cls: 'btn-wide btn-videos', onclick: () => openVideos(back) });
+
+// Our own checked stories, and those this child made on this phone. The made
+// ones passed the same safety checks, and the server reads aloud only those.
+async function openVideos(back) {
+  if (!back) state.mode = 'child';
+  try {
+    const [own, made] = await Promise.all([fetch('/videos.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('missing'); return r.json(); }), store.allMade().catch(() => []), loadConfig()]);
+    const videos = [
+      ...own.videos.map((v) => ({ title: v.title, under: v.titleEn, cover: v.cover, lang: 'hi-IN', underLang: 'en-IN', pages: v.pages.map((p) => ({ text: p.hi, under: p.en, picture: p.picture, play: p.play, audio: p.audio })) })),
+      ...made.slice(0, 5).map((s) => ({ made: s, title: s.lesson.title, under: s.translation?.title, lang: s.storyLang, underLang: s.childLang, pages: s.lesson.pages.map((p, i) => ({ text: p.text, under: s.translation?.pages[i].text, picture: p.picture, play: p.play })) })),
+    ];
+    const root = screen('videos', { nav: false, rerender: () => openVideos(back) });
+    if (back) closeButton(back);
+    showReel(root, videos, {
+      claim: (h) => { if (player !== h) { stopAudio(); player = h; } hush(); },
+      label: (v) => (v.made ? madeLabel() : writtenLabel(true)),
+      sound: async (v, i) => {
+        if (v.pages[i].audio) return api.soundFile(v.pages[i].audio);
+        if (!v.made) return null;
+        const s = v.made;
+        return api.base64ToBlob((await api.speak(s.voice ? s.voice.pages[i] : s.lesson.pages[i].text, s.voice ? 'hi-IN' : s.storyLang, undefined, s.passes?.pages[i])).audio, 'audio/wav');
+      },
+      ending: () => el('div', { class: 'message' }, el('div', { class: 'message-art' }, picture('moonlit_roof')), el('h2', { text: t('video.end') }), el('p', { class: 'lead', text: t('video.endHelp') }),
+        state.making ? maker.makeButton({ storyLang: storyCode(), childLang: storyCode(), elder: null, back: () => openVideos(back), backLabel: 'lesson.back' }) : null),
+    });
+  } catch {
+    messageScreen({ name: 'videos', iconName: 'wifi', title: 'gift.offline', help: 'err.offlineHelp', actionLabel: 'action.tryAgain', action: () => openVideos(back), ...(back ? { secondLabel: 'lesson.close', second: back } : {}) });
+  }
+}
+
 // ---------- start ----------
 
 let config = null;
@@ -1463,6 +1499,7 @@ async function boot() {
     return openGift(decodeURIComponent(m[1]));
   }
   if (location.pathname === '/sample') { document.body.classList.add('child-phone'); return openSample(); }
+  if (location.pathname === '/videos') { document.body.classList.add('child-phone'); return openVideos(); }
   showHome();
   countVisit();
   await asked;

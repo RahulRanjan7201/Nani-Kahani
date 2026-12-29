@@ -548,6 +548,36 @@ dialog.sheet[open] { animation: sheet-up 240ms ease-out; }
 @keyframes hey { 25% { transform: scale(.95); } 60% { transform: scale(1.04) rotate(1deg); } }
 .stage.hey, .word-patch.hey .word-pic { animation: hey 420ms ease-out; }
 
+/* ---------- story videos: one per screen, swipe for the next ---------- */
+body[data-screen="videos"] main { padding: 0; max-width: none; }
+body[data-screen="videos"] { overflow: hidden; }
+.reel { height: calc(100dvh - var(--top-h) - 84px - var(--safe-b)); overflow-y: scroll; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; outline: none; }
+.reel::-webkit-scrollbar { display: none; }
+.clip { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 16px; text-align: center; overflow: hidden; }
+.clip > * { flex: none; }
+.clip-bars { display: flex; gap: 5px; width: 100%; max-width: 480px; }
+.clip-bars > span { flex: 1; height: 6px; border-radius: 3px; background: var(--sky, #cfe3f2); overflow: hidden; }
+.clip-bars span span { display: block; width: 0; height: 100%; background: var(--marigold); }
+.clip .clip-pic { flex: 1 1 0; min-height: 110px; max-height: min(560px, calc(100vw - 32px)); width: 100%; margin: auto 0; display: flex; justify-content: center; position: relative; cursor: pointer; }
+.clip-pic .stage { height: 100%; max-width: 100%; }
+.clip-pic svg.art { height: 100%; width: auto; max-width: 100%; aspect-ratio: 1; border-radius: 14px; box-shadow: var(--lift); }
+.clip-pic .stage { width: auto; aspect-ratio: auto; display: flex; justify-content: center; }
+.clip-play { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: var(--marigold); border: 3px solid var(--ink); display: grid; place-items: center; }
+.clip-play .icon { width: 38px; height: 38px; fill: var(--ink); }
+.clip-words { width: 100%; max-width: 480px; min-height: 92px; }
+.clip-text { font-size: 1.35rem; line-height: 1.35; font-weight: 600; margin: 0 0 4px; }
+.clip-text.clip-title { font-family: var(--head); font-weight: 700; font-size: 1.6rem; }
+.clip-text span { border-radius: 6px; padding: 0 2px; transition: background-color 160ms; }
+.clip-text .said { background: var(--marigold-l); }
+.clip-end { justify-content: center; overflow-y: auto; }
+.clip-end .message-art { width: min(200px, 26vh); }
+.reel-nav { position: fixed; left: 0; right: 0; bottom: 0; }
+.lesson-nav.reel-nav { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; }
+.lesson-nav.reel-nav .btn { min-width: 0; width: 100%; padding: 6px 4px; gap: 6px; }
+@media (max-width: 480px) { .lesson-nav.reel-nav .btn { flex-direction: column; gap: 1px; font-size: .95rem; } .lesson-nav.reel-nav .icon { width: 24px; height: 24px; } }
+@keyframes clip-in { from { transform: scale(1.12); opacity: 0; } to { transform: none; opacity: 1; } }
+.stage.clip-in { animation: clip-in 420ms ease-out; }
+
 /* ---------- a page that comes alive (stage.js) ----------
    Everything below is still until the picture is .live. */
 .stage { display: block; padding: 0; border: 0; border-radius: 10px; }

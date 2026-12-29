@@ -166,6 +166,19 @@ if the first try does not fit. If it is not sure, it says what it heard and mark
 Tapping an answer always works. The public sample has **Say it** too, with its own limit of 30
 calls a day (`DAILY_SAMPLE_ANSWERS`), so its visitors cannot use up the calls real recordings need.
 
+### Story videos: swipe, without the risks of a video site
+**Story videos** on the first screen (or [/videos](https://nani-kahani.onrender.com/videos))
+shows short animated stories, one per screen, with words that light up as they are read.
+They are not YouTube videos: an outside player would bring adverts, suggestions nobody here has
+checked, and tracking.
+
+- **Only our own stories:** five that ship with the app, and up to five the child made with
+  **Make a story**. Those were written by one model, checked by a second one and by fixed rules,
+  and got their movement from the Story Director. A test runs the same fixed rules on the five.
+- **Nothing starts before a tap.** After the first **Play**, a swipe plays the next video. A video
+  that ends waits: the next story never starts by itself.
+- **The list ends.** No endless feed, likes, comments, counters or links to other sites.
+
 ### The Story Director: pages that come alive
 Sarvam has no image model, so none is used. In the same reply that writes the lesson,
 `sarvam-105b-conversations` also chooses how each page moves: a visitor (a bird, a
@@ -336,7 +349,8 @@ under `unchecked` in `index.json` still need a native speaker's check.
   `js/maker.js` the child's story maker, `js/voice.js` the page reader,
   `js/voice-copy.js` the voice sample and its consent, `js/play.js` the sparkles and
   soft sounds,
-  `js/stage.js` the moving pictures,
+  `js/stage.js` the moving pictures, `js/videos.js` the story videos,
+  `js/heard.js` which answer a child said,
   `js/call.js` the call button, `js/word-art.js` the picture on a word card)
 - `chat.js`: one chat call, to check that the Sarvam key works
 

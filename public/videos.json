@@ -1,0 +1,256 @@
+{
+ "videos": [
+  {
+   "id": "nani-kite",
+   "title": "नानी की पतंग",
+   "titleEn": "Nani's kite",
+   "cover": "sample_title",
+   "pages": [
+    {
+     "hi": "नानी जब छोटी थीं, तो छत पर पतंग उड़ाती थीं।",
+     "en": "When Nani was little, she flew kites on the roof.",
+     "picture": "sample_roof",
+     "audio": "/audio/sample-page-1.mp3"
+    },
+    {
+     "hi": "एक दिन तेज़ हवा चली और पतंग बहुत ऊँची उड़ गई।",
+     "en": "One day a strong wind blew and the kite flew very high.",
+     "picture": "sample_wind",
+     "audio": "/audio/sample-page-2.mp3"
+    },
+    {
+     "hi": "पतंग आम के पेड़ पर अटक गई।",
+     "en": "The kite got stuck in the mango tree.",
+     "picture": "sample_stuck",
+     "audio": "/audio/sample-page-3.mp3"
+    },
+    {
+     "hi": "नानी के भाई ने पतंग उतारी, और दोनों ने मीठे आम खाए।",
+     "en": "Nani's brother brought the kite down, and they both ate sweet mangoes.",
+     "picture": "sample_mangoes",
+     "audio": "/audio/sample-page-4.mp3"
+    }
+   ]
+  },
+  {
+   "id": "elephant-kite",
+   "title": "नन्हा हाथी और पतंग",
+   "titleEn": "The little elephant and the kite",
+   "pages": [
+    {
+     "hi": "एक नन्हे हाथी को आसमान में पतंग दिखी।",
+     "en": "A little elephant saw a kite in the sky.",
+     "picture": "kite",
+     "play": {
+      "move": "balloon",
+      "air": "none",
+      "sound": "wind",
+      "camera": "float"
+     },
+     "audio": "/audio/video-elephant-kite-1.mp3"
+    },
+    {
+     "hi": "उसने सूँड उठाई, पर पतंग बहुत ऊपर थी।",
+     "en": "He lifted his trunk, but the kite was too high.",
+     "picture": "elephant",
+     "play": {
+      "move": "kite",
+      "air": "leaves",
+      "sound": "drum",
+      "camera": "closer"
+     },
+     "audio": "/audio/video-elephant-kite-2.mp3"
+    },
+    {
+     "hi": "एक तोता डोर पकड़कर पतंग नीचे ले आया।",
+     "en": "A parrot took the string and brought the kite down.",
+     "picture": "parrot",
+     "play": {
+      "move": "kite",
+      "air": "leaves",
+      "sound": "birds",
+      "camera": "float"
+     },
+     "audio": "/audio/video-elephant-kite-3.mp3"
+    },
+    {
+     "hi": "अब दोनों दोस्त मिलकर पतंग उड़ाते हैं।",
+     "en": "Now the two friends fly the kite together.",
+     "picture": "sun",
+     "play": {
+      "move": "kite",
+      "air": "sunrays",
+      "sound": "bells",
+      "camera": "float"
+     },
+     "audio": "/audio/video-elephant-kite-4.mp3"
+    }
+   ]
+  },
+  {
+   "id": "dadi-lamp",
+   "title": "दादी का दीया",
+   "titleEn": "Dadi’s lamp",
+   "pages": [
+    {
+     "hi": "दीवाली की शाम दादी ने एक छोटा दीया जलाया।",
+     "en": "On Diwali evening, Dadi lit a small lamp.",
+     "picture": "diya",
+     "play": {
+      "move": "none",
+      "air": "fireflies",
+      "sound": "bells",
+      "camera": "closer"
+     },
+     "audio": "/audio/video-dadi-lamp-1.mp3"
+    },
+    {
+     "hi": "हवा आई, पर दादी ने दीये को हाथों से बचा लिया।",
+     "en": "The wind came, but Dadi kept the lamp safe with her hands.",
+     "picture": "grandmother",
+     "play": {
+      "move": "none",
+      "air": "sparkles",
+      "sound": "wind",
+      "camera": "closer"
+     },
+     "audio": "/audio/video-dadi-lamp-2.mp3"
+    },
+    {
+     "hi": "उस एक दीये से घर के सारे दीये जल उठे।",
+     "en": "From that one lamp, all the lamps in the house were lit.",
+     "picture": "festival",
+     "play": {
+      "move": "lantern",
+      "air": "sparkles",
+      "sound": "drum",
+      "camera": "closer"
+     },
+     "audio": "/audio/video-dadi-lamp-3.mp3"
+    },
+    {
+     "hi": "रात को पूरा गाँव तारों जैसा चमक रहा था।",
+     "en": "That night the whole village shone like the stars.",
+     "picture": "moonlit_roof",
+     "play": {
+      "move": "lantern",
+      "air": "stars",
+      "sound": "night",
+      "camera": "float"
+     },
+     "audio": "/audio/video-dadi-lamp-4.mp3"
+    }
+   ]
+  },
+  {
+   "id": "kind-cloud",
+   "title": "प्यारा बादल",
+   "titleEn": "The kind cloud",
+   "pages": [
+    {
+     "hi": "गर्मी में गाँव का पेड़ बहुत प्यासा था।",
+     "en": "In summer, the village tree was very thirsty.",
+     "picture": "tree",
+     "play": {
+      "move": "butterfly",
+      "air": "sunrays",
+      "sound": "birds",
+      "camera": "closer"
+     },
+     "audio": "/audio/video-kind-cloud-1.mp3"
+    },
+    {
+     "hi": "बच्चों ने बादल को प्यार से बुलाया।",
+     "en": "The children called to a cloud, kindly.",
+     "picture": "cloud",
+     "play": {
+      "move": "none",
+      "air": "rain",
+      "sound": "wind",
+      "camera": "float"
+     },
+     "audio": "/audio/video-kind-cloud-2.mp3"
+    },
+    {
+     "hi": "बादल मुस्कुराया और रिमझिम बारिश हुई।",
+     "en": "The cloud smiled, and soft rain began to fall.",
+     "picture": "rain",
+     "play": {
+      "move": "none",
+      "air": "rain",
+      "sound": "rain",
+      "camera": "left"
+     },
+     "audio": "/audio/video-kind-cloud-3.mp3"
+    },
+    {
+     "hi": "पेड़ हरा हो गया और उस पर मीठे आम लगे।",
+     "en": "The tree turned green and grew sweet mangoes.",
+     "picture": "mango_garden",
+     "play": {
+      "move": "parrot",
+      "air": "petals",
+      "sound": "birds",
+      "camera": "right"
+     },
+     "audio": "/audio/video-kind-cloud-4.mp3"
+    }
+   ]
+  },
+  {
+   "id": "little-train",
+   "title": "छोटी रेल का सफ़र",
+   "titleEn": "The little train’s trip",
+   "pages": [
+    {
+     "hi": "छोटी रेल सुबह-सुबह गाँव से निकली।",
+     "en": "The little train left the village early in the morning.",
+     "picture": "train",
+     "play": {
+      "move": "bird",
+      "air": "none",
+      "sound": "train",
+      "camera": "left"
+     },
+     "audio": "/audio/video-little-train-1.mp3"
+    },
+    {
+     "hi": "वह नदी के किनारे-किनारे चली।",
+     "en": "It went along beside the river.",
+     "picture": "river",
+     "play": {
+      "move": "fish",
+      "air": "petals",
+      "sound": "water",
+      "camera": "right"
+     },
+     "audio": "/audio/video-little-train-2.mp3"
+    },
+    {
+     "hi": "रास्ते में एक गाय दिखी, तो रेल रुक गई।",
+     "en": "It saw a cow on the way, so it stopped.",
+     "picture": "cow",
+     "play": {
+      "move": "butterfly",
+      "air": "petals",
+      "sound": "bells",
+      "camera": "closer"
+     },
+     "audio": "/audio/video-little-train-3.mp3"
+    },
+    {
+     "hi": "शाम को सब मेले में पहुँचे और खूब हँसे।",
+     "en": "In the evening everyone reached the fair and laughed a lot.",
+     "picture": "fair",
+     "play": {
+      "move": "lantern",
+      "air": "sparkles",
+      "sound": "drum",
+      "camera": "closer"
+     },
+     "audio": "/audio/video-little-train-4.mp3"
+    }
+   ]
+  }
+ ]
+}

@@ -65,6 +65,8 @@ async function audit(page, label) {
 
 async function snap(page, name, lang) {
   await page.waitForTimeout(300);
+  // Measure a lesson page once it has swung in, not on its way.
+  await page.waitForFunction(() => !document.querySelector('.lesson-body')?.getAnimations().length);
   if (!SHOTS) { await audit(page, `${name} ${lang} ${page.viewportSize().width}`); return; }
   const start = page.viewportSize();
   for (const w of WIDTHS) {
@@ -1312,6 +1314,64 @@ async function alive(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Story videos: swipe, play, pause, and a list that ends.
+async function videos(browser, lang, { base }) {
+  const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
+  const outside = [];
+  P.on('request', (r) => { if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+  await P.addInitScript(() => { window.plays = 0; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.plays += 1; return play.call(this); }; });
+  await P.goto(base + '/');
+  await btn('Story videos', 'कहानी वीडियो').click();
+  await P.locator('.reel').waitFor();
+  await snap(P, '88-video-cover', lang);
+  const at = () => P.evaluate(() => { const r = document.querySelector('.reel'); return Math.round(r.scrollTop / r.clientHeight); });
+  const arrive = (n) => P.waitForFunction((x) => { const r = document.querySelector('.reel'); return Math.abs(r.scrollTop / r.clientHeight - x) < 0.02; }, n, { timeout: 5000 });
+  const pause = btn('Pause', 'रुको');
+  // Nothing plays before a tap, not even after a swipe.
+  await P.waitForTimeout(400);
+  await btn('Next', 'आगे').click();
+  await arrive(1);
+  if (await P.evaluate(() => window.plays) || await pause.count()) errors.push('a video played before the first tap');
+  await btn('Back', 'पीछे').click();
+  await arrive(0);
+  await btn('Play', 'सुनो').click();
+  await pause.waitFor();
+  await P.locator('.clip .said').first().waitFor({ timeout: 8000 });
+  await snap(P, '89-video-play', lang);
+  // Pause holds it; Play goes on from there.
+  await pause.click();
+  const said = () => P.locator('.clip-text .said').count();
+  const held = await said();
+  await P.waitForTimeout(700);
+  if (await said() !== held) errors.push('the words go on after Pause');
+  await btn('Play', 'सुनो').click();
+  await pause.waitFor();
+  // A real swipe goes to one video only, and that one plays.
+  await P.locator('.reel').hover();
+  await P.mouse.wheel(0, 420);
+  await arrive(1);
+  await pause.waitFor({ timeout: 5000 });
+  if (await P.locator('.clip').nth(0).locator('.stage').count()) errors.push('the first video is still open after the swipe');
+  // At the end of a story it waits: the next one never starts by itself.
+  await pause.waitFor({ state: 'detached', timeout: 40000 }).catch(() => errors.push('the video has no end'));
+  if (await P.evaluate(() => window.plays) < 7) errors.push('the pages of the second video were not all read aloud');
+  await P.waitForTimeout(2500);
+  if (await at() !== 1 || await pause.count()) errors.push('another story started by itself');
+  await btn('Read again', 'फिर से पढ़ो').waitFor({ timeout: 3000 });
+  // The list ends.
+  const total = await P.locator('.clip:not(.clip-end)').count();
+  for (let i = 2; i <= total; i++) { await btn('Next', 'आगे').click(); await arrive(i); }
+  await P.getByText(t('That is all for now!', 'अभी के लिए बस इतना!')).waitFor();
+  await btn('Make a story', 'कहानी बनाओ').waitFor();
+  if (!await btn('Next', 'आगे').isDisabled()) errors.push('Next goes on after the end');
+  await snap(P, '90-video-end', lang);
+  await btn('Close', 'बंद करें').first().click();
+  await P.locator('.home').waitFor();
+  if (outside.length) errors.push(`a video asked another site: ${outside[0]}`);
+  await ctx.close();
+  return errors;
+}
+
 // The child says the answers. The microphone is Chromium's pretend one, and
 // what Sarvam "hears" is set here.
 async function saying(browser, lang, { base, fake }) {
@@ -1602,6 +1662,7 @@ async function small(browser, lang, { base }) {
       sample: [sampleStory, () => ({ apiKey: '' })],
       whole: [whole, () => ({ shares: createMemoryShares() })],
       delight: [delight, () => ({ shares: createMemoryShares() })],
+      videos: [videos, () => ({ shares: createMemoryShares() })],
       saying: [saying, () => ({ shares: createMemoryShares() })],
       alive: [alive, () => ({ shares: createMemoryShares() })],
       trouble: [trouble, () => { const clock = { ms: 0 }; return { shares: createMemoryShares(), clock, now: () => Date.now() + clock.ms }; }],

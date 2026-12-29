@@ -318,7 +318,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   }
 
   function serveStatic(req, res, pathname) {
-    if (pathname === '/' || pathname === '/sample' || /^\/s\/[^/]*$/.test(pathname)) {
+    if (pathname === '/' || pathname === '/sample' || pathname === '/videos' || /^\/s\/[^/]*$/.test(pathname)) {
       const headers = { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', vary: 'accept-language', ...SECURITY_HEADERS };
       // Shared story pages: keep them out of search engines and caches.
       if (pathname.startsWith('/s/')) Object.assign(headers, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' });
