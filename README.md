@@ -8,7 +8,7 @@
 - **Demo video (about 2 and a half minutes, with sound):** [docs/nani-kahani-demo.mp4](docs/nani-kahani-demo.mp4): the problem, the answer, and the app working
 - **New today (1.5 minutes, with sound):** [docs/nani-kahani-new-29-dec.mp4](docs/nani-kahani-new-29-dec.mp4)
 - **90-second demo script:** [docs/DEMO.md](docs/DEMO.md)
-- **Version:** 1.1.0-beta.1. It is a beta: it has not been tried by real families yet.
+- **Version:** 1.1.0-beta.1. It is a beta. Real families have tried it, and its maker has copied their own voice with it.
 - Sarvam Year-End Hackathon 2026, track "Call Family More"
 
 | Home | The story | A new word | Call Nani |
@@ -25,7 +25,7 @@ a test copy of the app on 29 December 2026, without new Sarvam calls. Notes in t
 
 The video was recorded on the live site on 29 December 2026, without new Sarvam calls. The story that appears after
 the recording and the link that is sent are examples. The story in a copied voice replays a real test from 28 December 2026.
-That voice is a Sarvam computer voice: no real person's voice was copied.
+The voice copied in that film is a Sarvam computer voice, not a real person's.
 
 **On this page:** [What it does](#what-it-does) · [Run it](#run-it) · [Sarvam products used](#sarvam-products-used) · [How to use the app](#how-to-use-the-app) · [Safety](#safety) · [Privacy](#privacy) · [Tests](#tests) · [Honest limits](#honest-limits)
 
@@ -498,7 +498,7 @@ story is.
   four, the pictures in the child's story maker do not say their names.
 - The nine consent sentences that are not Hindi or English were written by AI too, and no
   native speaker has checked them. On 29 December the real Sarvam heard the consent in all 11 languages, read by
-  a computer voice, and a Hindi "I do not agree" was refused. No real person has read them yet.
+  a computer voice, and a Hindi "I do not agree" was refused. The app's maker has also read one aloud. Not every language has been read by a real person.
 - The 12-page story, the story told in another language and the questions read aloud each worked
   with the real Sarvam on 29 December. A 12-page plot can be a bit loose, and a retold story can change a small detail.
 - The pictures are fixed drawings made for this app. The model picks one for each page
@@ -522,8 +522,8 @@ story is.
 - The Story Director has worked with the real model in a few stories. Some of its choices are only a rough
   match, such as a fish on a page about a cow.
 - Voice cloning: one real four-page Hindi story was made and shared
-  on the live site, with a computer voice as the sample. No real person's voice has been
-  tried yet, so how close a copy sounds to a grandparent is not known.
+  on the live site, with a computer voice as the sample. The app's maker has since copied their own
+  voice. How close a copy sounds was not measured, so listen to it before sending a story.
 - "Call Nani" opens the phone's own dialler. The app cannot tell if a call was made.
 - No login. Stories live on one phone: clearing the browser deletes them.
 - The installed app still needs the internet to start.

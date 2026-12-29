@@ -39,7 +39,7 @@ Sarvam credits, as long as nobody taps **Say it** in the quiz.
 - **Can someone copy a voice without asking?** The sample must contain a spoken consent
   sentence, or it is refused. That shows the speaker agreed, not who they are.
 - **Does the copy sound like Nani?** It works on the live site, tested with a computer
-  voice. It has not been tested with a real grandparent yet.
+  voice and with its maker's own voice. It has not been tested with a real grandparent yet.
 - **What is stored?** Stories stay on the grandparent's phone. A shared link is deleted
   after 7 days, or at once with **Stop sharing**. The child's voice is never saved.
 
