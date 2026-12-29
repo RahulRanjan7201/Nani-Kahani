@@ -157,6 +157,9 @@ function textProblem(text) {
   return mixedWord(text) ? 'mixed_script' : null;
 }
 
+// A checked text, now in English letters: it must still be clean, and Latin.
+const lettersOk = (text) => !textProblem(text) && rightScript(text, 'en-IN');
+
 // The question for a call and tomorrow's idea are extras: a bad one is left
 // out, instead of paying for the whole story again.
 const CALLED = /^(?:(?:नानी|दादी|नाना|दादा|आजी|आजोबा)(?:\s?(?:जी|माँ|मां))?|(?:nani|dadi|nana|dada)(?:\s?ji)?|grand(?:ma|pa|mother|father))\s*[,،!]\s*/iu;
@@ -242,7 +245,7 @@ function createSealer(secret) {
   const key = crypto.createHmac('sha256', String(secret || crypto.randomBytes(32).toString('hex'))).update('nani-kahani-seal').digest();
   const sign = (kind, value) => crypto.createHmac('sha256', key).update(`${kind}\n${JSON.stringify(value)}`).digest('base64url');
   const same = (a, b) => typeof a === 'string' && a.length === b.length && Buffer.byteLength(a) === Buffer.byteLength(b) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-  const core = (s) => [s.lesson, s.translation || null, s.storyLang, s.childLang, s.written === true, s.ready === true, ...(s.voice ? [s.voice] : [])];
+  const core = (s) => [s.lesson, s.translation || null, s.storyLang, s.childLang, s.written === true, s.ready === true, ...(s.voice ? [s.voice] : []), ...(s.letter ? ['letter'] : [])];
   const pass = (text, lang) => sign('speak', [text, lang]);
   const hash = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
   return {
@@ -286,7 +289,7 @@ function hasBadKeys(value, depth = 0) {
   return Object.keys(value).some((k) => k.startsWith('$') || k.includes('.') || k === '__proto__' || k === 'constructor' || hasBadKeys(value[k], depth + 1));
 }
 
-module.exports = {
+module.exports = { lettersOk,
   SCRIPTS, spreadAnswers, CHOICES, cleanChoices, describeChoices, checkTopic, hideName, asData, STORY_RULES, SAFETY_PROMPT,
   rightScript, dropBadExtras, checkOutput, readVerdict, makeSafely, createSealer, heardConsent, hasBadKeys,
 };

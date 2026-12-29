@@ -13,7 +13,7 @@ const lesson = { transcript: 'एक कहानी', storyLang: 'hi-IN', child
 test('limits come from the environment; odd values fall back to the defaults', () => {
   assert.deepEqual(limitsFromEnv({}), DEFAULTS);
   const l = limitsFromEnv({ DAILY_STT_CALLS: '7', DAILY_CHAT_CALLS: '0', DAILY_TTS_CALLS: 'lots', DAILY_TRANSLATE_CALLS: '-4' });
-  assert.deepEqual(l, { stt: 7, sample: DEFAULTS.sample, chat: 0, translate: DEFAULTS.translate, tts: DEFAULTS.tts, clone: DEFAULTS.clone });
+  assert.deepEqual(l, { stt: 7, sample: DEFAULTS.sample, chat: 0, translate: DEFAULTS.translate, tts: DEFAULTS.tts, clone: DEFAULTS.clone, letters: DEFAULTS.letters, detect: DEFAULTS.detect, photo: DEFAULTS.photo });
 });
 
 test('the count starts again at midnight in India', async () => {

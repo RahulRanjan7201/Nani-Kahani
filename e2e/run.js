@@ -33,7 +33,8 @@ async function audit(page, label) {
     const visible = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden'; };
     for (const e of document.querySelectorAll('button, a.btn, input, select, .answer')) {
       if (!visible(e) || e.closest('.bottombar, .lesson-nav, dialog')) continue;
-      const r = e.getBoundingClientRect();
+      // A file input is hidden: its label is the button people tap.
+      const r = (e.type === 'file' ? e.labels[0] : e).getBoundingClientRect();
       if (r.height < 55.5 && !(e.matches('input[type=radio], input[type=checkbox]') && e.closest('label')?.getBoundingClientRect().height >= 55.5)) out.push(`small target ${Math.round(r.height)}px: ${(e.textContent || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 30)}`);
       if (r.right > window.innerWidth + 1 || r.left < -1) out.push(`off screen: ${(e.textContent || e.tagName).trim().slice(0, 30)}`);
     }
@@ -1315,6 +1316,118 @@ async function alive(browser, lang, { base, fake }) {
 }
 
 // Story videos: swipe, play, pause, and a list that ends.
+// English letters, the language of a typed idea, and a photographed letter.
+async function products(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
+  const phone = await onePhone(browser, lang);
+  const toRecord = async () => { await P.goto(base + '/'); await P.locator('.home .btn-main').click(); };
+
+  // A typed idea picks the story's language, until somebody picks another.
+  await toRecord();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  const own = P.locator('#w-own');
+  const langs = P.locator('#w-lang');
+  await own.fill('ஒரு புத்திசாலி கிளி');
+  await own.blur();
+  await P.locator('#w-lang-note').filter({ hasText: /./ }).waitFor();
+  if (await langs.inputValue() !== 'ta-IN') errors.push('the idea is Tamil, the story is not');
+  await snap(P, '80-idea-language', lang);
+  await langs.selectOption('mr-IN');
+  await own.fill('A kind cow');
+  await own.blur();
+  await P.waitForTimeout(300);
+  if (await langs.inputValue() !== 'mr-IN') errors.push('a picked language was changed');
+  if (fake.calls.detect !== 1) errors.push(`${fake.calls.detect} language checks`);
+
+  // A letter: nothing is sent before a photo is chosen and agreed to.
+  await toRecord();
+  await btn('Use a photo of a letter', 'चिट्ठी की फ़ोटो से बनाएँ').click();
+  const read = btn('Read the letter', 'चिट्ठी पढ़ो');
+  await snap(P, '81-letter', lang);
+  await read.click();
+  await P.getByText(t('Choose a photo first.', 'पहले फ़ोटो चुनें।')).waitFor();
+  await P.locator('#l-photo').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') });
+  await P.getByText(t('This photo could not be opened.', 'यह फ़ोटो नहीं खुली।'), { exact: false }).waitFor();
+  // A big photo, made here: it must arrive smaller.
+  const big = Buffer.from(await P.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 3000; c.height = 4000;
+    const g = c.getContext('2d'); g.fillStyle = '#f6ecd2'; g.fillRect(0, 0, 3000, 4000); g.fillStyle = '#234'; g.font = '160px serif';
+    ['मेरे गाँव में एक आम का', 'पेड़ था। हम सब उसके', 'नीचे खेलते थे।'].forEach((l, i) => g.fillText(l, 200, 500 + i * 320));
+    return c.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  await P.locator('#l-photo').setInputFiles({ name: 'letter.png', mimeType: 'image/png', buffer: big });
+  await P.locator('.letter-preview img').waitFor();
+  await read.click();
+  await P.getByText(t('Please agree first.', 'पहले सहमति दें।')).waitFor();
+  if (fake.calls.photo) errors.push('a photo was sent without agreeing');
+  await P.locator('input[name="agree"]').check();
+  await P.locator('#l-lang').selectOption('hi-IN');
+  await snap(P, '82-letter-photo', lang);
+  fake.state.photoStatus = 'failed';
+  await read.click();
+  await P.getByText(t('We could not read this photo.', 'यह फ़ोटो पढ़ी नहीं जा सकी।')).waitFor();
+  await snap(P, '83-letter-unread', lang);
+  fake.state.photoStatus = 'completed';
+  await btn('Try again', 'फिर कोशिश करें').click();
+  await P.locator('input[name="agree"]').check();
+  await read.click();
+  const words = P.locator('#l-words');
+  await words.waitFor();
+  const size = fake.last.photo.match(/\xff\xc0..([\s\S]{5})/)?.[1];
+  const side = (i) => size.charCodeAt(i) * 256 + size.charCodeAt(i + 1);
+  if (!size || side(1) !== 2000 || side(3) !== 1500) errors.push(`the photo was not made smaller: ${size && [side(1), side(3)]}`);
+  await snap(P, '84-letter-words', lang);
+  if (fake.calls.chat) errors.push('a lesson was made before the words were checked');
+  await words.fill(`${await words.inputValue()} यह मैंने ठीक किया।`);
+  await btn('Make the lesson', 'पाठ बनाओ').click();
+  await P.locator('.lesson-cover').waitFor({ timeout: 15000 });
+  if (!fake.last.chat.messages[1].content.includes('यह मैंने ठीक किया।')) errors.push('the corrected words were not used');
+  const label = t('From Nani’s letter · computer voice', 'नानी की चिट्ठी से · कंप्यूटर की आवाज़');
+  await P.getByText(label).waitFor();
+
+  // English letters: off at first, then on every page and word.
+  const letters = (p) => p.locator('.letters-text');
+  await next();
+  if (await letters(P).count() || fake.calls.letters) errors.push('English letters without asking');
+  await btn('Back', 'पीछे').click();
+  await P.locator('input[name="letters"]').check();
+  await snap(P, '85-letters-cover', lang);
+  await next();
+  await letters(P).filter({ hasText: /^naani/ }).waitFor();
+  await snap(P, '86-letters-page', lang);
+  for (let i = 0; i < 3; i++) await next();
+  await P.locator('.lesson-word').waitFor();
+  await letters(P).filter({ hasText: /^naani/ }).waitFor();
+  await snap(P, '87-letters-word', lang);
+
+  // The child sees the same label, and can have the letters too.
+  await P.goto(base + '/');
+  await P.locator('.patch-tag').getByText(t('From a letter', 'चिट्ठी से')).waitFor();
+  await P.locator('.patch-btn').first().click();
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  const dialog = P.locator('dialog[open]');
+  await btn('Send without a name', 'बिना नाम के भेजें').click();
+  await dialog.getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  const link = await P.locator('#share-link').inputValue();
+  const C = phone.P;
+  await C.goto(link);
+  await C.getByText(label).waitFor();
+  await C.getByText(t('A story from Nani', 'नानी की कहानी'), { exact: false }).waitFor();
+  await snap(C, '88-letter-gift', lang);
+  await phone.btn('Open', 'खोलो').click();
+  await C.locator('input[name="letters"]').check();
+  fake.state.status = 500;
+  await C.route('**/api/letters', (r) => r.abort());
+  await phone.next();
+  await C.getByText(t('English letters are not available just now.', 'अंग्रेज़ी अक्षर अभी नहीं मिल पाए।')).waitFor();
+  if (await letters(C).count()) errors.push('an empty line of letters stays');
+  fake.state.status = 0;
+  errors.push(...phone.errors);
+  await phone.ctx.close();
+  await ctx.close();
+  return errors;
+}
+
 async function videos(browser, lang, { base }) {
   const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
   const outside = [];
@@ -1663,6 +1776,7 @@ async function small(browser, lang, { base }) {
       whole: [whole, () => ({ shares: createMemoryShares() })],
       delight: [delight, () => ({ shares: createMemoryShares() })],
       videos: [videos, () => ({ shares: createMemoryShares() })],
+      products: [products, () => ({ shares: createMemoryShares() })],
       saying: [saying, () => ({ shares: createMemoryShares() })],
       alive: [alive, () => ({ shares: createMemoryShares() })],
       trouble: [trouble, () => { const clock = { ms: 0 }; return { shares: createMemoryShares(), clock, now: () => Date.now() + clock.ms }; }],

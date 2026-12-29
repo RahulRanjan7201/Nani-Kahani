@@ -8,6 +8,7 @@ import { whichAnswer } from './heard.js';
 import { createReader, silence } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
+import { createLetter } from './letter.js';
 import { showReel } from './videos.js';
 import { chime, sparkle, placeSound, hush, confetti } from './play.js';
 import { createStage, lively } from './stage.js';
@@ -188,6 +189,7 @@ function playAudio(pieces, kind, audio) {
   return p;
 }
 const maker = createMaker({ screen, messageScreen, openLesson, playAudio, focusHeading, fillers });
+const letter = createLetter({ screen, messageScreen, focusHeading, errorText, makeLesson: (job) => makeLesson(job), home: () => showHome() });
 const voiceCopy = createVoiceCopy({ screen, messageScreen, focusHeading, playAudio, errorText, getElder: () => state.settings.elder });
 function stopAudio() { if (player) { const p = player; player = null; p.stop(); notifyAudio(); } }
 
@@ -234,16 +236,18 @@ function nextIdea(story) {
   return { text: t(`record.idea${(new Date(story.createdAt).getDate() % 3) + 1}`), lang: getLang() };
 }
 
+const appTag = (story) => t(story.letter ? 'letter.tag' : 'written.tag');
+
 function patchFor(story, i) {
   if (story.draft) return draftPatch(story, i);
   const s = statusOf(story);
   const title = story.lesson.title;
   const idea = s.key === 'finished' ? nextIdea(story) : null;
   return el('li', { class: `patch cloth-${i % 5} ${s.key === 'finished' ? 'patch-finished' : ''}` },
-    el('button', { type: 'button', class: 'patch-btn', onclick: () => openLesson(story, 'grand'), 'aria-label': `${title}. ${story.written ? t('written.tag') + '. ' : ''}${s.text}${idea ? `. ${t('idea.label')} ${idea.text}` : ''}` },
+    el('button', { type: 'button', class: 'patch-btn', onclick: () => openLesson(story, 'grand'), 'aria-label': `${title}. ${story.written ? `${appTag(story)}. ` : ''}${s.text}${idea ? `. ${t('idea.label')} ${idea.text}` : ''}` },
       el('span', { class: 'patch-pic' }, picture(story.lesson.pages[0].picture)),
       el('span', { class: 'patch-title', text: title, lang: tag(story.storyLang) }),
-      story.written ? el('span', { class: 'patch-tag', text: t('written.tag') }) : null,
+      story.written ? el('span', { class: 'patch-tag', text: appTag(story) }) : null,
       el('span', { class: `patch-status status-${s.key}` }, icon(s.iconName), el('span', { text: s.text })),
       idea ? el('span', { class: 'patch-idea' }, el('span', { class: 'patch-idea-head', text: t('idea.short') }), el('span', { lang: tag(idea.lang), text: idea.text })) : null));
 }
@@ -436,6 +440,7 @@ function showRecord({ idea } = {}) {
     icon('mic'), el('span', { class: 'rec-word', text: t('record.start') }));
   const cancel = button(t('record.cancel'), { kind: 'quiet', onclick: cancelNow });
   const write = button(t('write.open'), { kind: 'soft', iconName: 'pen', cls: 'btn-write', onclick: showWrite });
+  const fromLetter = button(t('letter.open'), { kind: 'soft', iconName: 'camera', cls: 'btn-letter', onclick: letter.open });
   let rec = null;
   let recordedMs = 0;
   let asking = null; // the open "Delete this recording?" question
@@ -480,6 +485,7 @@ function showRecord({ idea } = {}) {
     big.disabled = false;
     ideas.hidden = true;
     write.hidden = true;
+    fromLetter.hidden = true;
     root.classList.add('recording');
     big.setAttribute('aria-label', t('record.stop'));
     big.replaceChildren(icon('stop'), el('span', { class: 'rec-word', text: t('record.stop') }));
@@ -497,7 +503,7 @@ function showRecord({ idea } = {}) {
   }
 
   root.append(el('section', { class: 'record' },
-    el('h1', { text: t('record.title') }), ideas, el('div', { class: 'rec-stage' }, big, timer, stitches), status, write, cancel));
+    el('h1', { text: t('record.title') }), ideas, el('div', { class: 'rec-stage' }, big, timer, stitches), status, write, fromLetter, cancel));
   focusHeading();
   autoTour('record');
 }
@@ -512,6 +518,11 @@ function madeLabel() {
 
 function copyLabel(elder) {
   return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t('copy.label', { elder: elderName(elder) }) }));
+}
+
+// The words are the grandparent's, from their letter. The voice is not.
+function letterLabel(elder) {
+  return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t('letter.label', { elder: elderName(elder) }) }));
 }
 
 function writtenLabel(ready = false) {
@@ -534,6 +545,24 @@ function showWrite() {
   // Typing your own idea replaces the picked one, and the other way round.
   own.addEventListener('input', () => { if (own.value.trim()) ideaSet.querySelectorAll('input').forEach((r) => { r.checked = false; }); err.textContent = ''; });
   ideaSet.addEventListener('change', () => { own.value = ''; err.textContent = ''; });
+  // The story follows the language the idea is typed in, unless somebody
+  // picked another one. Sarvam finds it, also when it is in English letters.
+  const langNote = el('p', { id: 'w-lang-note', class: 'hint', role: 'status' });
+  let picked = false;
+  let looking = null;
+  lang.addEventListener('change', () => { picked = true; langNote.textContent = ''; });
+  const findLanguage = () => {
+    const text = own.value.trim();
+    if (!text || picked || looking?.text === text) return looking?.done;
+    const done = api.whichLanguage(text).then(({ language }) => {
+      if (picked || own.value.trim() !== text || !LANGUAGE_CODES.includes(language)) return;
+      langNote.textContent = language === lang.value ? '' : t('write.langFound', { language: languageName(language) });
+      lang.value = language;
+    }).catch(() => {}); // the language on the screen is used
+    looking = { text, done };
+    return done;
+  };
+  own.addEventListener('change', findLanguage);
   // A copy of the grandparent's voice, if they agreed to one (voice-copy.js).
   let voice = null;
   const useCopy = el('input', { type: 'checkbox', name: 'copy', checked: true, 'aria-describedby': 'w-copy-hint' });
@@ -550,18 +579,23 @@ function showWrite() {
     el('p', { class: 'lead', text: t('write.intro') }),
     ideaSet,
     el('div', { class: 'field' }, el('label', { for: 'w-own', text: t('write.own') }), own, el('p', { id: 'w-own-hint', class: 'hint', text: t('write.ownHint') })),
-    el('div', { class: 'field' }, el('label', { for: 'w-lang', text: t('write.lang') }), lang),
+    el('div', { class: 'field' }, el('label', { for: 'w-lang', text: t('write.lang') }), lang, langNote),
     copyBox,
     err,
     el('div', { class: 'stack' },
       button(t('write.go'), { kind: 'main', iconName: 'pen', cls: 'btn-wide', type: 'submit' }),
       button(t('record.cancel'), { kind: 'quiet', onclick: showHome })));
   form.querySelector('.btn-main')?.setAttribute('type', 'submit');
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const picked = form.querySelector('input[name="idea"]:checked');
-    const topic = own.value.trim() || (picked ? t(WRITE_IDEAS[Number(picked.value)][1]) : '');
+    const idea = form.querySelector('input[name="idea"]:checked');
+    const topic = own.value.trim() || (idea ? t(WRITE_IDEAS[Number(idea.value)][1]) : '');
     if (!topic) { err.textContent = t('write.need'); own.focus(); return; }
+    const go = form.querySelector('.btn-main');
+    if (go.disabled) return;
+    go.disabled = true;
+    if (own.value.trim()) await findLanguage();
+    if (!form.isConnected) return;
     makeLesson({ voice: voice && useCopy.checked ? voice : null, topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
   });
   root.append(form);
@@ -580,9 +614,9 @@ function addStitch(line, level) {
 
 async function makeLesson(job) {
   const s = state.settings;
-  const steps = job.topic ? [t('make.write'), ...(job.voice ? [t('copy.step')] : [])] : [t('make.step1'), t('make.step2')];
+  const steps = job.letter ? [t('make.step2')] : job.topic ? [t('make.write'), ...(job.voice ? [t('copy.step')] : [])] : [t('make.step1'), t('make.step2')];
   // One gentle line for the step that is really running.
-  const lines = job.topic ? ['make.lineWrite', 'copy.line'] : ['make.line1', 'make.line2'];
+  const lines = job.letter ? ['make.line2'] : job.topic ? ['make.lineWrite', 'copy.line'] : ['make.line1', 'make.line2'];
   const draw = (current) => {
     const root = screen('making', { nav: false, lockLang: true });
     root.append(el('section', { class: 'making' },
@@ -607,12 +641,12 @@ async function makeLesson(job) {
       draftSaved = true;
     } catch { /* storage full or blocked: go on without it */ }
   };
-  const kept = () => (job.topic ? null : draftSaved ? 'draft.kept' : 'draft.notKept');
+  const kept = () => (job.topic || job.letter ? null : draftSaved ? 'draft.kept' : 'draft.notKept');
   const fail = (err) => {
     const [title, help, ic] = errorText(err.code);
     const again = err.code === 'no_speech';
     // The only copy is on this page: do not offer a way to lose it.
-    if (!job.topic && !draftSaved && !again) {
+    if (!job.topic && !job.letter && !draftSaved && !again) {
       return messageScreen({ name: 'making', iconName: ic, title, help, note: kept(), actionLabel: 'action.tryAgain', action: () => makeLesson(job) });
     }
     // Trying again right now cannot work, so going home is the main choice.
@@ -643,6 +677,11 @@ async function makeLesson(job) {
       await save(made, { written: true, recording: [], copy });
       if (job.voice && !copy) announce(t('copy.fail'));
       return;
+    }
+    if (job.letter) {
+      draw(0);
+      const made = await api.makeLesson({ transcript: job.transcript, letter: true, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname });
+      return await save(made, { written: true, letter: true, recording: [] });
     }
     draw(job.transcript ? 1 : 0);
     await keepDraft();
@@ -832,6 +871,8 @@ function openLesson(story, mode, opts = {}) {
     return [el('p', { class: cls, lang: tag(story.storyLang), text }), trans && trans !== text ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: trans }) : null];
   }
 
+  const spell = ([text, ...more], line) => [text, line, ...more];
+
   function hearButton() {
     if (!story.recording || !story.recording.length) return null;
     const b = button(t('lesson.listen', { elder: elder() }), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-hear' });
@@ -850,11 +891,34 @@ function openLesson(story, mode, opts = {}) {
     return b;
   }
 
+  // The story in English letters too, for a child who speaks the language but
+  // cannot read its script yet. Asked for page by page, only while it is on.
+  // A Maithili story has none: Sarvam's transliteration does not offer it.
+  const canSpell = state.making && story.storyLang !== 'en-IN' && story.storyLang !== 'mai-IN';
+  const spelled = new Map();
+  function lettersChoice() {
+    if (!canSpell) return null;
+    const box = el('input', { type: 'checkbox', name: 'letters', checked: state.letters === true, onchange: () => { state.letters = box.checked; } });
+    return el('label', { class: 'choice letters-choice' }, box, el('span', { text: t('letters.show') }));
+  }
+  function lettersLine(text, pass) {
+    if (!canSpell || !state.letters) return null;
+    const line = el('p', { class: 'letters-text', lang: `${tag(story.storyLang)}-Latn`, text: '…' });
+    if (!spelled.has(text)) spelled.set(text, api.inLetters(text, story.storyLang, pass));
+    spelled.get(text).then(({ letters }) => { line.textContent = letters; }, () => {
+      spelled.delete(text); // can be tried again
+      if (line.isConnected) announce(t('letters.fail'));
+      line.remove();
+    }).finally(fitBar);
+    return line;
+  }
+
   function cover(body) {
     put(body, stage(coverOf(L), L.pages.find((p) => p.picture === coverOf(L))?.play),
       el('h1', { class: 'lesson-title', lang: tag(story.storyLang), text: L.title }),
       T && T.title !== L.title ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: T.title }) : null,
-      story.written && mode !== 'made' ? (story.copy ? copyLabel(story.elder) : writtenLabel(story.ready)) : null);
+      story.written && mode !== 'made' ? (story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : writtenLabel(story.ready)) : null,
+      lettersChoice());
     if (mode === 'made') {
       if (story.ready) body.append(el('p', { class: 'lead', text: t('made.ready') }));
       body.append(button(t('listen.whole'), { kind: 'main', iconName: 'play', cls: 'btn-wide btn-whole', onclick: () => { ls.at = 1; render(); reader.start(0, true); main.querySelector('.btn-play')?.focus({ preventScroll: true }); } }));
@@ -881,7 +945,7 @@ function openLesson(story, mode, opts = {}) {
   function page(body, i) {
     put(body, stage(L.pages[i].picture, L.pages[i].play),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
-      ...textBlock(L.pages[i].text, T && T.pages[i].text),
+      ...spell(textBlock(L.pages[i].text, T && T.pages[i].text), lettersLine(L.pages[i].text, story.passes?.pages[i])),
       mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(i) : null,
       story.written ? voiceNote() : null);
   }
@@ -964,7 +1028,7 @@ function openLesson(story, mode, opts = {}) {
     // A tap anywhere on the card says the word too. "Hear it" is the button
     // for keyboards and screen readers.
     put(body, el('p', { class: 'eyebrow', text: t('lesson.newWord') }),
-      el('div', { class: 'word-patch', onclick: (e) => { const card = e.currentTarget; card.classList.remove('hey'); void card.offsetWidth; card.classList.add('hey'); if (!hear.disabled) hear.click(); } }, pic ? lively(el('div', { class: 'word-pic' }, picture(pic))) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
+      el('div', { class: 'word-patch', onclick: (e) => { const card = e.currentTarget; card.classList.remove('hey'); void card.offsetWidth; card.classList.add('hey'); if (!hear.disabled) hear.click(); } }, pic ? lively(el('div', { class: 'word-pic' }, picture(pic))) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }), lettersLine(w.word, story.passes?.words[i]),
         w.meaning ? el('p', { class: 'word-meaning', lang: tag(story.childLang), text: w.meaning }) : null),
       hear, voiceNote());
   }
@@ -1383,7 +1447,7 @@ async function openGift(id) {
   }
   const story = {
     lesson: data.lesson, translation: data.translation, voice: data.voice || null, storyLang: data.storyLang, childLang: data.childLang,
-    elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, passes: data.passes, makeStory: data.makeStory !== false,
+    elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, letter: data.letter === true, passes: data.passes, makeStory: data.makeStory !== false,
     copy: data.copy?.length ? { pages: data.copy.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })) } : null,
     recording: data.recording.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })),
   };
@@ -1418,8 +1482,8 @@ function showGift(story, id, sample = null) {
   root.append(el('section', { class: 'gift' },
     sample ? el('p', { class: 'patch-tag', text: t('sample.tag') }) : null,
     patch,
-    el('h1', { class: 'gift-title', text: t(story.written ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
-    story.copy ? copyLabel(story.elder) : story.written ? writtenLabel(story.ready) : null,
+    el('h1', { class: 'gift-title', text: t(story.written && !story.letter ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
+    story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : story.written ? writtenLabel(story.ready) : null,
     story.nickname ? el('p', { class: 'lead', text: t('gift.for', { name: story.nickname }) }) : null,
     open));
   focusHeading();

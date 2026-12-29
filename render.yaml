@@ -22,6 +22,12 @@ services:
         value: "200"
       - key: DAILY_CLONE_CALLS
         value: "60"
+      - key: DAILY_LETTERS_CALLS
+        value: "300"
+      - key: DAILY_DETECT_CALLS
+        value: "150"
+      - key: DAILY_LETTER_PHOTOS
+        value: "30"
       - key: SARVAM_API_KEY
         sync: false
       - key: MONGODB_URI

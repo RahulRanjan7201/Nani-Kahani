@@ -2,6 +2,8 @@
 // All calls to Sarvam AI live here. SARVAM_BASE_URL can point at the pretend
 // server in test/ so tests never spend credits.
 
+const { isDeepStrictEqual } = require('node:util');
+const PRONUNCIATION = require('./pronunciation.json');
 const { cleanLesson, cleanTranslation, PICTURES, PLAY, LANGUAGES } = require('./lesson');
 const { asData, readVerdict, STORY_RULES, SAFETY_PROMPT, SCRIPTS } = require('./guardrails');
 
@@ -17,11 +19,13 @@ const LESSON_SHAPE = `{"title":string,"pages":[{"text":string,"picture":string,"
 const CALL_SHAPE = LESSON_SHAPE.replace(/}$/, ',"ask":string,"idea":string}');
 const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' };
 
+const DICT_ID = /^p_[0-9a-f]{8}$/;
+
 class SarvamError extends Error {
   constructor(code, status) { super(code); this.code = code; this.status = status; }
 }
 
-function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = fetch, timeoutMs = 45000, budget = null } = {}) {
+function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = fetch, timeoutMs = 45000, budget = null, pollMs = 2000, readMs = 60000, now = () => Date.now() } = {}) {
   const base = baseUrl.replace(/\/+$/, '');
 
   // Counted before every call, against the whole-site daily limit.
@@ -208,15 +212,50 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return cleanLesson(t);
   }
 
+  const postJson = (path, body) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  // How the English voice should say Nani, diya, ladoo… (pronunciation.json).
+  // The list is saved once in our Sarvam account, which holds 10 at most, so
+  // one that is already there is used again. It has only our own words, never
+  // anything from a story or a family.
+  const DICTIONARY = '/text-to-speech/pronunciation-dictionary';
+  let dictionary = null;
+  let noDictionaryUntil = 0;
+  async function findDictionary() {
+    const { dictionaries } = await call(DICTIONARY, { method: 'GET' });
+    for (const id of (Array.isArray(dictionaries) ? dictionaries : []).filter((d) => DICT_ID.test(d))) {
+      const saved = await call(`${DICTIONARY}/${id}`, { method: 'GET' }).catch(() => null);
+      if (saved && isDeepStrictEqual(saved.pronunciations, PRONUNCIATION.pronunciations)) return id;
+    }
+    const form = new FormData();
+    form.append('file', new Blob([JSON.stringify(PRONUNCIATION)], { type: 'application/json' }), 'nani-kahani.json');
+    const { dictionary_id: id } = await call(DICTIONARY, { method: 'POST', body: form });
+    if (!DICT_ID.test(id)) throw new SarvamError('sarvam_failed', 502);
+    return id;
+  }
+  // Reading aloud never fails because of the list: without it, the voice just
+  // says the words its own way, and the list is tried again in an hour.
+  function dropDictionary() { dictionary = null; noDictionaryUntil = now() + 60 * 60 * 1000; return null; }
+  function dictionaryFor(lang) {
+    if (!PRONUNCIATION.pronunciations[lang] || now() < noDictionaryUntil) return null;
+    dictionary = dictionary || findDictionary().catch(dropDictionary);
+    return dictionary;
+  }
+
   async function speak(text, lang, elder) {
     const body = { text, language_code: lang, model: 'bulbul:v3', pace: 0.85 };
     if (VOICES[elder]) body.speaker = VOICES[elder];
     await spend('tts');
-    const out = await call('/text-to-speech', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const dict = await dictionaryFor(lang);
+    let out;
+    try {
+      out = await postJson('/text-to-speech', dict ? { ...body, dict_id: dict } : body);
+    } catch (err) {
+      if (!dict || err.code !== 'sarvam_failed') throw err;
+      dropDictionary();
+      await spend('tts');
+      out = await postJson('/text-to-speech', body);
+    }
     const audio = Array.isArray(out.audios) && typeof out.audios[0] === 'string' ? out.audios[0] : null;
     if (!audio) throw new SarvamError('sarvam_failed', 502);
     return audio;
@@ -242,7 +281,52 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return audio;
   }
 
-  return { ready: Boolean(apiKey), speakInCopy, transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLines, translateLesson, toMaithili, speak };
+  // The same words in English letters, for a child who speaks the language but
+  // cannot read its script yet.
+  async function toLetters(text, lang) {
+    await spend('letters');
+    const out = await postJson('/transliterate', { input: text, source_language_code: lang, target_language_code: 'en-IN' });
+    return typeof out.transliterated_text === 'string' ? out.transliterated_text : '';
+  }
+
+  // Which language somebody typed in, also when they used English letters.
+  async function detectLanguage(text) {
+    await spend('detect');
+    const out = await postJson('/text-lid', { input: text.slice(0, 1000) });
+    return LANGUAGES.includes(out.language_code) ? out.language_code : null;
+  }
+
+  // The text of a photographed letter. Sarvam reads it as a job: send the
+  // photo, ask every 2 seconds if it is done, then fetch the words.
+  async function readLetter({ buf, mime }, lang) {
+    await spend('photo');
+    const form = new FormData();
+    form.append('file', new Blob([buf], { type: mime }), mime === 'image/png' ? 'letter.png' : 'letter.jpg');
+    form.append('language', lang);
+    form.append('content_type', 'mixed'); // handwriting, print or both
+    form.append('output_format', 'json');
+    const { job_id: id } = await call('/doc-ai/v1/job/parse', { method: 'POST', body: form });
+    if (typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id)) throw new SarvamError('sarvam_failed', 502);
+    const until = now() + readMs;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, pollMs));
+      const { status } = await call(`/doc-ai/v1/job/${id}/status`, { method: 'GET' });
+      if (status === 'completed' || status === 'partially_completed') break;
+      if (status === 'failed' || status === 'rejected') return '';
+      if (now() > until) throw new SarvamError('sarvam_busy', 503);
+    }
+    return textOfPages(await call(`/doc-ai/v1/job/${id}/results`, { method: 'GET' }));
+  }
+
+  return { ready: Boolean(apiKey), toLetters, detectLanguage, readLetter, speakInCopy, transcribe, makeLesson, writeStory, writeChildStory, judgeStory, translateLines, translateLesson, toMaithili, speak };
+}
+
+// The words on the pages, top to bottom. A table comes as HTML: keep its words.
+function textOfPages(out) {
+  const list = (x) => (Array.isArray(x) ? x : []);
+  return list(out?.documents).flatMap((d) => list(d?.pages))
+    .flatMap((p) => list(p?.blocks).filter((b) => typeof b?.text === 'string').sort((a, b) => a.reading_order - b.reading_order))
+    .map((b) => b.text.replace(/<[^>]*>/g, ' ').trim()).filter(Boolean).join('\n');
 }
 
 // A lesson as a plain list of lines, and back again.

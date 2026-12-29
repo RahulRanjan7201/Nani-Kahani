@@ -5,9 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createSarvam, SarvamError } = require('./sarvam');
 const { cleanText, cleanNickname, cleanTranslation, LIMITS, LANGUAGES, VOICE_LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
-const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, heardConsent, hasBadKeys } = require('./guardrails');
+const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, heardConsent, hasBadKeys, lettersOk } = require('./guardrails');
 const { readyStory } = require('./ready-stories');
-const { cleanAudio, MAX_RECORDING_BYTES } = require('./audio');
+const { cleanAudio, cleanPhoto, MAX_RECORDING_BYTES } = require('./audio');
 const { createBudget, limitsFromEnv } = require('./budget');
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -19,7 +19,7 @@ const TYPES = {
 
 // Request limits, shared by every API route.
 const BODY_LIMITS = { audio: Math.ceil(MAX_RECORDING_BYTES * 4 / 3) + 64 * 1024, small: 64 * 1024 };
-const RATE = { windowMs: 10 * 60 * 1000, sarvam: 40, other: 120 };
+const RATE = { windowMs: 10 * 60 * 1000, sarvam: 40, letters: 80, other: 120 };
 // New stories from a child's screen, per day. A visitor can be a whole family
 // on one internet connection, so this is above the 3 a day per device.
 const CHILD_DAILY = { visitor: 12, share: 6 };
@@ -27,6 +27,8 @@ const CHILD_DAILY = { visitor: 12, share: 6 };
 const VISITS_DAILY = 20;
 // Copies of a voice, per visitor and day: samples checked, stories read.
 const COPY_DAILY = { check: 10, story: 6 };
+// Photos of letters read, per visitor and day.
+const PHOTOS_DAILY = 8;
 const MAX_SAMPLE_BYTES = 730 * 1024; // 15 seconds of plain sound at 24 kHz
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -88,6 +90,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   let shareRoutes = null;
   const allow = createRateLimiter(now);
   const speakCache = new Map();
+  const lettersCache = new Map();
   const indexHtml = () => fs.readFileSync(path.join(PUBLIC, 'index.html'));
 
   function clientIp(req) {
@@ -147,7 +150,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   // Every AI-made story goes through here: written, checked twice, translated,
   // then signed, so later requests can prove the server approved it.
   const log = (reason) => console.warn('story blocked:', reason);
-  async function approve(write, { storyLang, childLang, written }) {
+  async function approve(write, { storyLang, childLang, written, letter = false }) {
     // The model writes in Hindi where Maithili is wanted (see lesson.js).
     const viaHindi = (l) => (l === 'mai-IN' ? 'hi-IN' : l);
     const model = { storyLang: viaHindi(storyLang), childLang: viaHindi(childLang) };
@@ -173,7 +176,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
         return m;
       };
       const [translation, maithili] = await Promise.all([translate(), storyLang === 'mai-IN' ? toMaithili() : null]);
-      story = { lesson: made.lesson, translation, storyLang: from, childLang, written, ready: false };
+      story = { lesson: made.lesson, translation, storyLang: from, childLang, written, ready: false, ...(letter ? { letter } : {}) };
       if (childLang === 'mai-IN' && translation) story.lesson = { ...made.lesson, words: translation.words };
       if (maithili) {
         const { pages, words, ask } = made.lesson;
@@ -183,7 +186,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
         story.instead = true; // still a good story, but in Hindi
         if (childLang === 'hi-IN') story.translation = null;
       }
-    } else if (written) {
+    } else if (written && !letter) {
       story = { ...readyStory(storyLang, childLang), written: true, ready: true };
     } else {
       if (made.error) throw made.error;
@@ -206,7 +209,37 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const nickname = cleanNickname(body.nickname);
     if (!transcript || !elder || !childLang || nickname === null) throw new HttpError(400, 'bad_request');
     const ask = { transcript: hideName(transcript, nickname), storyLang, childLang, elder };
-    return approve((model) => sarvam.makeLesson({ ...ask, ...model }), { storyLang, childLang, written: false });
+    // From a letter there is no recording, so the computer voice reads it.
+    if (body.letter !== undefined && typeof body.letter !== 'boolean') throw new HttpError(400, 'bad_request');
+    const letter = body.letter === true;
+    return approve((model) => sarvam.makeLesson({ ...ask, ...model }), { storyLang, childLang, written: letter, letter });
+  });
+
+  // A photo of a grandparent's letter becomes text. They read and correct it
+  // first; only then is a lesson made, by the route above, with every check.
+  // The photo is not stored here.
+  route('POST', /^\/api\/letter$/, async (req) => {
+    limit(req, 'sarvam');
+    const body = await readJson(req, BODY_LIMITS.audio);
+    if (!isPlainObject(body) || body.agree !== true) throw new HttpError(400, 'bad_request');
+    const lang = pick(LANGUAGES, body.lang);
+    if (!lang) throw new HttpError(400, 'bad_request');
+    const photo = cleanPhoto(body.photo);
+    if (photo.error) throw new HttpError(photo.error === 'photo_too_big' ? 413 : 400, photo.error);
+    if (!allow(`photo:${clientIp(req)}`, PHOTOS_DAILY, DAY_MS)) throw new HttpError(429, 'daily_limit');
+    const text = cleanText(await sarvam.readLetter(photo, lang), 4000);
+    if (!text) throw new HttpError(422, 'letter_unread');
+    return { text };
+  });
+
+  // Which language is this idea typed in? Only used to choose the story's
+  // language on the screen, so not knowing is a fine answer.
+  route('POST', /^\/api\/which-language$/, async (req) => {
+    limit(req, 'sarvam');
+    const body = await readJson(req, BODY_LIMITS.small);
+    const text = isPlainObject(body) ? cleanText(body.text, 80) : null;
+    if (!text) throw new HttpError(400, 'bad_request');
+    return { language: await sarvam.detectLanguage(text) };
   });
 
   // The other way to make a lesson: the app writes the story from a topic.
@@ -266,6 +299,28 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     speakCache.set(key, audio);
     if (speakCache.size > 300) speakCache.delete(speakCache.keys().next().value);
     return { audio };
+  });
+
+  // A page or a word in English letters. Only for approved text, like
+  // /api/speak, or the words of the sample that ships with the app.
+  const sample = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'sample.json'), 'utf8'));
+  const inSample = (text, lang) => lang === sample.storyLang && [...sample.lesson.pages.map((p) => p.text), ...sample.lesson.words.map((w) => w.word)].includes(text);
+  route('POST', /^\/api\/letters$/, async (req) => {
+    limit(req, 'letters');
+    const body = await readJson(req, BODY_LIMITS.small);
+    if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
+    const text = cleanText(body.text, LIMITS.pageText);
+    const lang = pick(VOICE_LANGUAGES, body.lang);
+    if (!text || !lang || lang === 'en-IN') throw new HttpError(400, 'bad_request');
+    if (!inSample(text, lang) && !sealer.checkPass(body.pass, text, lang)) throw new HttpError(403, 'not_approved');
+    const key = `${lang}|${text}`;
+    if (!lettersCache.has(key)) {
+      const letters = cleanText(await sarvam.toLetters(text, lang), 600);
+      if (!letters || !lettersOk(letters)) throw new HttpError(502, 'sarvam_failed');
+      lettersCache.set(key, letters);
+      if (lettersCache.size > 1000) lettersCache.delete(lettersCache.keys().next().value);
+    }
+    return { letters: lettersCache.get(key) };
   });
 
   // A copy of a grandparent's voice. First they read a consent sentence aloud:

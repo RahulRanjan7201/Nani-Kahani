@@ -264,7 +264,7 @@ dialog.tour::backdrop { background: transparent; }
 /* ---------- family ---------- */
 .family { display: grid; gap: 20px; max-width: 560px; }
 .field label, legend { display: block; font-family: var(--head); font-weight: 700; font-size: 1.05rem; margin-bottom: 8px; padding: 0; }
-input[type="text"], input[type="tel"], select {
+input[type="text"], input[type="tel"], select, textarea {
   width: 100%; min-height: 56px; padding: 8px 14px;
   font: inherit; font-size: 1.05rem; color: var(--ink);
   background: var(--paper); border: 2px solid var(--ink); border-radius: 12px;
@@ -283,7 +283,14 @@ fieldset.choices legend { width: 100%; }
 .write { max-width: 600px; }
 .idea-choices { display: grid; gap: 10px; }
 .idea-choice { display: flex; border-radius: var(--radius); padding: 8px 14px; }
-.btn-write { width: 100%; max-width: 420px; }
+.btn-write, .btn-letter { width: 100%; max-width: 420px; }
+
+/* ---------- a photo of a letter ---------- */
+.letter textarea { line-height: 1.6; resize: vertical; }
+.letter-photo { display: grid; gap: 12px; justify-items: start; }
+.letter-photo input:focus-visible + .btn { outline: 4px solid var(--ink); outline-offset: 3px; }
+.field .btn { display: inline-flex; margin: 0; }
+.letter-preview img { display: block; max-width: 100%; max-height: 260px; border: 2px solid var(--ink); border-radius: 12px; }
 
 /* ---------- recording ---------- */
 .record { display: grid; gap: 16px; justify-items: center; text-align: center; }
@@ -362,6 +369,8 @@ fieldset.choices legend { width: 100%; }
 .big-pic svg { width: 100%; height: 100%; border-radius: 10px; box-shadow: var(--lift); }
 .lesson-title { font-size: 1.8rem; margin: 4px 0 0; }
 .story-text { font-size: 1.35rem; line-height: 1.55; max-width: 30ch; margin: 0; }
+.letters-text { font-size: 1.1rem; font-style: italic; max-width: 34ch; margin: 0; }
+.letters-choice { justify-self: center; }
 .trans-text { font-size: 1.05rem; color: var(--ink-2); max-width: 36ch; margin: 0; }
 .ready { color: var(--leaf); font-weight: 700; }
 .word-patch { background: var(--marigold-l); border: 3px dashed var(--ink); border-radius: var(--radius); padding: 16px 24px; min-width: min(100%, 280px); }

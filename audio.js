@@ -49,4 +49,17 @@ function cleanAudio(input, maxBytes = MAX_RECORDING_BYTES) {
   return { pieces };
 }
 
-module.exports = { AUDIO_TYPES, MAX_RECORDING_BYTES, MAX_PIECES, cleanAudio, baseType };
+// One photo of a letter, as { mime, data }. The browser makes it smaller first.
+const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+function cleanPhoto(input) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return { error: 'bad_photo' };
+  const { mime, data } = input;
+  if (!['image/jpeg', 'image/png'].includes(mime) || typeof data !== 'string' || !BASE64.test(data)) return { error: 'bad_photo' };
+  if (Math.floor(data.length * 3 / 4) > MAX_PHOTO_BYTES) return { error: 'photo_too_big' };
+  const buf = Buffer.from(data, 'base64');
+  const starts = mime === 'image/jpeg' ? [0xff, 0xd8, 0xff] : [0x89, 0x50, 0x4e, 0x47];
+  if (!starts.every((x, i) => buf[i] === x)) return { error: 'bad_photo' };
+  return { mime, buf };
+}
+
+module.exports = { cleanPhoto, AUDIO_TYPES, MAX_RECORDING_BYTES, MAX_PIECES, cleanAudio, baseType };

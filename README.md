@@ -4,6 +4,7 @@
 
 - **Live:** https://nani-kahani.onrender.com
 - **Demo video (2 minutes, with sound):** [docs/nani-kahani-demo.mp4](docs/nani-kahani-demo.mp4)
+- **New today (1.5 minutes, with sound):** [docs/nani-kahani-new-29-dec.mp4](docs/nani-kahani-new-29-dec.mp4)
 - **90-second demo script:** [docs/DEMO.md](docs/DEMO.md)
 - Sarvam Year-End Hackathon 2026, track "Call Family More"
 
@@ -18,6 +19,46 @@ The screenshots show the built-in sample story.
 The video was recorded on the live site on 29 December 2026. Its app-written story replays a real test from
 28 December 2026 with the waits shortened. The grandparent's voice in it is a Sarvam
 computer voice: no real person's voice was copied.
+
+## New today: 29 December 2026
+
+[![Watch what is new](docs/screenshots/video-new.png)](docs/nani-kahani-new-29-dec.mp4)
+
+**[Watch the new features](docs/nani-kahani-new-29-dec.mp4)** (about a minute and a half, with sound). It was recorded on
+a test copy of the app. The letter, its story and the Sarvam replies in the first three
+scenes are examples, not real results. So are the first four screenshots.
+
+| A photo of a letter | Check the words first | Read in English letters |
+| --- | --- | --- |
+| ![A photo of a letter, its language, and a box to agree before it is sent](docs/screenshots/new-letter.png) | ![The words read from the letter, ready to correct](docs/screenshots/new-check.png) | ![A Hindi story page with the same words in English letters](docs/screenshots/new-letters.png) |
+
+| The story follows your language | Story videos | Menus in six languages |
+| --- | --- | --- |
+| ![An idea typed in Tamil, and Tamil chosen for the story](docs/screenshots/new-idea.png) | ![A story video with the spoken word lit up](docs/screenshots/new-videos.png) | ![The home screen in Tamil](docs/screenshots/new-languages.png) |
+
+**Four more Sarvam products, nine in all**
+
+- **Document AI:** a photo of a grandparent's letter becomes a lesson, after the family has
+  corrected the words. [How it works](#a-story-from-a-letter)
+- **Transliteration:** tick **Show it in English letters too** to help a child who speaks the
+  language but cannot read its script yet.
+- **Language identification:** type an idea in any supported language, and the story follows it.
+- **Pronunciation dictionary:** tells the English voice how to say Nani, diya or ladoo.
+
+These four are tested with a pretend Sarvam server only, not yet with the real one.
+
+**For children**
+
+- [Story videos](#story-videos-swipe-without-the-risks-of-a-video-site): five short animated stories, with no adverts and no endless feed.
+- [The Story Director](#the-story-director-pages-that-come-alive): pages that move, with effects chosen from a safe list.
+- [Listening goes on with Next](#listening-goes-on-with-next), after one tap on **Listen**.
+- [Saying the answer](#saying-the-answer) in the quiz works more reliably, and in the sample too.
+- Sparkles, soft sounds, and a surprise for each tap.
+
+**For families**
+
+- Menus in Bengali, Marathi, Tamil and Telugu, as well as Hindi and English.
+- Send a story with the phone's own share menu, not only WhatsApp.
 
 ## The problem
 
@@ -102,6 +143,12 @@ Every call is in `sarvam.js`.
 | The story in the language the child reads, and in Maithili | Translate | `sarvam-translate:v1` |
 | Reading words, app-written pages and the question aloud | Text to speech | `bulbul:v3` |
 | Reading an app-written story in a copy of the grandparent's voice, if they agreed | Voice cloning (beta) | Sarvam's docs name no model |
+| A photo of a grandparent's letter, read into text they can correct | Document AI (Parse) | Sarvam Vision (its default) |
+| The story in English letters, for a child who speaks the language but cannot read its script | Transliteration | Sarvam's docs name no model |
+| Finding the language of a typed idea, to choose the story's language | Language identification | Sarvam's docs name no model |
+| How the English voice says Nani, diya or ladoo (`pronunciation.json`) | Pronunciation dictionary | used by `bulbul:v3` |
+
+The last four are tested with a pretend Sarvam server only, not yet with the real one.
 
 A lesson costs one speech-to-text call per 25 seconds of recording, two chat calls
 (four if it has to try again) and at most one translate call for the child's language.
@@ -195,7 +242,22 @@ lantern…), something in the air (leaves, stars…), a sound and a slow camera.
 
 It makes one set of choices per story; it is not a free-running agent.
 
+## A story from a letter
+
+On the recording screen, **Use a photo of a letter** turns a letter or diary page into a
+lesson. The browser makes the photo smaller and leaves out hidden details such as the
+place it was taken. Document AI reads it. The grandparent corrects the words, and only
+then is a lesson made, with the same safety checks as any other story. If a check fails,
+the app says so and never puts another story in its place. The story is labelled
+"From Nani's letter · computer voice", on the child's phone too.
+
 ## Privacy
+
+- A photo of a letter is sent only after somebody agrees. It passes through the server to
+  Sarvam's Document AI, whose docs say it is kept for 8 days, and name no way to delete it
+  sooner. This app does not store the photo.
+- A typed idea is sent to Sarvam to find its language, and a story's words to write them in
+  English letters. The pronunciation list has only the app's own words, no family names.
 
 - Stories and recordings live in the grandparent's browser (IndexedDB). To make the
   lesson, the recording passes through the server to Sarvam's speech-to-text, and the
@@ -291,11 +353,13 @@ story is.
   (Sarvam speech-to-text takes clips under 30 seconds). Audio types: WebM, Ogg,
   MP4/M4A, MP3, WAV, AAC, checked by their first bytes.
 - A lesson has up to 6 pages, 5 words and 3 questions; text is cut to set lengths.
-- Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls.
+- Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls, and 80 for
+  English letters. Photos of letters: 8 a day for each visitor, 3 MB each.
 - Whole site, per day (midnight in India): 120 speech-to-text (30 of them for the sample's
   spoken answers), 200 chat, 60 translate,
   200 text-to-speech and 60 voice cloning calls (one per page). Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
-  `DAILY_TRANSLATE_CALLS`, `DAILY_TTS_CALLS` and `DAILY_CLONE_CALLS`. Only counts are stored: in MongoDB if
+  `DAILY_TRANSLATE_CALLS`, `DAILY_TTS_CALLS` and `DAILY_CLONE_CALLS`. Also 300 transliterations (`DAILY_LETTERS_CALLS`),
+  150 language checks (`DAILY_DETECT_CALLS`) and 30 photos of letters (`DAILY_LETTER_PHOTOS`). Only counts are stored: in MongoDB if
   it is set, otherwise in memory, where a restart sets them back to zero.
 - With `TRUST_PROXY=1` the visitor's address comes from `X-Forwarded-For`, which a
   visitor may be able to fake. The daily limits hold either way.
@@ -308,23 +372,60 @@ story is.
 
 ## For developers
 
-### Run it
+### Run it on your computer
 
-Needs Node.js 20.12 or newer.
+You need [Node.js](https://nodejs.org) 20.12 or newer and git. There is nothing to build:
+the browser code is plain JavaScript.
 
 ```sh
+git clone https://github.com/RahulRanjan7201/Nani-Kahani.git
+cd Nani-Kahani
 npm ci
-cp .env.example .env    # then put your SARVAM_API_KEY in .env
+cp .env.example .env    # in Windows PowerShell: Copy-Item .env.example .env
 npm start               # http://localhost:3000
 ```
 
-Tap **Try a sample story** on the home screen to look around: it works without a
-key or a database. Its pages, words and question were read once by Bulbul and ship
-with the app. To add a real grandparent telling it, put the recording at
-`public/audio/sample-nani.mp3`. Until then, "Hear Nani" stays hidden.
+1. **Look around first.** **Try a sample story** and **Story videos** work with an empty
+   `.env`. Only the sample's **Say it** needs a key.
+2. **Add a Sarvam key** to make stories: get one from the
+   [Sarvam dashboard](https://dashboard.sarvam.ai), put it in `.env` as `SARVAM_API_KEY`
+   and start the app again. `npm run chat` makes one real call to check the key.
+3. **Add a database** to send stories to a child: put a MongoDB address in `MONGODB_URI`.
+   Without it, the "Send to child" button is hidden and everything else works.
+4. **Run the tests** with `npm test`. They need no key and no database, and use no credits.
 
-`MONGODB_URI` is optional. Without it, everything works except sending to a
-child: the "Send to child" button is hidden.
+The microphone works on `localhost`, but a phone needs HTTPS, so test on phones with the
+app [online](#put-it-online).
+
+The sample's pages, words and question were read once by Bulbul and ship with the app. To
+add a real grandparent telling it, put the recording at `public/audio/sample-nani.mp3`.
+Until then, "Hear Nani" stays hidden.
+
+### Environment variables
+
+Put them in `.env` on your computer, or in the settings of your host. **Never commit
+`.env`:** git already ignores it.
+
+| Name | Needed? | Default | What it does |
+| --- | --- | --- | --- |
+| `SARVAM_API_KEY` | To make stories | none | Your Sarvam key. It stays on the server |
+| `MONGODB_URI` | To send stories | none | MongoDB address for share links, daily counts and the visitor count |
+| `STORY_SECRET` | No | made from the Sarvam key | Signs stories that passed the checks. If it changes, stories made before must be made again |
+| `TRUST_PROXY` | Online only | off | `1` behind a proxy such as Render, to tell visitors apart |
+| `PORT` | No | `3000` | The port to listen on. Render sets it |
+| `SARVAM_BASE_URL` | No | `https://api.sarvam.ai` | Points the app at a pretend Sarvam server |
+| `DAILY_STT_CALLS` | No | `120` | Speech to text, whole site, per day |
+| `DAILY_SAMPLE_ANSWERS` | No | `30` | The part of those for spoken answers in the sample |
+| `DAILY_CHAT_CALLS` | No | `200` | Writing and checking stories |
+| `DAILY_TRANSLATE_CALLS` | No | `60` | Translation |
+| `DAILY_TTS_CALLS` | No | `200` | Reading aloud |
+| `DAILY_CLONE_CALLS` | No | `60` | Voice copy, one per page |
+| `DAILY_LETTERS_CALLS` | No | `300` | English letters, one per page or word |
+| `DAILY_DETECT_CALLS` | No | `150` | Finding the language of an idea |
+| `DAILY_LETTER_PHOTOS` | No | `30` | Photos of letters |
+
+The daily limits protect your credits. `0` turns a step off, and the day changes at midnight
+in India.
 
 ### Put it online
 
@@ -342,12 +443,13 @@ under `unchecked` in `index.json` still need a native speaker's check.
 - `sarvam.js`: every Sarvam call
 - `guardrails.js`, `ready-stories.js`: story safety rules and the ready-made stories
 - `budget.js`: daily limits for Sarvam calls
+- `pronunciation.json`: how the English voice says family words
 - `lesson.js`, `audio.js`: input checks (`cleanLesson`, `cleanAudio`)
 - `db.js`, `share-routes.js`: private share links
 - `public/`: vanilla JS app (`js/scenes.js` has the storybook pictures,
   drawn as fixed SVG, `js/art.js` the icons, `js/guide.js` the walkthrough,
   `js/maker.js` the child's story maker, `js/voice.js` the page reader,
-  `js/voice-copy.js` the voice sample and its consent, `js/play.js` the sparkles and
+  `js/letter.js` the photo of a letter, `js/voice-copy.js` the voice sample and its consent, `js/play.js` the sparkles and
   soft sounds,
   `js/stage.js` the moving pictures, `js/videos.js` the story videos,
   `js/heard.js` which answer a child said,

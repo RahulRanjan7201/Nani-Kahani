@@ -67,7 +67,7 @@ function webm(size = 64) {
 const piece = (buf = webm(), mime = 'audio/webm;codecs=opus') => ({ mime, data: buf.toString('base64') });
 
 function startFakeSarvam(opts = {}) {
-  const calls = { stt: 0, chat: 0, judge: 0, translate: 0, tts: 0, clone: 0 };
+  const calls = { stt: 0, chat: 0, judge: 0, translate: 0, tts: 0, clone: 0, letters: 0, detect: 0, photo: 0, dict: 0 };
   const last = {};
   const state = { transcript: 'नानी के गाँव में एक आम का पेड़ था', chatReply: null, verdict: '{"safe": true}', ...opts };
   const server = http.createServer((req, res) => {
@@ -102,13 +102,40 @@ function startFakeSarvam(opts = {}) {
         const { input, target_language_code: to } = last.translate;
         return ok({ translated_text: input.split('\n').map((l, i) => `${i === 2 ? ' ' : '\n'}${l.match(/^\[\d+\]/)[0]} ${state.translated || (to === 'en-IN' ? `EN line ${i}` : `हिंदी वाक्य ${i}`)}`).join(''), source_language_code: 'hi-IN' });
       }
+      if (req.url === '/transliterate') {
+        calls.letters++; last.letters = JSON.parse(Buffer.concat(chunks).toString());
+        return ok({ request_id: 'r', transliterated_text: state.letters || 'naani ke gaanv mein aam ka ped tha', source_language_code: last.letters.source_language_code });
+      }
+      if (req.url === '/text-lid') {
+        calls.detect++; last.detect = JSON.parse(Buffer.concat(chunks).toString());
+        const found = state.detected !== undefined ? state.detected : /\p{Script=Devanagari}/u.test(last.detect.input) ? 'hi-IN' : /\p{Script=Tamil}/u.test(last.detect.input) ? 'ta-IN' : 'en-IN';
+        return ok({ request_id: 'r', language_code: found, script_code: null });
+      }
+      if (req.url === '/doc-ai/v1/job/parse') { calls.photo++; last.photo = Buffer.concat(chunks).toString('latin1'); state.asked = 0; return ok({ job_id: 'job-1', status: 'pending', run_id: 'run-1' }); }
+      if (req.url === '/doc-ai/v1/job/job-1/status') return ok({ job_id: 'job-1', status: ++state.asked > 1 ? state.photoStatus || 'completed' : 'running' });
+      if (req.url === '/doc-ai/v1/job/job-1/results') {
+        const blocks = (state.page || ['मेरे गाँव में एक आम का पेड़ था।', 'हम सब उसके नीचे खेलते थे।']).map((text, i) => ({ block_id: `b${i}`, text, layout_tag: 'paragraph', reading_order: i + 1 })).reverse();
+        return ok({ type: 'digitise', job_id: 'job-1', status: 'completed', documents: [{ filename: 'letter.jpg', page_count: 1, pages: [{ page_num: 1, status: 'completed', blocks }] }] });
+      }
+      if (req.url.startsWith('/text-to-speech/pronunciation-dictionary')) {
+        calls.dict++;
+        state.dicts = state.dicts || {};
+        if (state.dictStatus) { res.writeHead(state.dictStatus); return res.end('{}'); }
+        const id = req.url.split('/')[3];
+        if (id) return ok({ pronunciations: state.dicts[id] });
+        if (req.method === 'GET') return ok({ dictionary_count: Object.keys(state.dicts).length, dictionaries: Object.keys(state.dicts) });
+        const sent = Buffer.concat(chunks).toString('utf8');
+        state.dicts.p_5cb7faa6 = JSON.parse(sent.slice(sent.indexOf('{'), sent.lastIndexOf('}') + 1)).pronunciations;
+        last.dict = sent;
+        return ok({ dictionary_id: 'p_5cb7faa6' });
+      }
       if (req.url === '/voices/clone') {
         calls.clone++;
         last.clone = Buffer.concat(chunks).toString('utf8');
         if (state.cloneStatus) { res.writeHead(state.cloneStatus); return res.end('{}'); }
         return ok({ request_id: 'r', audio_b64: fs.readFileSync(path.join(__dirname, '../public/audio/sample-page-3.mp3')).toString('base64') });
       }
-      if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); return ok({ audios: [wav(state.soundMs).toString('base64')] }); }
+      if (req.url === '/text-to-speech') { calls.tts++; last.tts = JSON.parse(Buffer.concat(chunks).toString()); if (last.tts.dict_id && !(state.dicts || {})[last.tts.dict_id]) { res.writeHead(404); return res.end('{}'); } return ok({ audios: [wav(state.soundMs).toString('base64')] }); }
       res.writeHead(404); res.end('{}');
     });
   });
@@ -121,7 +148,7 @@ function startFakeSarvam(opts = {}) {
 // Start the app on a free port with the pretend Sarvam server.
 async function startApp({ shares = null, now, fake, apiKey = 'test-key', budget = null, trustProxy, secret = SECRET } = {}) {
   fake = fake || await startFakeSarvam();
-  const sarvam = createSarvam({ apiKey, baseUrl: fake.url, budget });
+  const sarvam = createSarvam({ apiKey, baseUrl: fake.url, budget, pollMs: 20 });
   const server = http.createServer(createApp({ sarvam, shares, now, trustProxy, secret }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;

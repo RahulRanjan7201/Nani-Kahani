@@ -47,6 +47,9 @@ export async function transcribe(recording, purpose = 'story', more = {}) {
 export const makeLesson = (body) => request('POST', '/api/lesson', body);
 export const childStory = (body) => request('POST', '/api/child-story', body);
 export const writeStory = (body) => request('POST', '/api/write-story', body);
+export const whichLanguage = (text) => request('POST', '/api/which-language', { text });
+export const readLetter = async (photo, lang) => request('POST', '/api/letter', { photo: { mime: photo.type, data: await blobToBase64(photo) }, lang, agree: true });
+export const inLetters = (text, lang, pass) => request('POST', '/api/letters', { text, lang, pass });
 // `pass` came with the story: the server reads aloud only text it approved.
 export const speak = (text, lang, elder, pass) => request('POST', '/api/speak', elder ? { text, lang, elder, pass } : { text, lang, pass });
 
@@ -66,7 +69,7 @@ export async function soundFile(path) {
 export async function createShare(story, makeStory) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
-    elder: story.elder, nickname: story.nickname, seal: story.seal, voice: story.voice || undefined, ready: story.ready === true, makeStory,
+    elder: story.elder, nickname: story.nickname, seal: story.seal, voice: story.voice || undefined, ready: story.ready === true, letter: story.letter === true, makeStory,
     ...(story.copy ? { copy: { pages: await pieces(story.copy.pages), seal: story.copy.seal } } : {}),
     ...(story.written ? { written: true } : { recording: await pieces(story.recording) }),
   });
