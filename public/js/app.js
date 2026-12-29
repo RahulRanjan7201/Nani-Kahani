@@ -6,7 +6,7 @@ import * as api from './api.js';
 import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
-import { createVoiceCopy } from './voice-copy.js';
+import { createVoiceCopy, canAgree } from './voice-copy.js';
 import { chime, sparkle } from './play.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
@@ -534,7 +534,7 @@ function showWrite() {
   const useCopy = el('input', { type: 'checkbox', name: 'copy', checked: true, 'aria-describedby': 'w-copy-hint' });
   const copyBox = el('div', { class: 'field', hidden: true });
   loadConfig().then(() => (state.copying ? voiceCopy.ready() : undefined)).then((v) => {
-    if (v === undefined) return;
+    if (v === undefined || (!v && !canAgree())) return;
     voice = v;
     copyBox.append(...(v ? [el('label', { class: 'choice choice-check' }, useCopy, el('span', { text: t('copy.use') })), el('p', { id: 'w-copy-hint', class: 'hint', text: t('copy.useHint', { elder: elderName(state.settings.elder) }) })]
       : [button(t('copy.add'), { kind: 'soft', iconName: 'mic', cls: 'btn-wide btn-add-voice', onclick: () => voiceCopy.setup(showWrite) }), el('p', { class: 'hint', text: t('copy.title') })]));

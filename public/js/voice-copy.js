@@ -2,7 +2,7 @@
 // recording is the sample for an AI copy of their voice. The sample stays on
 // this phone (store.js). The server refuses it if the sentence was not said.
 import { icon } from './art.js';
-import { t, formatDate } from './i18n.js';
+import { t, getLang, formatDate } from './i18n.js';
 import { el, button, announce, confirmDialog } from './ui.js';
 import * as store from './store.js';
 import * as api from './api.js';
@@ -33,6 +33,10 @@ async function toWav(blob) {
   pcm.forEach((v, i) => out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
   return new Blob([out.buffer], { type: 'audio/wav' });
 }
+
+// The consent sentence and its check exist in these menus only. In another menu
+// a voice cannot be added, but one that is there can be used and deleted.
+export const canAgree = () => ['hi', 'en'].includes(getLang());
 
 export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio, errorText, getElder }) {
   const load = () => store.getVoice().catch(() => null);
@@ -99,12 +103,13 @@ export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio
   // The part of Family about the sample.
   async function familyPart(back) {
     const v = await load();
+    if (!v && !canAgree()) return null;
     const box = el('div', { class: 'field family-install family-voice' }, el('h2', { text: t('copy.title') }));
     if (!v) box.append(el('p', { class: 'hint', text: t('copy.intro') }), button(t('copy.add'), { kind: 'soft', iconName: 'mic', onclick: () => setup(back) }));
     else {
       box.append(el('p', { class: 'hint', text: `${t('copy.have')} (${t(`elder.${v.elder}`)}, ${formatDate(v.createdAt)})` }),
         button(t('copy.hear'), { kind: 'soft', iconName: 'play', onclick: () => playAudio([{ blob: v.blob }], 'sample') }),
-        button(t('copy.again'), { kind: 'soft', iconName: 'mic', onclick: () => setup(back) }),
+        canAgree() ? button(t('copy.again'), { kind: 'soft', iconName: 'mic', onclick: () => setup(back) }) : '',
         button(t('copy.delete'), { kind: 'quiet', iconName: 'trash', onclick: async () => {
           if (!await confirmDialog({ title: t('copy.delete'), text: t('copy.deleteText'), yes: t('story.deleteYes'), no: t('send.cancel') })) return;
           await store.deleteVoice();

@@ -100,6 +100,7 @@ svg { display: block; }
 @media (max-width: 359px) {
   .topbar { padding-left: 10px; padding-right: 6px; }
   .brand { gap: 6px; font-size: .95rem; }
+  :lang(ta) .brand { font-size: .78rem; }
   .brand-mark { width: 24px; height: 24px; }
 }
 

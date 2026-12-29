@@ -221,7 +221,11 @@ story is.
 - A name said in the recording, or spelled another way than in Family, can still reach
   the model. The recording itself is not checked, only its text.
 - Ready-made stories, used when a new one fails the safety check, are in Hindi and
-  English only. So are the menus.
+  English only.
+- Menus are in Hindi, English, Bengali, Marathi, Tamil and Telugu. The last four were
+  translated by AI on 29 December 2026, and no native speaker has checked them. In those
+  four, a voice copy cannot be added (the consent check works in Hindi and English), and
+  the pictures in the child's story maker do not say their names.
 - The pictures are fixed drawings made for this app. The model picks one for each page
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who

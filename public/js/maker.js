@@ -30,6 +30,8 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
   let wanted = '';
   // Says the choice's name. Bundled files: no Sarvam call.
   async function say(id) {
+    // Not every menu has these sounds yet.
+    if (!['hi', 'en', 'mai'].includes(getLang())) return;
     // Maithili has no voice, so its names are said in Hindi.
     const file = `/audio/choices/${getLang() === 'mai' ? 'hi' : getLang()}-${id}.wav`;
     wanted = file;

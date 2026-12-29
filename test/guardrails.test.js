@@ -232,14 +232,17 @@ test('every menu has every word, with the same blanks, in its own script', () =>
   assert.ok(Object.keys(en).length > 200);
   assert.deepEqual(fs.readdirSync(dir).filter((f) => f !== 'index.json').sort(), menus.map((l) => `${l}.json`).sort());
   const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort();
+  // Adding a voice needs the spoken consent, which is checked in Hindi and English only.
+  const SETUP = ['title', 'intro', 'point1', 'point2', 'point3', 'point4', 'agree', 'read', 'sentence', 'done', 'checking', 'saved', 'savedHelp', 'notHeard', 'notHeardHelp', 'add', 'hear'].map((k) => `copy.${k}`);
   for (const l of menus) {
     const m = read(l);
-    assert.deepEqual(Object.keys(m).sort(), Object.keys(en).sort(), l);
+    const full = ['en', 'hi'].includes(l);
+    assert.deepEqual(Object.keys(m).sort(), Object.keys(en).filter((k) => full || !SETUP.includes(k)).sort(), l);
     for (const [k, v] of Object.entries(m)) {
       assert.ok(typeof v === 'string' && v.trim(), `${l} ${k}`);
       assert.deepEqual(blanks(v), blanks(en[k]), `${l} ${k}`);
     }
-    if (l !== 'mai') for (const kind of Object.values(g.CHOICES)) for (const id of Object.keys(kind)) assert.ok(fs.existsSync(path.join(dir, `../audio/choices/${l}-${id}.wav`)), `${l} ${id}`);
+    if (full) for (const kind of Object.values(g.CHOICES)) for (const id of Object.keys(kind)) assert.ok(fs.existsSync(path.join(dir, `../audio/choices/${l}-${id}.wav`)), `${l} ${id}`);
   }
   const code = (f) => fs.readFileSync(path.join(dir, '../js', f), 'utf8');
   const tips = [...code('guide.js').matchAll(/\['[^']*', '(\w+)'\]/g)].map((x) => x[1]);
