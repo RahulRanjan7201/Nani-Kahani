@@ -17,6 +17,10 @@ The screenshots show the built-in sample story.
 
 [![Watch the demo video](docs/screenshots/video.png)](docs/nani-kahani-demo.mp4)
 
+**[Intro video](docs/intro-video.mp4)** (3 min 54 s): the problem, our solution, and the app working. It shows
+the newest screens: languages for the voice sample, topics, and how the child hears a recorded story. It was filmed in
+a test copy of the app on 29 December 2026, without new Sarvam calls. Notes in the film say which replies are examples.
+
 The video was recorded on the live site on 29 December 2026, without new Sarvam calls. The story that appears after
 the recording and the link that is sent are examples. The story in a copied voice replays a real test from 28 December 2026.
 That voice is a Sarvam computer voice: no real person's voice was copied.
