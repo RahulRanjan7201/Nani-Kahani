@@ -2,7 +2,7 @@
 // play sound only after a tap, and iPhones remember that per element, so the
 // same element is unlocked by the first tap and used for every page.
 
-function silence() {
+export function silence() {
   const n = 800;
   const b = new DataView(new ArrayBuffer(44 + n * 2));
   const text = (at, s) => [...s].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));

@@ -82,8 +82,8 @@ export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1
 }
 
 // Plays the recording pieces one after another.
-export function playPieces(pieces, { onEnd } = {}) {
-  const audio = new Audio();
+// `audio` can be one element a tap has already allowed to play (iPhones).
+export function playPieces(pieces, { onEnd, audio = new Audio() } = {}) {
   const urls = pieces.map((p) => URL.createObjectURL(p.blob));
   let i = 0;
   let stopped = false;

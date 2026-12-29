@@ -4,7 +4,7 @@ import { el, button, announce, hideToast, openDialog, confirmDialog, reducedMoti
 import * as store from './store.js';
 import * as api from './api.js';
 import { canRecord, startRecording, playPieces } from './recorder.js';
-import { createReader } from './voice.js';
+import { createReader, silence } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
 import { chime, sparkle, placeSound, hush, confetti } from './play.js';
@@ -176,9 +176,9 @@ function errorLine(code) {
 let player = null;
 const audioSubs = new Set();
 const notifyAudio = () => audioSubs.forEach((f) => f());
-function playAudio(pieces, kind) {
+function playAudio(pieces, kind, audio) {
   stopAudio();
-  const p = playPieces(pieces, { onEnd: () => { if (player === p) { player = null; notifyAudio(); } } });
+  const p = playPieces(pieces, { audio, onEnd: () => { if (player === p) { player = null; notifyAudio(); } } });
   p.kind = kind;
   player = p;
   hush();
@@ -687,6 +687,14 @@ function openLesson(story, mode, opts = {}) {
   const aloud = { page: (i) => (story.voice ? story.voice.pages[i] : L.pages[i].text), word: (i) => (story.voice ? story.voice.words[i] : L.words[i].word), ask: () => (story.voice ? story.voice.ask : L.ask) };
   const voiceNote = () => (story.voice ? el('p', { class: 'hint voice-note', text: t('voice.hindi') }) : null);
   const spoken = new Map();
+  // Once the child has tapped Listen, turning a page reads the next one too,
+  // until they tap Stop or leave the story pages. One element plays them all:
+  // an iPhone lets it go on because a tap started it.
+  const pageSounds = new Map();
+  const voiceEl = new Audio();
+  let narrating = false;
+  let carriedOn = false;
+  let readPage = null;
   const ls = { at: opts.at || 0, heard: new Set(), answers: L.questions.map(() => ({ tries: 0, done: false, right: false })), told: false, fresh: opts.fresh };
   const elder = () => elderName(story.elder);
   const right = () => ls.answers.filter((a) => a.right).length;
@@ -704,7 +712,7 @@ function openLesson(story, mode, opts = {}) {
   });
 
   function playButton(i) {
-    const b = button(t('listen.play'), { kind: 'main', iconName: 'play', cls: 'btn-play', onclick: () => reader.toggle(i) });
+    const b = button(t('listen.play'), { kind: 'main', iconName: 'play', cls: 'btn-play', onclick: () => { reader.toggle(i); narrating = ['loading', 'playing'].includes(reader.state.status); } });
     paintPlay = () => {
       if (!b.isConnected && b.dataset.ready) return;
       const { status, page: at } = reader.state;
@@ -791,13 +799,26 @@ function openLesson(story, mode, opts = {}) {
     const n = ls.at + d;
     if (n < 0 || n >= steps.length) return;
     // Turning a page by hand while the whole story plays goes on from there.
-    const whole = reader && reader.state.whole && steps[n].type === 'page';
+    const toPage = steps[n].type === 'page';
+    const whole = reader && reader.state.whole && toPage;
+    const readOn = toPage && narrating && !whole;
+    if (!toPage) narrating = false;
     if (reader && !whole) reader.stop();
+    if (player?.kind?.startsWith('page-')) stopAudio(); // never the old page over the new one
     ls.at = n;
+    readPage = null;
     render();
     if (whole) reader.start(steps[n].i, true);
+    else if (readOn && reader) reader.start(steps[n].i, false);
+    else if (readOn && readPage) {
+      carriedOn = true;
+      // A short pause for the page to land. Someone who only leafs through
+      // does not fetch the voice of every page.
+      const read = readPage;
+      setTimeout(() => { if (readPage === read && narrating) read(); }, 350);
+    }
     main.querySelector('.lesson')?.classList.add(d > 0 ? 'turn-next' : 'turn-back');
-    if (player) return; // a voice is speaking: no sounds over it
+    if (player || readOn) return; // a voice is speaking: no sounds over it
     if (steps[n].type !== 'finish' || !right()) return chime('page');
     chime('finish');
     confetti();
@@ -819,7 +840,7 @@ function openLesson(story, mode, opts = {}) {
       b.replaceChild(icon(on ? 'stop' : 'play'), b.querySelector('.icon'));
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
-    b.addEventListener('click', () => { if (playing()) stopAudio(); else playAudio(story.recording, 'story'); });
+    b.addEventListener('click', () => { narrating = false; if (playing()) stopAudio(); else playAudio(story.recording, 'story'); });
     audioSubs.add(update);
     update();
     b.dataset.ready = '1';
@@ -858,7 +879,7 @@ function openLesson(story, mode, opts = {}) {
     put(body, stage(L.pages[i].picture, L.pages[i].play),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...textBlock(L.pages[i].text, T && T.pages[i].text),
-      mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(aloud.page(i), `page-${i}`, story.passes?.pages[i], L.pages[i].audio, story.copy?.pages[i].blob) : null,
+      mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(i) : null,
       story.written ? voiceNote() : null);
   }
 
@@ -866,9 +887,10 @@ function openLesson(story, mode, opts = {}) {
   // picked for the elder. Each page is fetched once and kept for this visit.
   // The sample's pages ship with the app (`file`), so they need no Sarvam key.
   // A copy of the grandparent's voice (`copy`) always says that it is one.
-  function readAloudButton(text, kind, pass, file, copy) {
-    const label = copy ? 'copy.listen' : file ? 'sample.listen' : 'lesson.readAloud';
-    if (copy) spoken.set(kind, copy);
+  function readAloudButton(i) {
+    const kind = `page-${i}`;
+    const { audio: file } = L.pages[i];
+    const label = story.copy ? 'copy.listen' : file ? 'sample.listen' : 'lesson.readAloud';
     const b = button(t(label, { elder: elder() }), { kind: 'soft', iconName: 'speaker', cls: 'btn-wide btn-read' });
     const playing = () => Boolean(player && player.kind === kind);
     const update = () => {
@@ -878,22 +900,44 @@ function openLesson(story, mode, opts = {}) {
       b.replaceChild(icon(on ? 'stop' : 'speaker'), b.querySelector('.icon'));
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
-    b.addEventListener('click', async () => {
-      if (playing()) return stopAudio();
-      b.disabled = true;
+    readPage = async () => {
+      b.setAttribute('aria-busy', 'true');
       try {
-        if (!spoken.has(kind)) {
-          spoken.set(kind, file ? await api.soundFile(file) : api.base64ToBlob((await api.speak(text, heardLang, story.elder, pass)).audio, 'audio/wav'));
-        }
-        if (b.isConnected) playAudio([{ blob: spoken.get(kind) }], kind);
+        const blob = await pageSound(i);
+        if (!b.isConnected || !narrating) return;
+        playAudio([{ blob }], kind, voiceEl);
+        // Someone who listens from page to page gets the next one without a wait.
+        if (carriedOn && i + 1 < L.pages.length) pageSound(i + 1).catch(() => {});
       } catch (err) {
-        announce(errorLine(err.code));
-      } finally { b.disabled = false; }
+        narrating = false;
+        if (b.isConnected) announce(errorLine(err.code));
+      } finally { b.removeAttribute('aria-busy'); }
+    };
+    b.addEventListener('click', () => {
+      if (playing()) { narrating = false; return stopAudio(); }
+      if (b.getAttribute('aria-busy') === 'true') return;
+      if (!voiceEl.src) { voiceEl.src = URL.createObjectURL(silence()); voiceEl.play().catch(() => {}); }
+      narrating = true;
+      carriedOn = false;
+      readPage();
     });
     audioSubs.add(update);
     update();
     b.dataset.ready = '1';
     return b;
+  }
+
+  // The sound of a page, fetched once.
+  function pageSound(i) {
+    if (!pageSounds.has(i)) {
+      const { audio: file } = L.pages[i];
+      const copy = story.copy?.pages[i].blob;
+      const p = copy ? Promise.resolve(copy) : file ? api.soundFile(file)
+        : api.speak(aloud.page(i), heardLang, story.elder, story.passes?.pages[i]).then((r) => api.base64ToBlob(r.audio, 'audio/wav'));
+      p.catch(() => pageSounds.delete(i)); // a failed page can be tried again
+      pageSounds.set(i, p);
+    }
+    return pageSounds.get(i);
   }
 
   function word(body, i) {

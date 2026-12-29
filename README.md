@@ -154,6 +154,10 @@ This is off until the grandparent turns it on, with **Add my voice**.
 - **Easy to undo.** **Family** has "Delete my voice sample". Stories already sent are
   deleted after 7 days, or at once with **Stop sharing**.
 
+### Listening goes on with Next
+After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
+listening** ends that, and so does leaving the story pages. Nothing is read before the first tap.
+
 ### The Story Director: pages that come alive
 Sarvam has no image model, so none is used. In the same reply that writes the lesson,
 `sarvam-105b-conversations` also chooses how each page moves: a visitor (a bird, a

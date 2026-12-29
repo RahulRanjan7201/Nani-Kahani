@@ -500,6 +500,18 @@ async function maker(browser, lang, { base, fake }) {
   await snap(B, '60-my-stories', lang);
   await B.locator('.patch-btn').first().click();
   await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+  // Play one page, and Next reads the following one too; Pause ends that.
+  fake.state.soundMs = 4000;
+  const turn = b('Next', 'आगे');
+  await turn.click();
+  await b('Play', 'सुनो').click();
+  await b('Pause', 'रुको').waitFor();
+  await turn.click();
+  await b('Pause', 'रुको').waitFor({ timeout: 5000 });
+  await b('Pause', 'रुको').click();
+  await turn.click();
+  await B.waitForTimeout(700);
+  if (!await b('Play', 'सुनो').count()) errors.push('a made story read on after Pause');
   await b('Close', 'बंद करें').click();
   await b('Tell Nani', 'नानी को बताओ').waitFor(); // back where the child came from
   await elder.close();
@@ -637,7 +649,8 @@ async function sampleStory(browser, lang, bare) {
   const pictures = new Set();
   for (let i = 0; await P.locator('.lesson-page').count(); i++) {
     pictures.add(await P.locator('.big-pic svg').evaluate((s) => s.innerHTML.replace(/s\d+-/g, '')));
-    await btn('Listen · computer voice', 'सुनो · कंप्यूटर की आवाज़').click();
+    // One tap on Listen. After that, Next reads on.
+    if (!i) await btn('Listen · computer voice', 'सुनो · कंप्यूटर की आवाज़').click();
     await btn('Stop listening', 'सुनना रोकें').waitFor({ timeout: 5000 });
     await snap(P, `30-sample-page-${i + 1}`, lang);
     await next();
@@ -1053,7 +1066,7 @@ async function copying(browser, lang, { base, fake }) {
   const tts = fake.calls.tts;
   for (let i = 0; i < 3; i++) {
     await child.next();
-    await child.btn('Listen · AI copy of Nani’s voice', 'सुनो · नानी की आवाज़ की AI नकल').click();
+    if (!i) await child.btn('Listen · AI copy of Nani’s voice', 'सुनो · नानी की आवाज़ की AI नकल').click();
     await child.btn('Stop listening', 'सुनना रोकें').waitFor();
     if (!i) { await child.btn('Listen · AI copy of Nani’s voice', 'सुनो · नानी की आवाज़ की AI नकल').waitFor(); await snap(B, '67-voice-page', lang); }
   }
@@ -1207,7 +1220,7 @@ async function delight(browser, lang, { base }) {
 }
 
 // The Story Director: pages that come alive, calmly and only with our effects.
-async function alive(browser, lang, { base }) {
+async function alive(browser, lang, { base, fake }) {
   const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
   const outside = [];
   P.on('request', (r) => { if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
@@ -1266,7 +1279,28 @@ async function alive(browser, lang, { base }) {
   await stage.click();
   if (await notes() !== m) errors.push('a picture sound over a voice');
   if (!await isLive()) errors.push('the picture rests while a voice reads');
+  // Next reads on by itself, one new sound for the page, and no chime on top.
+  const said = fake.calls.tts;
+  await next();
+  await btn('Stop listening', 'सुनना रोकें').waitFor({ timeout: 5000 });
+  if (fake.calls.tts !== said + 1) errors.push(`Next made ${fake.calls.tts - said} sounds, not 1`);
+  if (await notes() !== m) errors.push('a page sound over the reading');
+  // After Stop, turning the page stays quiet.
   await btn('Stop listening', 'सुनना रोकें').click();
+  await P.locator('.nav-back').click();
+  await P.waitForTimeout(900);
+  if (await btn('Stop listening', 'सुनना रोकें').count()) errors.push('it read on after Stop');
+  // Leaving the story pages ends it as well.
+  await P.locator('.btn-read').click();
+  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  await next();
+  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  await next();
+  await P.locator('.lesson-word').waitFor();
+  await P.locator('.nav-back').click();
+  await P.waitForTimeout(900);
+  if (await btn('Stop listening', 'सुनना रोकें').count()) errors.push('it read on after leaving the story');
+  await P.locator('.nav-back').click();
   // Less movement: a still picture, without visitors.
   await P.emulateMedia({ reducedMotion: 'reduce' });
   await next();
