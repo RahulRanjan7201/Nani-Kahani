@@ -135,7 +135,7 @@ test('family words: without the list the story is still read aloud', async (t) =
   assert.equal((await say(app, 'Nani lit a diya.', 'en-IN')).status, 200);
   assert.equal(app.fake.last.tts.dict_id, undefined);
   assert.equal((await say(app, 'Nani laughed.', 'en-IN')).status, 200);
-  assert.equal(app.fake.calls.dict, 1, 'not asked again at once');
+  assert.equal(app.fake.calls.dict, 3, 'three tries, then not asked again at once');
 });
 
 test('family words: a list deleted at Sarvam does not stop the voice', async (t) => {

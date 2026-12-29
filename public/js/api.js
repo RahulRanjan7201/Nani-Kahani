@@ -5,6 +5,10 @@ export class ApiError extends Error {
   constructor(code, status = 0) { super(code); this.code = code; this.status = status; }
 }
 
+// The server can need a few tries at Sarvam, so this is long. It only makes
+// sure that nobody waits for ever.
+const LONGEST_MS = 200 * 1000;
+
 async function request(method, path, body, headers = {}) {
   if (!navigator.onLine) throw new ApiError('offline');
   let res;
@@ -15,6 +19,7 @@ async function request(method, path, body, headers = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
       cache: 'no-store',
       credentials: 'same-origin',
+      signal: AbortSignal.timeout?.(LONGEST_MS), // not on very old phones
     });
   } catch {
     throw new ApiError(navigator.onLine ? 'failed' : 'offline');

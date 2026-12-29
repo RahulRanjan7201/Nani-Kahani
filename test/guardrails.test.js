@@ -354,15 +354,16 @@ const BAD_VERDICTS = ['{"safe": false}', '{"safe": "true"}', '{"safe": 1}', '{"s
 test('anything but a clear yes from the safety check blocks the story', async (t) => {
   for (const verdict of BAD_VERDICTS) {
     const app = await startApp();
+    t.after(app.close);
     app.fake.state.verdict = verdict;
     const made = await app.api('POST', '/api/child-story', childBody());
     assert.equal(made.json.ready, true, String(verdict));
-    assert.equal(app.fake.calls.judge, 2, String(verdict));
+    // Two stories are tried. An error from Sarvam (a number here) gets 3 tries each.
+    assert.equal(app.fake.calls.judge, typeof verdict === 'number' ? 6 : 2, String(verdict));
     // A grandparent's own story is never swapped for another one.
     const own = await app.api('POST', '/api/lesson', { transcript: 'एक कहानी', storyLang: 'hi-IN', childLang: 'en-IN', elder: 'nani' });
     assert.equal(own.status, 422, String(verdict));
     assert.deepEqual(own.json, { error: 'not_safe' });
-    await app.close();
   }
 });
 

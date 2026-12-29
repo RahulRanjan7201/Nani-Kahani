@@ -185,6 +185,23 @@ Every AI-made story goes through `guardrails.js`, whoever asked for it:
 
 Logs hold short reason codes, never stories, names or audio.
 
+### When Sarvam is slow, busy or out of credits
+
+Every Sarvam request goes through `call` in `sarvam.js`:
+
+- **Time limit:** 45 seconds for each request, all its tries together. The browser waits up to
+  200 seconds for the whole answer, because one story needs several requests.
+- **Tries again** after 429, 500, 502, 503 or a broken connection, as
+  [Sarvam's docs](https://docs.sarvam.ai/api/getting-started/errors-troubleshooting.md) say:
+  up to 3 tries, about 1 and 2 seconds apart, or as long as Sarvam asks for (`Retry-After`).
+- **Never tries again** after a wrong request, a wrong key, a time limit, or
+  `insufficient_quota_error` (402, no credits). With no credits left, the app says it is
+  resting. Saved stories and the sample still open.
+- **Nothing twice:** a second try at a letter photo carries the same `Idempotency-Key`, and
+  the pronunciation list is never sent again by itself.
+- The log has only the status and Sarvam's short code. The daily limits count a request
+  once, however many tries it takes.
+
 ### A copy of the grandparent's voice
 
 This is off until the grandparent turns it on, with **Add my voice**.

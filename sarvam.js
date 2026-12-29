@@ -2,6 +2,7 @@
 // All calls to Sarvam AI live here. SARVAM_BASE_URL can point at the pretend
 // server in test/ so tests never spend credits.
 
+const { randomUUID } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const PRONUNCIATION = require('./pronunciation.json');
 const { cleanLesson, cleanTranslation, PICTURES, PLAY, LANGUAGES } = require('./lesson');
@@ -19,13 +20,32 @@ const LESSON_SHAPE = `{"title":string,"pages":[{"text":string,"picture":string,"
 const CALL_SHAPE = LESSON_SHAPE.replace(/}$/, ',"ask":string,"idea":string}');
 const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' };
 
+// Sarvam's docs say to try again only after these, and never after 402.
+const TRY_AGAIN = [429, 500, 502, 503];
+const ATTEMPTS = 3;
+// No credits left: waiting a moment cannot help.
+const NO_CREDITS = ['insufficient_quota_error', 'seat_budget_exhausted_error'];
 const DICT_ID = /^p_[0-9a-f]{8}$/;
 
 class SarvamError extends Error {
   constructor(code, status) { super(code); this.code = code; this.status = status; }
 }
 
-function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = fetch, timeoutMs = 45000, budget = null, pollMs = 2000, readMs = 60000, now = () => Date.now() } = {}) {
+// Sarvam's own code for an error: { error: { code, message } }.
+async function reasonOf(res) {
+  try {
+    const { error } = await res.json();
+    return typeof error?.code === 'string' && /^[a-z_]{1,60}$/.test(error.code) ? error.code : null;
+  } catch { return null; }
+}
+function errorFor(status, reason) {
+  if (status === 402 || NO_CREDITS.includes(reason)) return new SarvamError('no_credits', 503);
+  if (reason === 'invalid_api_key_error') return new SarvamError('no_key', 503);
+  if (status === 429 || status === 503) return new SarvamError('sarvam_busy', 503);
+  return new SarvamError('sarvam_failed', 502);
+}
+
+function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = fetch, timeoutMs = 45000, budget = null, retryMs = 1000, pollMs = 2000, readMs = 60000, now = () => Date.now() } = {}) {
   const base = baseUrl.replace(/\/+$/, '');
 
   // Counted before every call, against the whole-site daily limit.
@@ -34,21 +54,40 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     if (budget && !(await budget.take(kind, n))) throw new SarvamError('daily_limit', 429);
   }
 
-  async function call(path, init) {
-    let res;
-    try {
-      res = await fetchImpl(base + path, {
-        ...init,
-        headers: { 'api-subscription-key': apiKey, ...(init.headers || {}) },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch {
-      throw new SarvamError('sarvam_unreachable', 502);
+  // Every request to Sarvam. All attempts together share one time limit, so a
+  // person never waits longer than before. `once` is for a request that must
+  // not be sent twice.
+  async function call(path, init, { once = false } = {}) {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const until = Date.now() + timeoutMs;
+    for (let attempt = 1; ; attempt++) {
+      let failed;
+      let wait = retryMs * 2 ** (attempt - 1) * (1 + Math.random() / 4);
+      try {
+        const res = await fetchImpl(base + path, {
+          ...init,
+          headers: { 'api-subscription-key': apiKey, ...(init.headers || {}) },
+          signal,
+        });
+        if (res.ok) {
+          try { return await res.json(); } catch { throw new SarvamError(signal.aborted ? 'sarvam_unreachable' : 'sarvam_failed', 502); }
+        }
+        const reason = await reasonOf(res);
+        failed = errorFor(res.status, reason);
+        // Only the status and Sarvam's own short code: never the message,
+        // which could repeat what somebody said.
+        console.warn('sarvam error:', res.status, reason || 'no code');
+        if (!TRY_AGAIN.includes(res.status) || failed.code === 'no_credits') throw failed;
+        const asked = Number(res.headers.get('retry-after'));
+        if (asked > 0) wait = asked * 1000;
+      } catch (err) {
+        if (err instanceof SarvamError) throw err;
+        failed = new SarvamError('sarvam_unreachable', 502);
+        if (signal.aborted) throw failed; // out of time: it may still be working on it
+      }
+      if (once || attempt >= ATTEMPTS || Date.now() + wait >= until) throw failed;
+      await new Promise((r) => setTimeout(r, wait));
     }
-    if (res.status === 402) throw new SarvamError('no_credits', 503);
-    if (res.status === 429) throw new SarvamError('sarvam_busy', 503);
-    if (!res.ok) throw new SarvamError('sarvam_failed', 502);
-    try { return await res.json(); } catch { throw new SarvamError('sarvam_failed', 502); }
   }
 
   // For a quiz answer the language is known, and the answers on the screen are
@@ -229,7 +268,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     }
     const form = new FormData();
     form.append('file', new Blob([JSON.stringify(PRONUNCIATION)], { type: 'application/json' }), 'nani-kahani.json');
-    const { dictionary_id: id } = await call(DICTIONARY, { method: 'POST', body: form });
+    const { dictionary_id: id } = await call(DICTIONARY, { method: 'POST', body: form }, { once: true });
     if (!DICT_ID.test(id)) throw new SarvamError('sarvam_failed', 502);
     return id;
   }
@@ -305,7 +344,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     form.append('language', lang);
     form.append('content_type', 'mixed'); // handwriting, print or both
     form.append('output_format', 'json');
-    const { job_id: id } = await call('/doc-ai/v1/job/parse', { method: 'POST', body: form });
+    const { job_id: id } = await call('/doc-ai/v1/job/parse', { method: 'POST', body: form, headers: { 'idempotency-key': randomUUID() } }); // so a second try is not a second job
     if (typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id)) throw new SarvamError('sarvam_failed', 502);
     const until = now() + readMs;
     for (;;) {
