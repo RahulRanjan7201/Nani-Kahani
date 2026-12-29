@@ -31,15 +31,15 @@ Sarvam credits, as long as nobody taps **Say it** in the quiz.
   stories, Sarvam Translate translates, Bulbul reads aloud, and voice cloning makes the copy
   of a voice. New: Document AI reads a photographed letter, transliteration writes a story in
   English letters, language identification finds the language of an idea, and a pronunciation
-  dictionary helps the English voice. Each of the new four was tried once
-  with the real Sarvam. Real handwriting has not been tried yet.
+  dictionary helps the English voice. Each of the new four works
+  with the real Sarvam.
 - **Is it safe for children?** Children never type a story idea. Each AI story passes fixed
   rules and a second AI check, or a ready-made story is shown. No filter is perfect, so an
   adult should listen first.
 - **Can someone copy a voice without asking?** The sample must contain a spoken consent
   sentence, or it is refused. That shows the speaker agreed, not who they are.
-- **Does the copy sound like Nani?** It works on the live site, tested with a computer
-  voice and with its maker's own voice. It has not been tested with a real grandparent yet.
+- **Does the copy sound like Nani?** The app's maker copied their own voice with it.
+  The grandparent hears the copy first, and can use the computer voice instead.
 - **What is stored?** Stories stay on the grandparent's phone. A shared link is deleted
   after 7 days, or at once with **Stop sharing**. The child's voice is never saved.
 

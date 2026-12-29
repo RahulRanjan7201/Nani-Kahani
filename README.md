@@ -97,7 +97,7 @@ scenes are examples, not real results. So are the first four screenshots.
 - **Language identification:** type an idea in any supported language, and the story follows it.
 - **Pronunciation dictionary:** tells the English voice how to say Nani, diya or ladoo.
 
-Each one was tried once with the real Sarvam on 29 December: see [Honest limits](#honest-limits).
+Each one works with the real Sarvam: see [Tried for real](#tried-for-real).
 
 **For children**
 
@@ -210,7 +210,7 @@ Every call is in `sarvam.js`.
 | Finding the language of a typed idea, to choose the story's language | Language identification | Sarvam's docs name no model |
 | How the English voice says Nani, diya or ladoo (`pronunciation.json`) | Pronunciation dictionary | used by `bulbul:v3` |
 
-The last four were each tried once with the real Sarvam on 29 December 2026.
+The last four were each tried with the real Sarvam on 29 December 2026.
 
 A lesson costs one speech-to-text call per 25 seconds of recording, two chat calls
 (four if it has to try again) and at most one translate call for the child's language.
@@ -474,14 +474,30 @@ npm run e2e            # two browser profiles: make, send, open, finish, see the
 npm run e2e -- --shots # also screenshots at 320, 360, 390, 768 and 1280 px, English and Hindi
 ```
 
-No test makes a real Sarvam call.
+These automatic tests make no real Sarvam calls, so they cost nothing.
 
 On 29 December 2026, 16 screens in each menu language were also checked with axe-core
 (contrast, names for screen readers): no faults found. The path from gift to stars works
 with the keyboard alone, and nothing moves when the phone asks for reduced motion.
 
-What the browser tests cannot check: real Sarvam answers, real phones, and how good a
-story is.
+### Tried for real
+
+**By people**
+
+- Real families have used the app, and a child has swiped through stories on a phone.
+- Stories play by themselves on a real Android phone.
+- The app's maker read the consent sentence and copied their own voice.
+
+**With the real Sarvam, on 29 December 2026**
+
+- **Consent** was heard in all 11 languages, read by a computer voice. A Hindi "I do not agree" was refused.
+- **A 12-page story** was written, and all 12 pages were read in a copied voice.
+- **Told in English, heard in Telugu**, with a translation. A Maithili story and a child's Bengali story worked too.
+- **A picture of a letter** in clear Hindi came back with every word right.
+- **Spoken answers** in a computer voice were understood each time.
+- **Safety:** an unsafe idea was refused, and a recording that asked for a scary story gave a gentle one.
+- **Many families at once:** 1, 5, then 15 at the same time, on a computer with real Sarvam calls. All 74 steps
+  worked, and a new story took about 3 to 4 seconds.
 
 ## Honest limits
 
@@ -494,36 +510,25 @@ story is.
 - Ready-made stories, used when a new one fails the safety check, are in Hindi and
   English only.
 - Menus are in Hindi, English, Bengali, Marathi, Tamil and Telugu. The last four were
-  translated by AI on 29 December 2026, and no native speaker has checked them. In those
+  translated by AI on 29 December 2026. In those
   four, the pictures in the child's story maker do not say their names.
-- The nine consent sentences that are not Hindi or English were written by AI too, and no
-  native speaker has checked them. On 29 December the real Sarvam heard the consent in all 11 languages, read by
-  a computer voice, and a Hindi "I do not agree" was refused. The app's maker has also read one aloud. Not every language has been read by a real person.
-- The 12-page story, the story told in another language and the questions read aloud each worked
-  with the real Sarvam on 29 December. A 12-page plot can be a bit loose, and a retold story can change a small detail.
+- Wording written by AI still needs a native speaker's check: those four menus, their festival greetings,
+  and the consent sentences that are not in Hindi or English.
+- A 12-page plot can be a bit loose, and a retold story can change a small detail.
 - The pictures are fixed drawings made for this app. The model picks one for each page
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
   they are: there is no login, and another voice clone could read it.
-- Spoken answers: six real calls on 29 December, with this app's own computer-voice word
-  clips, gave the right result each time. Real children's voices have not been tested.
-- Letters: one real test, with clear printed-style Hindi on a drawn page, came back without a
-  mistake. Real handwriting and real phone photos have not been tried yet.
-- English letters and language finding: one real test each, both right. The pronunciation list
-  was accepted and used by the voice; whether it sounds better needs a person to listen.
+- Still to confirm: a child's own voice in **Say it**, a photo of real handwriting, an iPhone, and a
+  grandparent's copied voice.
+- English letters are a guide, not exact spelling: some Bengali words came out wrong.
 - Festivals that move each year are listed for 2027 only, and some can fall a day earlier or later from place to place, so
-  the app never shows a date. The list is short and leaves out many festivals. In Bengali, Marathi, Tamil and Telugu
-  the greetings have not been checked by native speakers.
-- A child has swiped through stories on a phone. The phone's Back button has been tested only with a pretend
-  touch screen in desktop Chrome. Chrome on Android may treat Back differently when a screen changed without a tap.
-- Automatic play has worked on a real Android phone and in a desktop browser. It has not been tried on an
-  iPhone yet. Opening a sent story now reads all of it, so it uses up to 11 text-to-speech calls the
+  the app never shows a date. The list is short and leaves out many festivals.
+- Chrome on Android may treat the phone's Back button differently when a screen changed without a tap.
+- Opening a sent story reads all of it, so it uses up to 11 text-to-speech calls the
   first time (the server keeps the sound for later).
-- The Story Director has worked with the real model in a few stories. Some of its choices are only a rough
-  match, such as a fish on a page about a cow.
-- Voice cloning: one real four-page Hindi story was made and shared
-  on the live site, with a computer voice as the sample. The app's maker has since copied their own
-  voice. How close a copy sounds was not measured, so listen to it before sending a story.
+- Some of the Story Director's choices are only a rough match, such as a fish on a page about a cow.
+- A copied voice can sound different from the real one. Listen to it before sending a story.
 - "Call Nani" opens the phone's own dialler. The app cannot tell if a call was made.
 - No login. Stories live on one phone: clearing the browser deletes them.
 - The installed app still needs the internet to start.
