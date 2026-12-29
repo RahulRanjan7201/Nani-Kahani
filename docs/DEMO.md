@@ -31,7 +31,8 @@ Sarvam credits, as long as nobody taps **Say it** in the quiz.
   stories, Sarvam Translate translates, Bulbul reads aloud, and voice cloning makes the copy
   of a voice. New: Document AI reads a photographed letter, transliteration writes a story in
   English letters, language identification finds the language of an idea, and a pronunciation
-  dictionary helps the English voice. The new four are not yet tested with real Sarvam calls.
+  dictionary helps the English voice. Each of the new four was tried once
+  with the real Sarvam. Real handwriting has not been tried yet.
 - **Is it safe for children?** Children never type a story idea. Each AI story passes fixed
   rules and a second AI check, or a ready-made story is shown. No filter is perfect, so an
   adult should listen first.

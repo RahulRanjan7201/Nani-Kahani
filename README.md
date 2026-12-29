@@ -45,7 +45,7 @@ scenes are examples, not real results. So are the first four screenshots.
 - **Language identification:** type an idea in any supported language, and the story follows it.
 - **Pronunciation dictionary:** tells the English voice how to say Nani, diya or ladoo.
 
-These four are tested with a pretend Sarvam server only, not yet with the real one.
+Each one was tried once with the real Sarvam on 29 December: see [Honest limits](#honest-limits).
 
 **For children**
 
@@ -148,7 +148,7 @@ Every call is in `sarvam.js`.
 | Finding the language of a typed idea, to choose the story's language | Language identification | Sarvam's docs name no model |
 | How the English voice says Nani, diya or ladoo (`pronunciation.json`) | Pronunciation dictionary | used by `bulbul:v3` |
 
-The last four are tested with a pretend Sarvam server only, not yet with the real one.
+The last four were each tried once with the real Sarvam on 29 December 2026.
 
 A lesson costs one speech-to-text call per 25 seconds of recording, two chat calls
 (four if it has to try again) and at most one translate call for the child's language.
@@ -337,6 +337,10 @@ story is.
   they are: there is no login, and another voice clone could read it.
 - Spoken answers: six real calls on 29 December, with this app's own computer-voice word
   clips, gave the right result each time. Real children's voices have not been tested.
+- Letters: one real test, with clear printed-style Hindi on a drawn page, came back without a
+  mistake. Real handwriting and real phone photos have not been tried yet.
+- English letters and language finding: one real test each, both right. The pronunciation list
+  was accepted and used by the voice; whether it sounds better needs a person to listen.
 - The Story Director is tested with a pretend Sarvam server only. How well the real
   model's choices fit a story has not been checked yet.
 - Voice cloning is a beta at Sarvam. One real four-page Hindi story was made and shared
