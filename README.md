@@ -330,9 +330,6 @@ also for a story from a letter. The child hears the voice that was picked.
 - **Hear this voice** only ever says our own greeting, at most 15 new voices a day for each visitor.
 - Stories a child makes stay short, in Sarvam's default voice, so they never sound like the grandparent's story.
 
-Not checked yet: how each voice and speed sounds to a person, a long story from the real Sarvam, and
-the greeting by native speakers.
-
 ### Saying the answer
 In the quiz a child can tap **Say it** and speak. The app tells Sarvam's `saaras:v4` which
 language to expect and sends the answers on the screen as hints (`keyterms`). It stops by
@@ -519,8 +516,8 @@ with the keyboard alone, and nothing moves when the phone asks for reduced motio
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
   they are: there is no login, and another voice clone could read it.
-- Still to confirm: a child's own voice in **Say it**, a photo of real handwriting, an iPhone, and a
-  grandparent's copied voice.
+- Still to confirm: a child's own voice in **Say it**, a photo of real handwriting, an iPhone, a
+  grandparent's copied voice, and how each of the ready voices sounds to a listener.
 - English letters are a guide, not exact spelling: some Bengali words came out wrong.
 - Festivals that move each year are listed for 2027 only, and some can fall a day earlier or later from place to place, so
   the app never shows a date. The list is short and leaves out many festivals.
