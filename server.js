@@ -4,7 +4,7 @@ const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createSarvam, SarvamError } = require('./sarvam');
-const { cleanText, cleanNickname, cleanTranslation, LANGUAGES, VOICE_LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
+const { cleanText, cleanNickname, cleanTranslation, LIMITS, LANGUAGES, VOICE_LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
 const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, heardConsent, hasBadKeys } = require('./guardrails');
 const { readyStory } = require('./ready-stories');
 const { cleanAudio, MAX_RECORDING_BYTES } = require('./audio');
@@ -134,7 +134,12 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const audio = cleanAudio(body.audio, answer ? 1024 * 1024 : MAX_RECORDING_BYTES);
     if (audio.error) throw new HttpError(audio.error === 'audio_too_big' ? 413 : 400, audio.error);
     if (answer && audio.pieces.length > 1) throw new HttpError(400, 'bad_audio');
-    const out = await sarvam.transcribe(audio.pieces);
+    let how;
+    if (answer) {
+      const hints = (Array.isArray(body.hints) ? body.hints : []).slice(0, 6).map((h) => cleanText(h, LIMITS.choice)).filter(Boolean);
+      how = { lang: LANGUAGES.includes(body.lang) ? body.lang : undefined, hints };
+    }
+    const out = await sarvam.transcribe(audio.pieces, how);
     if (!out.transcript) throw new HttpError(422, 'no_speech');
     return { transcript: [...out.transcript].slice(0, 4000).join(''), language: out.language };
   });

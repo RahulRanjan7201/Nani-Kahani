@@ -3,7 +3,8 @@ import { t, setLang, getLang, loadMenus, guessLang, menus, isUnchecked, storyCod
 import { el, button, announce, hideToast, openDialog, confirmDialog, reducedMotion } from './ui.js';
 import * as store from './store.js';
 import * as api from './api.js';
-import { canRecord, startRecording, playPieces } from './recorder.js';
+import { canRecord, startRecording, playPieces, createEar } from './recorder.js';
+import { whichAnswer } from './heard.js';
 import { createReader, silence } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
@@ -991,6 +992,7 @@ function openLesson(story, mode, opts = {}) {
     };
     function pick(k) {
       if (a.done) return;
+      if (buttons[k].disabled) { msg.textContent = t('lesson.wrong'); return; } // said again, not a second try
       if (k === q.answer) {
         a.done = true;
         a.right = true;
@@ -1022,28 +1024,63 @@ function openLesson(story, mode, opts = {}) {
     if (mode === 'child' && !a.done && canRecord()) body.append(sayButton(q, tq, pick, msg));
   }
 
-  // The child can say the answer. The voice goes to speech-to-text once and
-  // is then thrown away: it is never stored or sent anywhere else.
+  // The child can say the answer. The voice goes to speech-to-text and is then
+  // thrown away: it is never stored or sent anywhere else.
   function sayButton(q, tq, pick, msg) {
     const b = button(t('lesson.sayIt'), { kind: 'soft', iconName: 'mic', cls: 'say' });
+    const label = (key) => { b.querySelector('.btn-label').textContent = t(key); };
+    const choices = q.choices.map((c, i) => [c, tq?.choices[i]]);
     let rec = null;
+    const end = async () => {
+      if (!rec) return;
+      const r = rec;
+      rec = null;
+      b.disabled = true;
+      b.classList.remove('hearing');
+      label('lesson.sayChecking');
+      msg.textContent = t('lesson.sayChecking');
+      const out = await r.stop();
+      if (b.isConnected) hear(out);
+    };
     b.addEventListener('click', async () => {
-      if (rec) { const r = rec; rec = null; b.disabled = true; return hear(await r.stop()); }
+      if (rec) return end();
+      // Nothing may play into the microphone, not even Nani.
+      stopAudio();
+      hush();
+      b.disabled = true;
+      const done = createEar();
       try {
-        rec = await startRecording({ maxMs: 6000, onAutoStop: async () => { if (!rec) return; const r = rec; rec = null; b.disabled = true; hear(await r.stop()); } });
+        rec = await startRecording({ maxMs: 8000, onAutoStop: end, onLevel: (level) => {
+          if (!b.isConnected) { rec?.cancel(); rec = null; return; } // the page was turned
+          b.style.setProperty('--level', level.toFixed(2));
+          if (done(level)) end();
+        } });
         msg.textContent = t('lesson.sayListening');
-        b.querySelector('.btn-label').textContent = t('lesson.sayStop');
-      } catch { msg.textContent = t('lesson.sayMiss'); }
+        label('lesson.sayStop');
+        b.classList.add('hearing');
+      } catch { msg.textContent = t('lesson.sayNoMic'); }
+      b.disabled = false;
     });
     async function hear(out) {
+      let k = null;
+      let line = t('lesson.sayMiss');
       try {
-        const res = await api.transcribe(out.pieces.slice(0, 1), 'answer');
-        const said = norm(res.transcript);
-        const k = q.choices.findIndex((c, i) => [c, tq && tq.choices[i]].some((x) => x && said && (said.includes(norm(x)) || norm(x).includes(said))));
-        if (k >= 0) pick(k); else msg.textContent = t('lesson.sayMiss');
-      } catch { msg.textContent = t('lesson.sayMiss'); }
+        // First in the language of the story, then in the child's own.
+        const { storyLang, childLang } = story;
+        for (const lang of [...new Set([storyLang, tq ? childLang : storyLang])]) {
+          const hints = choices.map((c) => (lang === storyLang ? c[0] : c[1]) || c[0]);
+          const said = await api.transcribe(out.pieces.slice(0, 1), 'answer', { lang, hints }).catch((err) => { if (err.code === 'no_speech') return null; throw err; });
+          if (!said) break; // silence is silence in any language
+          k = whichAnswer(choices, said.transcript);
+          if (k !== null) break;
+          if (lang === storyLang) line = t('lesson.sayHeard', { text: [...said.transcript].slice(0, 40).join('') });
+        }
+      } catch (err) { line = errorLine(err.code); }
+      if (!b.isConnected) return;
+      if (k !== null) pick(k); else msg.textContent = line;
       b.disabled = false;
-      if (b.isConnected) b.querySelector('.btn-label').textContent = t('lesson.sayIt');
+      label('lesson.sayIt');
+      msg.scrollIntoView({ block: 'nearest' });
     }
     return b;
   }

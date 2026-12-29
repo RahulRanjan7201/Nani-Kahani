@@ -1312,6 +1312,59 @@ async function alive(browser, lang, { base, fake }) {
   return errors;
 }
 
+// The child says the answers. The microphone is Chromium's pretend one, and
+// what Sarvam "hears" is set here.
+async function saying(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
+  await P.goto(base + '/');
+  await P.locator('.home .btn-main').click();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await btn('Write the story', 'कहानी लिखें').click();
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  await btn('Send without a name', 'बिना नाम के भेजें').click();
+  await P.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  const link = await P.locator('#share-link').inputValue();
+  await P.goto(link);
+  await P.locator('.btn-open').click();
+  await P.locator('.lesson-cover').waitFor();
+  while (!await P.locator('.lesson-question').count()) await next();
+  const say = P.locator('.say');
+  const msg = P.locator('.answer-msg');
+  const speak = async (transcript, text) => {
+    fake.state.transcript = transcript;
+    await say.click();
+    await btn('Done', 'हो गया').waitFor();
+    await P.waitForTimeout(700);
+    await btn('Done', 'हो गया').click();
+    await P.waitForFunction((x) => document.querySelector('.answer-msg').textContent.includes(x), text, { timeout: 5000 }).catch(async () => errors.push(`said "${transcript}": "${await msg.innerText()}"`));
+  };
+  const answers = await P.locator('.answer-text').allInnerTexts();
+  // Not one of the answers: it says what it heard, and nothing is marked wrong.
+  let calls = fake.calls.stt;
+  await speak('हाथी', 'हाथी');
+  // Story and child in one language: one try. In two languages: two.
+  const tries = lang === 'hi' ? 2 : 1;
+  if (fake.calls.stt !== calls + tries) errors.push(`${lang}: a miss made ${fake.calls.stt - calls} calls, not ${tries}`);
+  if (await P.locator('.answer.tried').count()) errors.push('a word that was not heard well counts as wrong');
+  await snap(P, '87-say-miss', lang);
+  // The answer, with more words around it.
+  calls = fake.calls.stt;
+  await speak(`मुझे लगता है ${answers[0]}`, t('Well done', 'शाबाश'));
+  if (fake.calls.stt !== calls + 1) errors.push('a clear answer made more than one call');
+  if (!fake.last.stt.includes(`name="language_code"\r\n\r\n${lang}-IN`) || !/name="keyterms"/.test(fake.last.stt)) errors.push(`${lang}: Sarvam was not told: ${(fake.last.stt.match(/name="(language_code|keyterms)"\r\n\r\n[^\r]*/g) || []).join(" ").replace(/\s+/g, " ")}`);
+  if (!await P.locator('.answer.right').count()) errors.push('the spoken answer was not marked');
+  // Silence, then a phone that refuses the microphone. Tapping still works.
+  await next();
+  await speak('', t('I did not catch that', 'समझ नहीं आया'));
+  await P.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });
+  await say.click();
+  await P.getByText(t('The microphone is off. Tap your answer.', 'माइक बंद है। अपना जवाब छुओ।')).waitFor({ timeout: 5000 });
+  await P.locator('.answer').nth(1).click();
+  await next();
+  await ctx.close();
+  return errors;
+}
+
 // Things that go wrong: a refused microphone, a link past its 7 days, too many
 // tries, and a server without a database.
 async function trouble(browser, lang, { base, clock }) {
@@ -1530,6 +1583,7 @@ async function small(browser, lang, { base }) {
       sample: [sampleStory, () => ({ apiKey: '' })],
       whole: [whole, () => ({ shares: createMemoryShares() })],
       delight: [delight, () => ({ shares: createMemoryShares() })],
+      saying: [saying, () => ({ shares: createMemoryShares() })],
       alive: [alive, () => ({ shares: createMemoryShares() })],
       trouble: [trouble, () => { const clock = { ms: 0 }; return { shares: createMemoryShares(), clock, now: () => Date.now() + clock.ms }; }],
       copying: [copying, () => ({ shares: createMemoryShares() })],

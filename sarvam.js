@@ -47,7 +47,9 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     try { return await res.json(); } catch { throw new SarvamError('sarvam_failed', 502); }
   }
 
-  async function transcribe(pieces) {
+  // For a quiz answer the language is known, and the answers on the screen are
+  // sent along as hints. For a story Sarvam finds the language itself.
+  async function transcribe(pieces, { lang = 'unknown', hints = [] } = {}) {
     await spend('stt', pieces.length);
     const parts = [];
     const langs = {};
@@ -56,7 +58,8 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
       form.append('file', new Blob([p.buf], { type: p.mime }), `piece-${i}.${EXT[p.mime] || 'webm'}`);
       form.append('model', 'saaras:v4');
       form.append('mode', 'transcribe');
-      form.append('language_code', 'unknown');
+      form.append('language_code', lang);
+      if (hints.length) form.append('keyterms', JSON.stringify(hints));
       const out = await call('/speech-to-text', { method: 'POST', body: form });
       const text = typeof out.transcript === 'string' ? out.transcript.trim() : '';
       if (text) parts.push(text);

@@ -24,6 +24,7 @@ export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1
   const ctx = AC ? new AC() : null;
   let analyser = null;
   if (ctx) {
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
     ctx.createMediaStreamSource(stream).connect(analyser);
@@ -79,6 +80,18 @@ export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1
 
   nextPiece();
   return { stop, cancel: () => { stopped = true; try { recorder.stop(); } catch { cleanup(); } } };
+}
+
+// Tells when someone has spoken and is quiet again. Feed it the mic level.
+export function createEar({ quietMs = 1100, now = () => performance.now() } = {}) {
+  let loudest = 0;
+  let last = 0;
+  let heard = 0; // one loud moment is a knock, not a word
+  return (level) => {
+    loudest = Math.max(loudest, level);
+    if (level > 0.08 && level > loudest * 0.3) { last = now(); heard += 1; }
+    return heard > 1 && now() - last >= quietMs;
+  };
 }
 
 // Plays the recording pieces one after another.

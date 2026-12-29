@@ -158,6 +158,13 @@ This is off until the grandparent turns it on, with **Add my voice**.
 After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
 listening** ends that, and so does leaving the story pages. Nothing is read before the first tap.
 
+### Saying the answer
+In the quiz a child can tap **Say it** and speak. The app tells Sarvam's `saaras:v4` which
+language to expect and sends the answers on the screen as hints (`keyterms`). It stops by
+itself when the child is quiet, allows for other spellings, and tries the child's own language
+if the first try does not fit. If it is not sure, it says what it heard and marks nothing wrong.
+Tapping an answer always works. The built-in sample has no **Say it**, as each try is a Sarvam call.
+
 ### The Story Director: pages that come alive
 Sarvam has no image model, so none is used. In the same reply that writes the lesson,
 `sarvam-105b-conversations` also chooses how each page moves: a visitor (a bird, a
@@ -250,6 +257,8 @@ story is.
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
   they are: there is no login, and another voice clone could read it.
+- Spoken answers are tested with a pretend microphone and a pretend Sarvam. How well real
+  children's voices are understood has not been measured.
 - The Story Director is tested with a pretend Sarvam server only. How well the real
   model's choices fit a story has not been checked yet.
 - Voice cloning is a beta at Sarvam. One real four-page Hindi story was made and shared

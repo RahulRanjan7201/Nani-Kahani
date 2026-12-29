@@ -541,6 +541,8 @@ dialog.sheet[open] { animation: sheet-up 240ms ease-out; }
 .confetti-1 { background: var(--pink); }
 .confetti-2 { background: var(--leaf); }
 .confetti-3 { background: #6fb7e6; }
+/* The ring grows with the child's voice, so they can see they are heard. */
+.say.hearing { background: var(--marigold-l); box-shadow: 0 0 0 calc(3px + var(--level, 0) * 16px) rgba(242, 169, 0, .5); }
 @keyframes hooray { 30% { transform: scale(1.05) rotate(-1deg); } 60% { transform: scale(1.03) rotate(1deg); } }
 .answer.hooray { animation: hooray 460ms ease-in-out; }
 @keyframes hey { 25% { transform: scale(.95); } 60% { transform: scale(1.04) rotate(1deg); } }

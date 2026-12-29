@@ -41,8 +41,8 @@ const pieces = (recording) => Promise.all(recording.map(async (p) => ({ mime: p.
 
 export const visit = (first) => request('POST', '/api/visit', { first });
 export const getConfig = () => request('GET', '/api/config');
-export async function transcribe(recording, purpose = 'story') {
-  return request('POST', '/api/transcribe', { audio: await pieces(recording), purpose });
+export async function transcribe(recording, purpose = 'story', more = {}) {
+  return request('POST', '/api/transcribe', { audio: await pieces(recording), purpose, ...more });
 }
 export const makeLesson = (body) => request('POST', '/api/lesson', body);
 export const childStory = (body) => request('POST', '/api/child-story', body);
