@@ -1344,6 +1344,7 @@ async function delight(browser, lang, { base }) {
   if (await notes() === n) errors.push('no sound for a wrong answer');
   await P.locator('.answer').nth(0).click();
   if (!await P.locator('.sparkle').count()) errors.push('no sparkles for a right answer');
+  if (!await P.locator('.star.got.landing').count()) errors.push('the star did not fly to its place');
   await P.locator('.sparkles').waitFor({ state: 'detached' });
   await next();
   await P.locator('.answer').nth(1).click();
@@ -2099,6 +2100,8 @@ async function shelf(browser, lang, { base, fake }) {
   }
   await drag([330, 300], [90, 300], { steps: 8 });
   await isMain(1, 'a swipe');
+  const alive = () => P.evaluate(() => [...document.querySelectorAll('.card')].flatMap((c, i) => (c.querySelector('.card-scene.live') ? [i] : [])).join());
+  if (await alive() !== '1') errors.push(`pictures that move: ${await alive()}, not only the middle one`);
   await btn('Next', 'आगे').tap();
   await isMain(2, 'Next');
   await btn('Back', 'पीछे').tap();

@@ -102,7 +102,8 @@ Each one was tried once with the real Sarvam on 29 December: see [Honest limits]
 - [A sent story plays by itself](#the-whole-story-with-one-tap) after one tap on **Open**, with **Pause**.
 - [Saying the answer](#saying-the-answer) in the quiz works more reliably, and in the sample too.
 - Soft background music under a story, with a box to turn it off.
-- Sparkles, soft sounds, and a surprise for each tap.
+- Sparkles, soft sounds, and a surprise for each tap. A star flies from a right answer to its place, new words turn over
+  like cards, the picture in the middle of the shelf wakes up, and the phone on **Call Nani** rings.
 
 **For families**
 

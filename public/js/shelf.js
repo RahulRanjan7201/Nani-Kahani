@@ -24,16 +24,26 @@ export function showShelf(root, cards, { at, moved, failed, ending }) {
     }
     // The picture opens it too. Play is the button for a keyboard.
     return el('li', { class: 'card' },
-      el('div', { class: 'card-pic', onclick: c.open }, picture(c.cover), c.done ? el('span', { class: 'card-done' }, icon('star'), el('span', { text: t('shelf.done') })) : null),
+      el('div', { class: 'card-pic', onclick: c.open }, el('span', { class: 'card-scene' }, picture(c.cover)), c.done ? el('span', { class: 'card-done' }, icon('star'), el('span', { text: t('shelf.done') })) : null),
       el('h2', { class: 'card-title', lang: tag(c.lang), text: c.title }), c.label,
       el('div', { class: 'card-buttons' }, play, say));
   });
-  list.push(el('li', { class: 'card card-end' }, el('div', { class: 'card-pic' }, picture('moonlit_roof')),
+  list.push(el('li', { class: 'card card-end' }, el('div', { class: 'card-pic' }, el('span', { class: 'card-scene' }, picture('moonlit_roof'))),
     el('h2', { class: 'card-title', text: t('video.end') }), el('p', { class: 'hint', text: t('shelf.endHelp') }), el('div', { class: 'stack' }, ending)));
   const row = el('ul', { class: 'shelf-row', role: 'list' }, list);
   const back = button(t('lesson.back'), { kind: 'soft', iconName: 'back', cls: 'nav-back', onclick: () => glide(now - 1) });
   const next = button(t('lesson.next'), { kind: 'soft', iconName: 'next', cls: 'nav-next', onclick: () => glide(now + 1) });
   root.append(el('section', { class: 'shelf lesson' }, el('h1', { text: t('shelf.title') }), row), el('div', { class: 'lesson-nav' }, back, next));
+
+  // The picture in the middle comes alive for a moment, then rests.
+  let sleep;
+  const wake = (n) => {
+    clearTimeout(sleep);
+    list.forEach((c, k) => { c.classList.toggle('here', k === n); if (k !== n) c.querySelector('.card-scene').classList.remove('live'); });
+    const scene = list[n].querySelector('.card-scene');
+    scene.classList.add('stage', 'cam-closer', 'live');
+    sleep = setTimeout(() => scene.classList.remove('live'), 6000);
+  };
 
   let now = -1;
   const spot = (n) => list[n].offsetLeft - (row.clientWidth - list[n].offsetWidth) / 2;
@@ -42,6 +52,7 @@ export function showShelf(root, cards, { at, moved, failed, ending }) {
     now = n;
     back.disabled = n === 0;
     next.disabled = n === list.length - 1;
+    wake(n);
     moved(n);
   };
   let frame = 0;

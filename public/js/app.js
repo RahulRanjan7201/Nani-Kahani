@@ -11,7 +11,7 @@ import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
 import { createLetter } from './letter.js';
 import { showReel } from './videos.js';
-import { chime, sparkle, placeSound, hush, confetti, music } from './play.js';
+import { chime, sparkle, flyStar, placeSound, hush, confetti, music } from './play.js';
 import { createStage, lively } from './stage.js';
 import { voicePicker, moodOf } from './voices.js';
 import { wordPicture } from './word-art.js';
@@ -1244,7 +1244,9 @@ function openLesson(story, mode, opts = {}) {
         star.classList.add('got', 'stitch-in', 'twinkle');
         stars.setAttribute('aria-hidden', 'true');
         if (!player) chime('star');
-        sparkle(star);
+        const flight = flyStar(buttons[k], star);
+        if (flight) star.classList.add('landing');
+        setTimeout(() => sparkle(star), flight);
         buttons[k].classList.add('hooray');
       } else {
         a.tries += 1;

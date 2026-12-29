@@ -802,6 +802,21 @@ body[data-screen="child-lesson"] .lesson-body { -webkit-user-select: none; user-
 .fest-words h2 { margin: 0 0 4px; font-size: 1.2rem; line-height: 1.2; }
 .fest-words p { margin: 0; line-height: 1.35; }
 .app-version { text-align: center; }
+/* Small rewards: the stitch of this page is sewn in, a new word turns over like
+   a card, a star lands in its place, and the phone rings. Each plays once. */
+.page-stitches .now { background: linear-gradient(var(--marigold), var(--marigold)) left / 100% 100% no-repeat var(--paper); animation: sew-along 520ms ease-out; }
+@keyframes sew-along { from { background-size: 0 100%; } }
+.word-patch { animation: turn-card 440ms cubic-bezier(.2, .9, .3, 1.1); }
+@keyframes turn-card { from { transform: perspective(900px) rotateY(80deg); } }
+.word-patch .word-pic { animation: pop-in 420ms cubic-bezier(.2, .9, .3, 1.3) 260ms backwards; }
+@keyframes pop-in { from { transform: scale(.7); } }
+.star.landing { animation-delay: 420ms; }
+.star.landing.twinkle .icon { animation-delay: 940ms; }
+.btn-call .icon { animation: phone-ring 900ms ease-in-out 1.6s 3; }
+@keyframes phone-ring { 0%, 60%, 100% { transform: none; } 10%, 30%, 50% { transform: rotate(-16deg); } 20%, 40% { transform: rotate(16deg); } }
+.card-scene { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 10px; }
+.card.here .card-scene { animation: card-hop 520ms cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes card-hop { 40% { transform: translateY(-8px) rotate(-1.5deg) scale(1.03); } 70% { transform: translateY(0) rotate(1deg); } }
 /* A garland of leaves and marigolds under the top bar of a child's screens. */
 .kid .topbar { position: relative; }
 .kid .topbar::after {

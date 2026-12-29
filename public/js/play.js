@@ -195,6 +195,27 @@ export function confetti(count = 26) {
   setTimeout(() => sky.remove(), 4400);
 }
 
+// One star that flies from a right answer up to its place in the row.
+export const FLIGHT = 460;
+export function flyStar(from, to) {
+  if (!from?.isConnected || !to?.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+  const middle = (n) => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const [x, y] = middle(from);
+  const [toX, toY] = middle(to);
+  const s = el('span', { class: 'sparkle' }, icon('star'));
+  s.style.left = `${x - 12}px`;
+  s.style.top = `${y - 12}px`;
+  const sky = el('div', { class: 'sparkles', 'aria-hidden': 'true' }, s);
+  document.body.append(sky);
+  s.animate([
+    { transform: 'scale(.6)' },
+    { transform: `translate(${(toX - x) / 2 - 36}px, ${(toY - y) / 2}px) scale(2) rotate(180deg)`, offset: 0.5 },
+    { transform: `translate(${toX - x}px, ${toY - y}px) scale(1.2) rotate(360deg)` },
+  ], { duration: FLIGHT, easing: 'ease-in-out', fill: 'both' });
+  setTimeout(() => sky.remove(), FLIGHT);
+  return FLIGHT;
+}
+
 // Stars that fly out of `from`, or from under the finger, and fade away.
 export function sparkle(from, count = 10, point = null) {
   if (!from?.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
