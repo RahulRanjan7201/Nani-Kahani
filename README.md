@@ -4,6 +4,7 @@
 
 - **Live:** https://nani-kahani.onrender.com
 - **Demo video (2 minutes, with sound):** [docs/nani-kahani-demo.mp4](docs/nani-kahani-demo.mp4)
+- **90-second demo script:** [docs/DEMO.md](docs/DEMO.md)
 - Sarvam Year-End Hackathon 2026, track "Call Family More"
 
 | Home | The story | A new word | Call Nani |
@@ -193,6 +194,8 @@ npx playwright install chromium   # once
 npm run e2e            # two browser profiles: make, send, open, finish, see the result; an app-written story;
                        # the sample without a key or database; small phones and
                        # larger text; waiting and errors; cancelling a recording; the daily limit;
+                       # the whole path in one go, from recording to call; a refused
+                       # microphone, an ended link and no database;
                        # a story in a voice copy, from consent to the child's phone;
                        # refused ideas, ready-made stories, kept recordings
                        # and the child's story maker
@@ -200,6 +203,10 @@ npm run e2e -- --shots # also screenshots at 320, 360, 390, 768 and 1280 px, Eng
 ```
 
 No test makes a real Sarvam call.
+
+On 29 December 2026, 16 screens in each menu language were also checked with axe-core
+(contrast, names for screen readers): no faults found. The path from gift to stars works
+with the keyboard alone, and nothing moves when the phone asks for reduced motion.
 
 What the browser tests cannot check: real Sarvam answers, real phones, and how good a
 story is.

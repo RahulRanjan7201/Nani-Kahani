@@ -1088,6 +1088,116 @@ async function copying(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Phase 7: the whole story of the app in one go, on two separate phones.
+async function whole(browser, lang, { base, fake }) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const { elder, child, A, B, errors } = await phones(browser, lang, 'Aarav');
+  const a = (en, hi) => A.getByRole('button', { name: t(en, hi), exact: true });
+  const b = (en, hi) => B.getByRole('button', { name: t(en, hi), exact: true });
+  // Nani records, gets a lesson and sends it.
+  await A.goto(base + '/');
+  await a('Tell a story', 'कहानी सुनाएँ').first().click();
+  await a('Start recording', 'रिकॉर्डिंग शुरू करें').click();
+  await a('Finish story', 'कहानी पूरी हुई').waitFor();
+  await A.waitForTimeout(5700);
+  await a('Finish story', 'कहानी पूरी हुई').click();
+  await a('Send to child', 'बच्चे को भेजें').click();
+  await A.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  const link = await A.locator('#share-link').inputValue();
+  await A.keyboard.press('Escape');
+  await A.locator('.lesson-close').click();
+  // The child opens it, hears Nani, finishes and tells her.
+  await B.goto(link);
+  await b('Open', 'खोलो').click();
+  await B.locator('.lesson-cover').waitFor();
+  await B.locator('.btn-hear').waitFor();
+  while (!(await B.locator('.lesson-finish').count())) {
+    if (await B.locator('.lesson-question').count()) await B.locator('.answer').nth(Number((await B.locator('.lesson-question .eyebrow').innerText()).match(/\d/)[0]) - 1).click();
+    await B.locator('.nav-next').click();
+  }
+  await b('Tell Nani', 'नानी को बताओ').click();
+  await B.getByText(t('Done! Nani will see your stars.', 'हो गया! तारे नानी को भेज दिए।')).waitFor();
+  // Call Nani: an adult types the number once.
+  await b('Call Nani', 'नानी को फ़ोन करो').click();
+  await B.locator('dialog[open] input').fill('+919876543210');
+  await b('Save', 'सहेजें').click();
+  const call = B.getByRole('link', { name: t('Call Nani', 'नानी को फ़ोन करो') });
+  await call.waitFor();
+  if (await call.getAttribute('href') !== 'tel:+919876543210') errors.push('the call link is wrong');
+  if (await B.locator('dialog[open]').count()) await B.keyboard.press('Escape');
+  // The child makes a story from pictures and hears it.
+  await b('Make a story', 'कहानी बनाओ').click();
+  for (const id of ['elephant', 'moonlit_roof', 'festival']) { await B.locator(`[data-id="${id}"]`).click(); await B.locator('.nav-next').click(); }
+  await b('Listen to the whole story', 'पूरी कहानी सुनो').click();
+  await b('Pause', 'रुको').waitFor();
+  if (!fake.calls.tts) errors.push('the child story made no sound');
+  // Nani sees the result on her quilt.
+  await A.reload();
+  await A.getByText(t('Finished by Aarav', 'Aarav ने पूरी की')).waitFor({ timeout: 10000 });
+  await elder.close();
+  await child.close();
+  return errors;
+}
+
+// Things that go wrong: a refused microphone, a link past its 7 days, too many
+// tries, and a server without a database.
+async function trouble(browser, lang, { base, clock }) {
+  const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
+  await ctx.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });
+  await P.goto(base + '/');
+  await btn('Tell a story', 'कहानी सुनाएँ').first().click();
+  await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click();
+  await P.getByText(t('We need the microphone to hear your story.', 'कहानी सुनने के लिए माइक चाहिए।')).waitFor();
+  await btn('Try again', 'फिर कोशिश करें').waitFor();
+  await snap(P, '76-mic-refused', lang);
+  // The same for a voice sample; writing a story still works without one.
+  await P.goto(base + '/');
+  const write = async () => { await P.locator('.home .btn-main').click(); await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click(); };
+  await write();
+  await btn('Add my voice', 'मेरी आवाज़ जोड़ें').click();
+  await P.locator('input[name="agree"]').check();
+  await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click();
+  await P.getByText(t('We need the microphone to hear your story.', 'कहानी सुनने के लिए माइक चाहिए।')).waitFor();
+  await btn('Back', 'पीछे').click();
+  await btn('Write the story', 'कहानी लिखें').click();
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  await btn('Send without a name', 'बिना नाम के भेजें').click();
+  await P.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  const link = await P.locator('#share-link').inputValue();
+  await P.keyboard.press('Escape');
+  // A link opens until its 7 days are over, then says so kindly.
+  const child = await onePhone(browser, lang);
+  await child.P.goto(link);
+  await child.P.locator('.gift').waitFor();
+  clock.ms = 7 * 24 * 60 * 60 * 1000 + 1000;
+  await child.P.reload();
+  await child.P.getByText(t('This story link has ended.', 'इस कहानी का लिंक बंद हो गया है।')).waitFor();
+  clock.ms = 0;
+  await child.ctx.close();
+  // Too many tries in ten minutes.
+  await P.locator('.lesson-close').click();
+  await write();
+  await P.route('**/api/write-story', (r) => r.fulfill({ status: 429, json: { error: 'slow_down' } }));
+  await btn('Write the story', 'कहानी लिखें').click();
+  await P.locator('.message h1').waitFor();
+  await snap(P, '77-slow-down', lang);
+  await ctx.close();
+  // No database: stories work, sending is not offered.
+  const bare = await startApp({ fake: await startFakeSarvam() });
+  try {
+    const n = await onePhone(browser, lang);
+    await n.P.goto(bare.base + '/');
+    await n.P.locator('.home .btn-main').click();
+    await n.btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+    await n.btn('Write the story', 'कहानी लिखें').click();
+    await n.P.locator('.lesson-cover').waitFor();
+    if (await n.btn('Send to child', 'बच्चे को भेजें').count()) errors.push('sending is offered without a database');
+    await n.ctx.close();
+    errors.push(...n.errors);
+  } finally { await bare.close(); }
+  return errors;
+}
+
 // Waiting and errors: something to read while waiting, and a recording is never
 // lost, also when nothing was heard or the phone is full.
 async function waiting(browser, lang, { base, fake }) {
@@ -1226,7 +1336,7 @@ async function small(browser, lang, { base }) {
   if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
   const apps = [];
   // Every run gets its own servers, so runs do not disturb each other.
-  const open = async (opts = {}) => { const app = await startApp({ fake: await startFakeSarvam(), ...opts }); apps.push(app); return app; };
+  const open = async (opts = {}) => { const app = await startApp({ fake: await startFakeSarvam(), ...opts }); app.clock = opts.clock; apps.push(app); return app; };
   // Its own browser too: contexts in one browser share the clipboard.
   const browsers = [];
   const launch = async () => { const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=user-gesture-required'] }); browsers.push(b); return b; };
@@ -1243,6 +1353,8 @@ async function small(browser, lang, { base }) {
       install: [installing, () => ({ apiKey: '' })],
       languages: [languages, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
+      whole: [whole, () => ({ shares: createMemoryShares() })],
+      trouble: [trouble, () => { const clock = { ms: 0 }; return { shares: createMemoryShares(), clock, now: () => Date.now() + clock.ms }; }],
       copying: [copying, () => ({ shares: createMemoryShares() })],
       waiting: [waiting, () => ({ shares: createMemoryShares() })],
       small: [small, () => ({ apiKey: '' })],
@@ -1261,7 +1373,7 @@ async function small(browser, lang, { base }) {
   const unique = [...new Set(problems)];
   if (unique.length) { console.log(`\nLayout problems (${unique.length}):`); unique.forEach((p) => console.log('  ' + p)); }
   if (errors.length) { console.log(`\nJourney problems (${errors.length}):`); errors.forEach((e) => console.log('  ' + e)); }
-  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker, calling, walkthrough, install and language checks passed in English and Hindi, with no layout problems.');
+  if (!unique.length && !errors.length) console.log('Two-phone journey, basics, safety, story maker, calling, voice copy, trouble, walkthrough, install and language checks passed in English and Hindi, with no layout problems.');
   if (SHOTS) console.log(`Screenshots: ${OUT}`);
   process.exit(unique.length || errors.length ? 1 : 0);
 })();
