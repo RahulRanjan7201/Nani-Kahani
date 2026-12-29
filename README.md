@@ -163,7 +163,8 @@ In the quiz a child can tap **Say it** and speak. The app tells Sarvam's `saaras
 language to expect and sends the answers on the screen as hints (`keyterms`). It stops by
 itself when the child is quiet, allows for other spellings, and tries the child's own language
 if the first try does not fit. If it is not sure, it says what it heard and marks nothing wrong.
-Tapping an answer always works. The built-in sample has no **Say it**, as each try is a Sarvam call.
+Tapping an answer always works. The public sample has **Say it** too, with its own limit of 30
+calls a day (`DAILY_SAMPLE_ANSWERS`), so its visitors cannot use up the calls real recordings need.
 
 ### The Story Director: pages that come alive
 Sarvam has no image model, so none is used. In the same reply that writes the lesson,
@@ -186,6 +187,8 @@ It makes one set of choices per story; it is not a free-running agent.
 - Stories and recordings live in the grandparent's browser (IndexedDB). To make the
   lesson, the recording passes through the server to Sarvam's speech-to-text, and the
   text to Sarvam's chat and translate models. The server does not store them.
+- A spoken quiz answer is recorded only after a tap on **Say it**, for 8 seconds at most.
+  It passes through the server to Sarvam's speech-to-text. This app does not store it.
 - A voice sample stays in the grandparent's browser. It goes through the server to Sarvam
   to check the consent and again for each story read with it. The server does not store
   it, no named voice is saved at Sarvam, and the child's phone never gets it. Sarvam's
@@ -257,8 +260,8 @@ story is.
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
   they are: there is no login, and another voice clone could read it.
-- Spoken answers are tested with a pretend microphone and a pretend Sarvam. How well real
-  children's voices are understood has not been measured.
+- Spoken answers: six real calls on 29 December, with this app's own computer-voice word
+  clips, gave the right result each time. Real children's voices have not been tested.
 - The Story Director is tested with a pretend Sarvam server only. How well the real
   model's choices fit a story has not been checked yet.
 - Voice cloning is a beta at Sarvam. One real four-page Hindi story was made and shared
@@ -276,7 +279,8 @@ story is.
   MP4/M4A, MP3, WAV, AAC, checked by their first bytes.
 - A lesson has up to 6 pages, 5 words and 3 questions; text is cut to set lengths.
 - Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls.
-- Whole site, per day (midnight in India): 120 speech-to-text, 200 chat, 60 translate,
+- Whole site, per day (midnight in India): 120 speech-to-text (30 of them for the sample's
+  spoken answers), 200 chat, 60 translate,
   200 text-to-speech and 60 voice cloning calls (one per page). Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
   `DAILY_TRANSLATE_CALLS`, `DAILY_TTS_CALLS` and `DAILY_CLONE_CALLS`. Only counts are stored: in MongoDB if
   it is set, otherwise in memory, where a restart sets them back to zero.

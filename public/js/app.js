@@ -1021,7 +1021,8 @@ function openLesson(story, mode, opts = {}) {
       el('h1', { class: 'question', lang: tag(story.storyLang), text: q.q }),
       tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: tq.q }) : null,
       list, msg);
-    if (mode === 'child' && !a.done && canRecord()) body.append(sayButton(q, tq, pick, msg));
+    // In the sample too, if there is a key: each try is a Sarvam call.
+    if ((mode === 'child' || (mode === 'sample' && state.making)) && !ls.sayOff && !a.done && canRecord()) body.append(sayButton(q, tq, pick, msg));
   }
 
   // The child can say the answer. The voice goes to speech-to-text and is then
@@ -1069,14 +1070,18 @@ function openLesson(story, mode, opts = {}) {
         const { storyLang, childLang } = story;
         for (const lang of [...new Set([storyLang, tq ? childLang : storyLang])]) {
           const hints = choices.map((c) => (lang === storyLang ? c[0] : c[1]) || c[0]);
-          const said = await api.transcribe(out.pieces.slice(0, 1), 'answer', { lang, hints }).catch((err) => { if (err.code === 'no_speech') return null; throw err; });
+          const said = await api.transcribe(out.pieces.slice(0, 1), 'answer', { lang, hints, ...(mode === 'sample' ? { sample: true } : {}) }).catch((err) => { if (err.code === 'no_speech') return null; throw err; });
           if (!said) break; // silence is silence in any language
           k = whichAnswer(choices, said.transcript);
           if (k !== null) break;
           if (lang === storyLang) line = t('lesson.sayHeard', { text: [...said.transcript].slice(0, 40).join('') });
         }
-      } catch (err) { line = errorLine(err.code); }
+      } catch (err) {
+        // Today's calls are used up: the button goes, tapping still works.
+        if (['daily_limit', 'no_credits', 'no_key'].includes(err.code)) { ls.sayOff = true; line = t('lesson.sayRest'); } else line = errorLine(err.code);
+      }
       if (!b.isConnected) return;
+      if (ls.sayOff) { msg.textContent = line; return b.remove(); }
       if (k !== null) pick(k); else msg.textContent = line;
       b.disabled = false;
       label('lesson.sayIt');

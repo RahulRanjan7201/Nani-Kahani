@@ -103,6 +103,7 @@
  "lesson.sayChecking": "बघत आहोत…",
  "lesson.sayHeard": "मी ऐकलं “{text}”. पुन्हा सांग, किंवा उत्तराला स्पर्श कर.",
  "lesson.sayNoMic": "माइक बंद आहे. उत्तराला स्पर्श कर.",
+ "lesson.sayRest": "आज बोलून उत्तर देता येणार नाही. उत्तराला स्पर्श कर.",
  "lesson.sayMiss": "मला समजलं नाही. तुझं उत्तर दाब.",
  "lesson.progress": "पायरी {n} / {total}",
  "lesson.ready": "तुमचा धडा तयार आहे!",

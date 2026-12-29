@@ -3,8 +3,10 @@
 // the credits. Counts only: no story text, names or visitor details.
 // With MongoDB the counts survive restarts; without it they live in memory.
 
-const DEFAULTS = { stt: 120, chat: 200, translate: 60, tts: 200, clone: 60 };
-const ENV_NAMES = { stt: 'DAILY_STT_CALLS', chat: 'DAILY_CHAT_CALLS', translate: 'DAILY_TRANSLATE_CALLS', tts: 'DAILY_TTS_CALLS', clone: 'DAILY_CLONE_CALLS' };
+// `sample` is the part of `stt` that spoken answers in the public sample may
+// use, so its visitors cannot take the calls real recordings need.
+const DEFAULTS = { stt: 120, sample: 30, chat: 200, translate: 60, tts: 200, clone: 60 };
+const ENV_NAMES = { stt: 'DAILY_STT_CALLS', sample: 'DAILY_SAMPLE_ANSWERS', chat: 'DAILY_CHAT_CALLS', translate: 'DAILY_TRANSLATE_CALLS', tts: 'DAILY_TTS_CALLS', clone: 'DAILY_CLONE_CALLS' };
 const IST_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RETRY_STORE_MS = 60 * 1000;

@@ -103,6 +103,7 @@
  "lesson.sayChecking": "Checking…",
  "lesson.sayHeard": "I heard “{text}”. Say it again, or tap your answer.",
  "lesson.sayNoMic": "The microphone is off. Tap your answer.",
+ "lesson.sayRest": "No more spoken answers today. Tap your answer.",
  "lesson.sayMiss": "I did not catch that. Tap your answer.",
  "lesson.progress": "Step {n} of {total}",
  "lesson.ready": "Your lesson is ready!",

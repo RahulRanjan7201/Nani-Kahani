@@ -137,7 +137,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     let how;
     if (answer) {
       const hints = (Array.isArray(body.hints) ? body.hints : []).slice(0, 6).map((h) => cleanText(h, LIMITS.choice)).filter(Boolean);
-      how = { lang: LANGUAGES.includes(body.lang) ? body.lang : undefined, hints };
+      how = { lang: LANGUAGES.includes(body.lang) ? body.lang : undefined, hints, sample: body.sample === true };
     }
     const out = await sarvam.transcribe(audio.pieces, how);
     if (!out.transcript) throw new HttpError(422, 'no_speech');

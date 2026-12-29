@@ -1,7 +1,7 @@
 # 90-second demo
 
 This uses the built-in sample story, so it needs no microphone, no sign-up and no
-Sarvam credits.
+Sarvam credits, as long as nobody taps **Say it** in the quiz.
 
 ## Before you start
 

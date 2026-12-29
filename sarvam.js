@@ -49,7 +49,8 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
 
   // For a quiz answer the language is known, and the answers on the screen are
   // sent along as hints. For a story Sarvam finds the language itself.
-  async function transcribe(pieces, { lang = 'unknown', hints = [] } = {}) {
+  async function transcribe(pieces, { lang = 'unknown', hints = [], sample = false } = {}) {
+    if (sample) await spend('sample', pieces.length);
     await spend('stt', pieces.length);
     const parts = [];
     const langs = {};

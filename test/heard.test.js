@@ -52,3 +52,17 @@ test('an answer goes to Sarvam with its language and the answers as hints', asyn
   assert.equal(field('language_code'), 'unknown');
   assert.equal(field('keyterms'), undefined);
 });
+
+test('spoken answers in the sample have a small limit of their own', async (t) => {
+  const { createBudget } = require('../budget');
+  const app = await startApp({ budget: createBudget({ limits: { stt: 4, sample: 2, chat: 9, translate: 9, tts: 9, clone: 9 } }) });
+  t.after(() => app.close());
+  const send = (more) => fetch(`${app.base}/api/transcribe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ audio: [{ mime: 'audio/webm', data: webm(400).toString('base64') }], ...more }) });
+  const answer = { purpose: 'answer', lang: 'hi-IN', hints: ['पतंग'] };
+  for (const want of [200, 200, 429, 429]) assert.equal((await send({ ...answer, sample: true })).status, want);
+  assert.equal(app.fake.calls.stt, 2);
+  // Real stories and real links still have theirs.
+  assert.equal((await send({})).status, 200);
+  assert.equal((await send(answer)).status, 200);
+  assert.equal((await send(answer)).status, 429);
+});

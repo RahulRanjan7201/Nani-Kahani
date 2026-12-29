@@ -1353,6 +1353,25 @@ async function saying(browser, lang, { base, fake }) {
   if (fake.calls.stt !== calls + 1) errors.push('a clear answer made more than one call');
   if (!fake.last.stt.includes(`name="language_code"\r\n\r\n${lang}-IN`) || !/name="keyterms"/.test(fake.last.stt)) errors.push(`${lang}: Sarvam was not told: ${(fake.last.stt.match(/name="(language_code|keyterms)"\r\n\r\n[^\r]*/g) || []).join(" ").replace(/\s+/g, " ")}`);
   if (!await P.locator('.answer.right').count()) errors.push('the spoken answer was not marked');
+  // The sample offers it too, until its calls for the day are used up.
+  const say2 = await ctx.newPage();
+  let asked = null;
+  await say2.route('**/api/transcribe', (r) => { asked = r.request().postDataJSON(); r.fulfill({ status: 429, json: { error: 'daily_limit' } }); });
+  await say2.goto(base + '/sample');
+  await say2.locator('.btn-open').click();
+  await say2.locator('.lesson-cover').waitFor();
+  while (!await say2.locator('.lesson-question').count()) await say2.locator('.nav-next').click();
+  await say2.locator('.say').click();
+  await say2.locator('.say.hearing').waitFor();
+  await say2.waitForTimeout(500);
+  await say2.locator('.say').click();
+  await say2.getByText(t('No more spoken answers today. Tap your answer.', 'आज बोलकर जवाब देना बंद है। अपना जवाब छुओ।')).waitFor({ timeout: 5000 });
+  if (asked?.sample !== true) errors.push('the sample does not say that it is the sample');
+  if (await say2.locator('.say').count()) errors.push('Say it stays after the limit');
+  await say2.locator('.answer').nth(0).click();
+  await say2.locator('.nav-next').click();
+  if (await say2.locator('.say').count()) errors.push('Say it is back on the next question');
+  await say2.close();
   // Silence, then a phone that refuses the microphone. Tapping still works.
   await next();
   await speak('', t('I did not catch that', 'समझ नहीं आया'));

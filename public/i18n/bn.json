@@ -103,6 +103,7 @@
  "lesson.sayChecking": "দেখছি…",
  "lesson.sayHeard": "শুনলাম “{text}”। আবার বলো, বা উত্তরটা ছোঁও।",
  "lesson.sayNoMic": "মাইক বন্ধ। উত্তরটা ছোঁও।",
+ "lesson.sayRest": "আজ আর বলে উত্তর দেওয়া যাবে না। উত্তরটা ছোঁও।",
  "lesson.sayMiss": "বুঝতে পারিনি। উত্তরটা ছুঁয়ে দাও।",
  "lesson.progress": "ধাপ {n} / {total}",
  "lesson.ready": "আপনার পাঠ তৈরি!",
