@@ -514,10 +514,10 @@ story is.
 - Festivals that move each year are listed for 2027 only, and some can fall a day earlier or later from place to place, so
   the app never shows a date. The list is short and leaves out many festivals. In Bengali, Marathi, Tamil and Telugu
   the greetings have not been checked by native speakers.
-- Swiping and the phone's Back button have been tested with a pretend touch screen in desktop Chrome only.
-  Chrome on Android may treat Back differently when a screen changed without a tap.
-- Automatic play has been tested in a desktop browser only, not yet on a real iPhone or Android
-  phone. Opening a sent story now reads all of it, so it uses up to 11 text-to-speech calls the
+- A child has swiped through stories on a phone. The phone's Back button has been tested only with a pretend
+  touch screen in desktop Chrome. Chrome on Android may treat Back differently when a screen changed without a tap.
+- Automatic play has worked on a real Android phone and in a desktop browser. It has not been tried on an
+  iPhone yet. Opening a sent story now reads all of it, so it uses up to 11 text-to-speech calls the
   first time (the server keeps the sound for later).
 - The Story Director has worked with the real model in a few stories. Some of its choices are only a rough
   match, such as a fish on a page about a cow.
