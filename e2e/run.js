@@ -96,7 +96,7 @@ async function snap(page, name, lang) {
 async function phones(browser, lang, nickname) {
   const settingsInit = ([uiLang, nickname]) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, nickname, tips: false, autoplay: false }));
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, nickname, tips: false, autoplay: false, splash: false }));
   };
   const opts = { viewport: { width: 390, height: 844 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'], reducedMotion: 'no-preference' };
   const elder = await browser.newContext(opts);
@@ -663,7 +663,7 @@ async function onePhone(browser, lang, { tips = false, autoplay = false } = {}) 
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
   await ctx.addInitScript(({ uiLang, tips, autoplay }) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, autoplay, ...(tips ? {} : { tips: false }) }));
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, splash: false, autoplay, ...(tips ? {} : { tips: false }) }));
   }, { uiLang: lang, tips, autoplay });
   const P = await ctx.newPage();
   P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
@@ -1048,7 +1048,7 @@ async function installing(browser, lang, { base }) {
   const agents = { android: undefined, iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
   for (const [phone, userAgent] of Object.entries(agents)) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent });
-    await ctx.addInitScript((uiLang) => { const k = 'nani-kahani-settings'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, tips: false, autoplay: false })); }, lang);
+    await ctx.addInitScript((uiLang) => { const k = 'nani-kahani-settings'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, tips: false, autoplay: false, splash: false })); }, lang);
     const P = await ctx.newPage();
     P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
     P.on('console', (m) => { if (m.type() === 'error') errors.push(`${lang} console: ${m.text()}`); });
@@ -1782,6 +1782,81 @@ async function products(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Two seconds of splash with the festival that is near, then the app.
+async function festivals(browser, lang, { base }) {
+  const errors = [];
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const open = async (day, { settings = {}, reduced = false } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'], reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    await ctx.addInitScript(({ s, day }) => {
+      if (!localStorage.getItem('nani-kahani-settings')) localStorage.setItem('nani-kahani-settings', JSON.stringify(s));
+      // The date of the phone; its clock goes on as usual.
+      const Real = Date;
+      const shift = new Real(`${day}T10:00:00`).getTime() - Real.now();
+      window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); } static now() { return Real.now() + shift; } };
+      window.plays = 0;
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () { window.plays += 1; return play.call(this); };
+      new MutationObserver(() => { const on = Boolean(document.querySelector('.splash:not(.gone)')); if (on && !window.from) window.from = performance.now(); if (!on && window.from && !window.to) window.to = performance.now(); if (document.querySelector('.splash:not(.gone)') && document.querySelector('dialog[open]')) window.over = true; }).observe(document, { childList: true, subtree: true, attributes: true });
+    }, { s: { uiLang: lang, autoplay: false, tips: false, ...settings }, day });
+    const P = await ctx.newPage();
+    P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
+    return { ctx, P };
+  };
+  const a = await open('2026-12-29', { settings: { tips: true } });
+  await a.P.goto(base + '/');
+  await a.P.locator('.splash-hello', { hasText: t('New Year is coming!', 'नया साल') }).waitFor();
+  await a.P.locator('.home').waitFor();
+  await a.P.waitForFunction(() => window.to);
+  const ms = await a.P.evaluate(() => window.to - window.from);
+  if (ms < 1900 || ms > 3200) errors.push(`the splash took ${Math.round(ms)} ms`);
+  await a.P.locator('dialog.tour').waitFor();
+  if (await a.P.evaluate(() => window.plays || window.over)) errors.push('a sound, or the tips, during the splash');
+  await a.P.locator('.tour-skip').click();
+  // The card on home asks for a festival story; the question goes along.
+  await a.P.locator('.fest-card').waitFor();
+  await snap(a.P, 'a1-festival-home', lang);
+  await a.P.locator('.fest-card .btn').click();
+  await a.P.locator('.ideas-next').filter({ hasText: t('New Year', 'नया साल') }).waitFor();
+  // Once per visit.
+  await a.P.reload();
+  await a.P.locator('.home').waitFor();
+  if (await a.P.locator('.splash').count()) errors.push('the splash came again after a reload');
+  // Every width, held still for the check.
+  await a.P.evaluate(async () => { sessionStorage.clear(); (await import('/js/festival.js')).splash(6e5); });
+  await a.P.waitForTimeout(700);
+  await snap(a.P, 'a2-splash', lang);
+  await a.P.locator('.splash').click(); // a tap ends it
+  await a.P.locator('.splash').waitFor({ state: 'detached', timeout: 2000 });
+  // The region decides, and Family can change it.
+  const pick = (day, region) => a.P.evaluate(async ([d, r]) => (await import('/js/festival.js')).nextFestival(new Date(`${d}T10:00:00`), r), [day, region]);
+  for (const [day, region, id, today] of [['2027-01-10', 'tamil', 'pongal', false], ['2027-01-10', 'punjab', 'lohri', false], ['2027-01-14', 'gujarat', 'uttarayan', true], ['2027-01-14', 'bengal', 'poush', true],
+    ['2027-01-01', 'north', 'newyear', true], ['2027-03-23', 'north', 'holi', true], ['2027-09-01', 'maharashtra', 'ganesh', false], ['2027-09-10', 'kerala', 'onam', false], ['2027-10-06', 'bengal', 'durgapuja', true],
+    ['2027-10-20', 'karnataka', 'diwali', false], ['2027-12-20', 'north', 'christmas', false], ['2027-12-30', 'north', 'newyear', false], ['2027-06-10', 'north', undefined], ['2029-06-10', 'north', undefined]]) {
+    const f = await pick(day, region);
+    if (f?.id !== id || (id && f.today !== today)) errors.push(`${day} ${region}: ${JSON.stringify(f)}`);
+  }
+  await a.ctx.close();
+  const b = await open('2027-01-10');
+  await b.P.goto(base + '/');
+  await b.P.locator('.fest-card').waitFor();
+  await b.P.locator('.bottombar [data-nav="family"]').click();
+  await b.P.locator('#f-region').selectOption('tamil');
+  await b.P.locator('.family .btn-main').click();
+  await b.P.locator('.bottombar [data-nav="home"]').click();
+  await b.P.locator('.fest-card').filter({ hasText: t('Pongal', 'पोंगल') }).waitFor();
+  await b.ctx.close();
+  // A child's link: the same two seconds, and still with less movement.
+  const c = await open('2027-06-10', { reduced: true });
+  await c.P.goto(base + '/sample');
+  await c.P.locator('.splash').waitFor();
+  if (await c.P.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').length)) errors.push('the splash moves with reduced motion');
+  await c.P.locator('.splash').waitFor({ state: 'detached', timeout: 5000 });
+  await c.P.locator('.btn-open').waitFor();
+  await c.ctx.close();
+  return errors;
+}
+
 // A phone with a real touch screen: fingers through Chrome's own input.
 async function touchPhone(browser, lang, { swiped = true, reduced = false, width = 390, height = 844 } = {}) {
   const t = (en, hi) => (lang === 'hi' ? hi : en);
@@ -1789,7 +1864,7 @@ async function touchPhone(browser, lang, { swiped = true, reduced = false, width
   const ctx = await browser.newContext({ viewport: { width, height }, permissions: ['microphone'], hasTouch: true, isMobile: true, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   await ctx.addInitScript(({ uiLang, swiped }) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, autoplay: false, tips: false, swiped }));
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, autoplay: false, tips: false, splash: false, swiped }));
     window.plays = 0;
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () { window.plays += 1; return play.call(this); };
@@ -2484,6 +2559,7 @@ async function small(browser, lang, { base }) {
       sample: [sampleStory, () => ({ apiKey: '' })],
       whole: [whole, () => ({ shares: createMemoryShares() })],
       delight: [delight, () => ({ shares: createMemoryShares() })],
+      festival: [festivals, () => ({ shares: createMemoryShares() })],
       swipe: [swiping, () => ({ shares: createMemoryShares() })],
       shelf: [shelf, () => ({ shares: createMemoryShares() })],
       videos: [videos, () => ({ shares: createMemoryShares() })],

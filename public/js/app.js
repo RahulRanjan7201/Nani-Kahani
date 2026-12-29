@@ -20,6 +20,7 @@ import { canInstall, installButton, installCard } from './install.js';
 import { swipeable, ignoreDoubleTaps } from './swipe.js';
 import { setBack, listenBack } from './back.js';
 import { showShelf } from './shelf.js';
+import { splash, festivalNow, greeting, REGIONS } from './festival.js';
 import { hasTour, autoTour, startTour, refreshTour, resetTours } from './guide.js';
 
 const main = document.getElementById('main');
@@ -219,6 +220,17 @@ const letter = createLetter({ screen, messageScreen, focusHeading, errorText, ma
 const voiceCopy = createVoiceCopy({ screen, messageScreen, focusHeading, playAudio, errorText, getElder: () => state.settings.elder });
 function stopAudio() { if (player) { const p = player; player = null; p.stop(); notifyAudio(); } }
 
+// A festival is near: a picture, and a question only a grandparent can answer.
+function festivalCard() {
+  const f = festivalNow();
+  if (!f) return null;
+  const text = t('fest.idea', { name: t(`fest.${f.id}`) });
+  return el('section', { class: 'fest-card', 'aria-label': greeting(f) },
+    lively(el('span', { class: 'fest-pic' }, picture(f.art)), 9000),
+    el('div', { class: 'fest-words' }, el('h2', { text: greeting(f) }), el('p', { text })),
+    button(t('idea.tell'), { kind: 'soft', iconName: 'mic', onclick: () => showRecord({ idea: { text, lang: `${getLang()}-IN` } }) }));
+}
+
 // ---------- home: the quilt ----------
 
 function statusOf(story) {
@@ -330,6 +342,7 @@ async function showHome() {
       button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
       shelfButton(),
       videosButton(showHome),
+      festivalCard(),
       nextCard(stories),
       installCard(),
       el('ul', { class: 'quilt', role: 'list' },
@@ -412,6 +425,9 @@ function showFamily() {
     el('div', { class: 'field' }, el('label', { for: 'f-name', text: t('family.child') }), nameInput, el('p', { id: 'f-name-hint', class: 'hint', text: t('family.childHint') })),
     el('div', { class: 'field' }, el('label', { for: 'f-lang', text: t('family.childLang') }), langSelect),
     uiSet,
+    el('div', { class: 'field' }, el('label', { for: 'f-region', text: t('family.region') }),
+      el('select', { id: 'f-region', name: 'region', 'aria-describedby': 'f-region-hint' }, el('option', { value: '', selected: !s.region, text: t('region.auto') }), ...REGIONS.map((r) => el('option', { value: r, selected: s.region === r, text: t(`region.${r}`) }))),
+      el('p', { id: 'f-region-hint', class: 'hint', text: t('family.regionHint') })),
     el('div', { class: 'field' },
       el('label', { class: 'choice choice-check' }, el('input', { type: 'checkbox', name: 'makeStory', checked: s.makeStory !== false, 'aria-describedby': 'f-make-hint' }), el('span', { text: t('family.make') })),
       el('p', { id: 'f-make-hint', class: 'hint', text: t('family.makeHint') })),
@@ -433,13 +449,14 @@ function showFamily() {
       nickname: String(data.get('nickname') || '').trim().slice(0, 24),
       childLang: LANGUAGE_CODES.includes(data.get('childLang')) ? data.get('childLang') : 'en-IN',
       makeStory: data.get('makeStory') !== null,
+      region: REGIONS.includes(data.get('region')) ? data.get('region') : null,
     });
     if (uiLang !== getLang()) { await useLanguage(uiLang); showFamily(); }
     announce(t('family.saved'));
   });
   root.append(form);
   focusHeading();
-  loadConfig().then(() => state.copying && voiceCopy.familyPart(showFamily)).then((part) => { if (part && form.isConnected) form.append(part); });
+  loadConfig().then(() => { if (state.version && form.isConnected) form.append(el('p', { class: 'hint app-version', text: `Nani-Kahani ${state.version}` })); return state.copying && voiceCopy.familyPart(showFamily); }).then((part) => { if (part && form.isConnected) form.append(part); });
 }
 
 // ---------- recording ----------
@@ -1831,6 +1848,7 @@ async function readConfig() {
     state.making = c.making !== false;
     state.sampleVoice = c.sampleVoice === true;
     state.copying = c.copying === true;
+    state.version = c.version;
   } catch { state.sharing = false; config = null; } // asked again next time
 }
 
@@ -1840,6 +1858,7 @@ async function boot() {
   await loadMenus(s.uiLang || (/^hi\b/i.test(navigator.language) ? 'hi' : null));
   await setLang(s.uiLang || guessLang());
   buildChrome();
+  const opened = splash(); // the page below it loads meanwhile
   const m = location.pathname.match(/^\/s\/([^/]+)$/);
   if (m) {
     document.body.classList.add('child-phone');
@@ -1848,6 +1867,7 @@ async function boot() {
   if (location.pathname === '/sample') { document.body.classList.add('child-phone'); return openSample(); }
   if (location.pathname === '/stories') { document.body.classList.add('child-phone'); state.mode = 'child'; return openShelf(); }
   if (location.pathname === '/videos') { document.body.classList.add('child-phone'); return openVideos(); }
+  await opened; // the first tips must not open over it
   showHome();
   countVisit();
   await asked;

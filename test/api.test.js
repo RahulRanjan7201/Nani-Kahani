@@ -80,7 +80,7 @@ test('pages get safety headers; unknown files are 404', async (t) => {
   assert.equal(home.headers.get('referrer-policy'), 'no-referrer');
   assert.equal((await app.api('GET', '/../server.js')).status, 404);
   assert.equal((await app.api('GET', '/%2e%2e/.env')).status, 404);
-  assert.deepEqual((await app.api('GET', '/api/config')).json, { sharing: false, making: true, copying: true, sampleVoice: fs.existsSync(path.join(__dirname, '../public/audio/sample-nani.mp3')) });
+  assert.deepEqual((await app.api('GET', '/api/config')).json, { sharing: false, making: true, copying: true, version: require('../package.json').version, sampleVoice: fs.existsSync(path.join(__dirname, '../public/audio/sample-nani.mp3')) });
 });
 
 test('the sample story page opens', async (t) => {

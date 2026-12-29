@@ -6,6 +6,7 @@
 - **Demo video (2 minutes, with sound):** [docs/nani-kahani-demo.mp4](docs/nani-kahani-demo.mp4)
 - **New today (1.5 minutes, with sound):** [docs/nani-kahani-new-29-dec.mp4](docs/nani-kahani-new-29-dec.mp4)
 - **90-second demo script:** [docs/DEMO.md](docs/DEMO.md)
+- **Version:** 1.1.0-beta.1. It is a beta: it has not been tried by real families yet.
 - Sarvam Year-End Hackathon 2026, track "Call Family More"
 
 | Home | The story | A new word | Call Nani |
@@ -36,6 +37,10 @@ scenes are examples, not real results. So are the first four screenshots.
 | --- | --- | --- |
 | ![An idea typed in Tamil, and Tamil chosen for the story](docs/screenshots/new-idea.png) | ![A story video with the spoken word lit up](docs/screenshots/new-videos.png) | ![The home screen in Tamil](docs/screenshots/new-languages.png) |
 
+| A hello for the coming festival | The story shelf | Swipe to turn the page |
+| --- | --- | --- |
+| ![The opening screen: New Year is coming, with Nani, two children and fireworks](docs/screenshots/festival-splash.png) | ![One big story card with Continue and Name buttons](docs/screenshots/shelf.png) | ![A hand shows how to swipe a story page](docs/screenshots/swipe.png) |
+
 **Four more Sarvam products, nine in all**
 
 - **Document AI:** a photo of a grandparent's letter becomes a lesson, after the family has
@@ -49,6 +54,7 @@ Each one was tried once with the real Sarvam on 29 December: see [Honest limits]
 
 **For children**
 
+- [A two-second festival hello](#a-hello-for-the-coming-festival) when the app opens, with a moving cartoon for the season.
 - [Swipe through a story, and pick one from the story shelf](#easy-to-move-through-for-a-child-who-cannot-read-yet), without reading a word.
 - [Story videos](#story-videos-swipe-without-the-risks-of-a-video-site): five short animated stories, with no adverts and no endless feed.
 - [The Story Director](#the-story-director-pages-that-come-alive): pages that move, with effects chosen from a safe list.
@@ -281,6 +287,15 @@ What was wrong before: numbers in a sentence and Hinglish were not understood, a
 as a second wrong try, and on an iPhone the microphone meter could stay at zero. The public sample has **Say it** too, with its own limit of 30
 calls a day (`DAILY_SAMPLE_ANSWERS`), so its visitors cannot use up the calls real recordings need.
 
+### A hello for the coming festival
+- For two seconds, the opening screen shows a moving cartoon for the next festival within three weeks. There are
+  14 of these pictures, drawn for this app: New Year, kites, Pongal, Holi, Eid, Onam, Durga Puja, Diwali, Christmas
+  and more. With no festival near, Nani and the children on the roof say hello.
+- A tap skips it. It is shown once per visit, makes no sound, and stays still when the phone asks for reduced motion.
+- The first screen then asks the grandparent, "How did you celebrate New Year when you were little?", with a button to tell that story.
+- **It does not track where anyone is.** The app never asks for the phone's location. It uses the phone's date and the region chosen in
+  **Family**, or else the language of the menus: Tamil gets Pongal, Gujarat gets Uttarayan. All of this stays on the phone.
+
 ### Easy to move through, for a child who cannot read yet
 - **Swipe** left or right to turn a page. The page follows the finger. A swipe may do only what **Next** and
   **Back** may do: it cannot skip an open question, answer one or call anyone. The buttons stay, and the
@@ -367,6 +382,7 @@ the app says so and never puts another story in its place. The story is labelled
 - "Tell Nani" sends only: words heard, right answers, total questions, and the
   time (set by the server). The child's voice and spoken words are never saved.
   A spoken answer goes to speech-to-text once and is then thrown away.
+- The region chosen in **Family** for festivals stays on the phone. The app never asks for its location.
 - Shared pages and data are sent with `X-Robots-Tag: noindex` and
   `Cache-Control: no-store`, and every page with `Referrer-Policy: no-referrer`.
 - The server never logs request bodies, keys, the database address or links.
@@ -385,7 +401,8 @@ npm run e2e            # two browser profiles: make, send, open, finish, see the
                        # a story in a voice copy, from consent to the child's phone;
                        # refused ideas, ready-made stories, kept recordings
                        # and the child's story maker; swipes with a pretend touch screen,
-                       # the phone's Back button and the story shelf
+                       # the phone's Back button and the story shelf;
+                       # the festival hello for different dates and regions
 npm run e2e -- --shots # also screenshots at 320, 360, 390, 768 and 1280 px, English and Hindi
 ```
 
@@ -422,6 +439,9 @@ story is.
   mistake. Real handwriting and real phone photos have not been tried yet.
 - English letters and language finding: one real test each, both right. The pronunciation list
   was accepted and used by the voice; whether it sounds better needs a person to listen.
+- Festivals that move each year are listed for 2027 only, and some can fall a day earlier or later from place to place, so
+  the app never shows a date. The list is short and leaves out many festivals. In Bengali, Marathi, Tamil and Telugu
+  the greetings have not been checked by native speakers.
 - Swiping and the phone's Back button have been tested with a pretend touch screen in desktop Chrome only.
   Chrome on Android may treat Back differently when a screen changed without a tap.
 - Automatic play has been tested in a desktop browser only, not yet on a real iPhone or Android
@@ -543,6 +563,7 @@ under `unchecked` in `index.json` still need a native speaker's check.
   soft sounds,
   `js/stage.js` the moving pictures, `js/videos.js` the story videos,
   `js/shelf.js` the story shelf, `js/swipe.js` turning pages with a finger, `js/back.js` the phone's Back button,
+  `js/festival.js` the festival hello,
   `js/heard.js` which answer a child said,
   `js/call.js` the call button, `js/word-art.js` the picture on a word card)
 - `chat.js`: one chat call, to check that the Sarvam key works

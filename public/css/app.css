@@ -773,7 +773,44 @@ body[data-screen="child-lesson"] .lesson-body { -webkit-user-select: none; user-
 .card .written-label { padding: 4px 12px; font-size: .95rem; line-height: 1.25; }
 .card .stack { width: 100%; }
 
+/* ---------- festivals: the first two seconds, and a card on home ---------- */
+.splash {
+  position: fixed; inset: 0; z-index: 90; overflow: hidden; cursor: pointer; padding: 24px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: radial-gradient(circle at 50% 40%, #fff6dc, #ffdf9e 60%, #f7bd62);
+}
+.splash-fest_newyear, .splash-fest_diwali, .splash-fest_eid, .splash-fest_lohri, .splash-fest_christmas { background: radial-gradient(circle at 50% 40%, #4d5f9c, #24356b 55%, #0c1738); color: #fff8e6; }
+.splash-fest_holi, .splash-fest_rakhi { background: radial-gradient(circle at 50% 40%, #fff, #ffd9e6 55%, #f7a8c4); }
+.splash-pic { width: min(78vw, 46vh, 420px); border: 5px solid var(--cream); border-radius: 26px; overflow: hidden; box-shadow: 0 14px 40px rgba(12, 23, 56, .4); animation: splash-in 620ms cubic-bezier(.2, .9, .3, 1.25) both; }
+.splash-pic svg { display: block; width: 100%; height: 100%; }
+.splash p { margin: 0; font-family: var(--head); font-weight: 700; }
+.splash-hello { font-size: 2rem; line-height: 1.2; max-width: 16ch; animation: splash-up 420ms ease-out 260ms both; }
+.splash-name { font-size: 1.15rem; opacity: .9; animation: splash-up 420ms ease-out 420ms both; }
+.splash.gone { opacity: 0; pointer-events: none; transition: opacity 240ms ease-out; }
+.splash-bits { position: absolute; inset: 0; pointer-events: none; }
+.bit { position: absolute; top: -24px; width: 13px; height: 13px; border-radius: 3px 9px; background: #ffd25e; animation: bit-fall 2.6s linear infinite; }
+.bit-1 { background: #f36b9a; border-radius: 50%; }
+.bit-2 { background: #6cc795; }
+.bit-3 { background: #6aa9e0; width: 9px; height: 17px; }
+@keyframes splash-in { from { transform: scale(.55) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes splash-up { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bit-fall { to { transform: translate(24px, calc(100vh + 48px)) rotate(420deg); } }
+.fest-card { display: grid; grid-template-columns: 104px 1fr; gap: 10px 14px; align-items: center; margin-bottom: 20px; padding: 12px; background: var(--marigold-l); border: 3px dashed var(--ink); border-radius: var(--radius); box-shadow: var(--lift); }
+.fest-card .btn { grid-column: 1 / -1; }
+.fest-pic { width: 104px; border-radius: 10px; overflow: hidden; }
+.fest-pic svg { display: block; width: 100%; height: 100%; }
+.fest-words h2 { margin: 0 0 4px; font-size: 1.2rem; line-height: 1.2; }
+.fest-words p { margin: 0; line-height: 1.35; }
+.app-version { text-align: center; }
+/* A garland of leaves and marigolds under the top bar of a child's screens. */
+.kid .topbar { position: relative; }
+.kid .topbar::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; z-index: 5; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='12'%3E%3Cpath d='M2 0h10L7 11zM18 0h10l-5 11z' fill='%234a8b3b'/%3E%3Ccircle cx='40' cy='4' r='5' fill='%23f2a900'/%3E%3C/svg%3E") repeat-x center top;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .splash-bits { display: none; }
   .stage .mv, .stage .air, .stage .wow, .gift-star { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

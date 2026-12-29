@@ -16,7 +16,7 @@ Sarvam credits, as long as nobody taps **Say it** in the quiz.
 
 | Time | Do | Say |
 | --- | --- | --- |
-| 0:00 | Show the home screen. | "Many children live far from their grandparents. Calls are short, because a small child doesn't know what to say. Nani-Kahani gives them something to talk about." |
+| 0:00 | Open the app. A two-second festival hello leads to the home screen. | "Many children live far from their grandparents. Calls are short, because a small child doesn't know what to say. Nani-Kahani gives them something to talk about." |
 | 0:12 | Point to **Tell a story**. | "Nani taps here and just talks, in her own language, for up to two minutes. Sarvam hears the story and turns it into a picture lesson. She sends one private link." |
 | 0:25 | Tap **Try a sample story**, then **Open**. | "This is what the child gets: a gift from Nani." |
 | 0:32 | Nothing: it plays by itself. Tap **Pause** once, then **Play**. | "One tap, and the story plays by itself. Every page is in Nani's language and the child's. This sample is read by Sarvam's Bulbul voice. With a real recording, the child hears Nani herself." |

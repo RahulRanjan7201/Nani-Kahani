@@ -117,7 +117,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
 
   // A real grandparent's recording of the sample story, if one was added.
   const hasSampleVoice = () => fs.existsSync(path.join(PUBLIC, 'audio', 'sample-nani.mp3'));
-  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready, sampleVoice: hasSampleVoice(), copying: sarvam.ready }));
+  route('GET', /^\/api\/config$/, async () => ({ sharing: Boolean(shares && shares.enabled), making: sarvam.ready, version: require('./package.json').version, sampleVoice: hasSampleVoice(), copying: sarvam.ready }));
 
   // How many browsers have opened the site. The browser says if it is new;
   // only the total is stored, nothing about who came.
