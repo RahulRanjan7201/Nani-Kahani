@@ -463,9 +463,13 @@ fieldset.choices legend { width: 100%; }
 .stitch-patch svg { width: 100%; height: 100%; }
 .stitch-patch + .stitch-patch::before { content: ''; position: absolute; z-index: 1; left: -3px; top: 0; bottom: 0; width: 6px; background: repeating-linear-gradient(var(--cream) 0 9px, transparent 9px 15px) 0 0 / 6px 15px; animation: sewing 900ms linear infinite; }
 @keyframes sewing { to { background-position: 0 15px; } }
-.btn-play { min-height: 84px; width: min(100%, 320px); font-size: 1.5rem; }
-.btn-play .icon { width: 40px; height: 40px; }
-.btn-whole { max-width: 480px; min-height: 68px; font-size: 1.2rem; }
+.btn-whole { max-width: 480px; min-height: 72px; font-size: 1.3rem; }
+.btn-whole .icon { width: 34px; height: 34px; }
+.voice-source { margin: 0; }
+.now-page { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+.play-note { width: 100%; display: flex; justify-content: center; }
+@keyframes twinkle { 0%, 100% { transform: none; filter: none; } 45% { transform: scale(1.25) rotate(8deg); filter: drop-shadow(0 0 8px var(--marigold)) brightness(1.25); } }
+.twinkle .icon { animation: twinkle 900ms ease-in-out 520ms 1; }
 .lesson > .written-label { justify-self: center; }
 .field .choice-check { display: flex; margin: 0; padding: 8px 14px; border-radius: var(--radius); }
 .choice-check input { flex: none; }

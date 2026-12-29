@@ -214,29 +214,29 @@ This is off until the grandparent turns it on, with **Add my voice**.
   the computer voice.
 - **Heard first.** The grandparent listens to the whole story before it can be sent,
   and can switch to the computer voice instead.
-- **Always labelled**, on the gift, the title and every Listen button.
+- **Always labelled**, on the gift, the title and every page.
 - **Easy to undo.** **Family** has "Delete my voice sample". Stories already sent are
   deleted after 7 days, or at once with **Stop sharing**.
 
-### A sent story plays by itself
-The child taps **Open** once. Each page is read aloud and then turned, and the five words are
-said. A question waits, because only the child can answer it, and after the answer the story
-goes on to the stars. A touch on the page or **Pause** stops it, and **Play** goes on from the
-same place. **Next** and **Back** still work. It also pauses when the child leaves the app, and
-it never goes on to another story.
+### The whole story with one tap
+Every story has one big **Play whole story** button on its first page: the sample, a sent story, a
+story the app wrote and a story the child made. Each page is read aloud and then turned. A story somebody
+sent starts with the tap on **Open**.
+
+- **Pause** and **Play** are one button, with the page that is playing beside it. **Next** and **Back** go on
+  reading from the new page. A touch on the page pauses it too.
+- After the last page it stops and offers **Now see the new words**. It never starts another story.
+- Only the next page's sound is fetched ahead. If a page has no sound, **Tap to try again** keeps the place.
+- It pauses when the phone is locked or the child leaves the app, and waits for a tap. While it plays, the
+  screen stays on if the browser allows it.
+- **A grandparent's own recording** is played once, from start to end. The app does not know which words
+  belong to which page, so the pages only share out its time, and the screen says: "Nani's own voice. It
+  may not match each page."
 
 Soft music plays underneath. It is a small lullaby made for this app from plain notes, so nothing
 is downloaded. A test keeps it at least 20 decibels below the sample's voice. It rests with
 **Pause**, at each question and before the microphone opens, and **Soft music** on the first
-page turns it off for good on that phone. Story videos use it too.
-
-With a grandparent's own recording, the pages turn while they speak. The app does not know
-which words belong to which page, so each page gets a share of the time that fits its length:
-a page can turn a little early or late. If no voice can be had, each page stays long enough to read.
-
-### Listening goes on with Next
-This is for the grandparent's own look at a story, and for a story the child made. After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
-listening** ends that, and so does leaving the story pages. Nothing is read before the first tap.
+page turns it off for good on that phone. Story videos use it too. A grandparent who checks a story hears no music.
 
 ### Short or long, and who reads it
 
@@ -521,7 +521,7 @@ under `unchecked` in `index.json` still need a native speaker's check.
 - `db.js`, `share-routes.js`: private share links
 - `public/`: vanilla JS app (`js/scenes.js` has the storybook pictures,
   drawn as fixed SVG, `js/art.js` the icons, `js/guide.js` the walkthrough,
-  `js/maker.js` the child's story maker, `js/voice.js` the page reader,
+  `js/maker.js` the child's story maker, `js/voice.js` the silence that unlocks sound on iPhones, `js/awake.js` keeps the screen on,
   `js/letter.js` the photo of a letter, `js/voice-copy.js` the voice sample and its consent, `js/play.js` the sparkles and
   soft sounds,
   `js/stage.js` the moving pictures, `js/videos.js` the story videos,

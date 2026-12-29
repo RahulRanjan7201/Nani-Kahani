@@ -294,12 +294,15 @@ async function written(browser, lang, { base, fake }) {
   await snap(A, '24-written-cover', lang);
   await A.getByRole('button', { name: t('Next', 'आगे') }).click();
   const ttsBefore = fake.calls.tts;
-  await A.getByRole('button', { name: t('Listen', 'सुनो'), exact: true }).click();
+  await A.getByRole('button', { name: t('Play', 'चलाओ'), exact: true }).click();
   await A.waitForTimeout(400);
-  if (fake.calls.tts !== ttsBefore + 1) errors.push('Listen did not read the page');
+  if (fake.calls.tts === ttsBefore || fake.calls.tts > ttsBefore + 2) errors.push('Play did not read this page and fetch only the next');
   if (fake.last.tts.speaker !== (lang === 'hi' ? 'priya' : 'ishita')) errors.push(`page read in voice ${fake.last.tts.speaker}`);
   await snap(A, '25-written-page', lang);
+  // Leaving the story ends the voice.
   await A.locator('.lesson-close').click();
+  await A.waitForTimeout(900);
+  if (!await A.locator('.home').count()) errors.push('the story came back after it was closed');
   await A.getByText(t('App story', 'ऐप की कहानी'), { exact: true }).waitFor();
   await snap(A, '26-home-written', lang);
 
@@ -318,7 +321,7 @@ async function written(browser, lang, { base, fake }) {
   await B.getByRole('button', { name: t('Open', 'खोलो') }).click();
   await B.locator('.lesson-cover').waitFor();
   await B.getByRole('button', { name: t('Next', 'आगे') }).click();
-  await B.getByRole('button', { name: t('Listen', 'सुनो'), exact: true }).waitFor();
+  await B.getByRole('button', { name: t('Play', 'चलाओ'), exact: true }).waitFor();
   await A.getByRole('button', { name: t('Delete story', 'कहानी हटाएँ') }).click();
   await A.locator('dialog[open]').getByRole('button', { name: t('Delete', 'हटाएँ'), exact: true }).click();
   await A.getByText(t('Your first story goes here', 'आपकी पहली कहानी यहाँ आएगी')).waitFor();
@@ -359,9 +362,9 @@ async function safety(browser, lang, { base, fake }) {
   await B.getByText(t('Ready-made story · computer voice', 'पहले से लिखी कहानी · कंप्यूटर की आवाज़')).waitFor();
   await B.getByRole('button', { name: t('Open', 'खोलो') }).click();
   await B.getByRole('button', { name: t('Next', 'आगे') }).click();
-  await B.getByRole('button', { name: t('Listen', 'सुनो'), exact: true }).click();
-  await B.getByRole('button', { name: t('Listen', 'सुनो'), exact: true, disabled: false }).waitFor();
-  if (fake.calls.tts !== 1) errors.push('the child could not hear an approved page');
+  await B.getByRole('button', { name: t('Play', 'चलाओ'), exact: true }).click();
+  await B.getByRole('button', { name: t('Play', 'चलाओ'), exact: true, disabled: false }).waitFor();
+  if (!fake.calls.tts) errors.push('the child could not hear an approved page');
   await A.locator('.lesson-close').click();
 
   // A recorded story that fails the check: kept, and made later.
@@ -454,7 +457,7 @@ async function maker(browser, lang, { base, fake }) {
   await next.click();
   await B.locator('.stitching').waitFor();
   await snap(B, '55-maker-wait', lang);
-  await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+  await b('Play whole story', 'पूरी कहानी चलाओ').waitFor();
   fake.state.delay = 0;
   if (!/gentle elephant.*moonlit roof.*festival/.test(fake.last.chat.messages[1].content)) errors.push('the choices did not reach the model');
   const label = B.getByText(t('Made by AI, computer voice', 'AI ने बनाई, कंप्यूटर की आवाज़'));
@@ -464,37 +467,37 @@ async function maker(browser, lang, { base, fake }) {
   // The whole story: pages turn by themselves, one sound ahead at most.
   fake.state.soundMs = 1500;
   const tts = fake.calls.tts;
-  await b('Listen to the whole story', 'पूरी कहानी सुनो').click();
+  await b('Play whole story', 'पूरी कहानी चलाओ').click();
   await b('Pause', 'रुको').waitFor();
   await B.waitForTimeout(500);
   if (fake.calls.tts !== tts + 2) errors.push(`first page asked for ${fake.calls.tts - tts} sounds, not 2`);
   if (fake.last.tts.speaker) errors.push('a child story used an elder voice');
   await b('Pause', 'रुको').click();
-  await b('Play', 'सुनो').waitFor();
+  await b('Play', 'चलाओ').waitFor();
   const step = () => B.locator('.lesson-progress').innerText();
   const at = await step();
   await snap(B, '57-listen-page', lang);
   await B.waitForTimeout(1700);
   if (await step() !== at) errors.push('the page turned while paused');
-  await b('Play', 'सुनो').click();
+  await b('Play', 'चलाओ').click();
   await B.waitForFunction((was) => document.querySelector('.lesson-progress').textContent !== was, at, { timeout: 8000 });
   await label.waitFor();
   await B.waitForFunction(() => /4/.test(document.querySelector('.lesson-progress').textContent.replace(/\D*(\d+).*/s, '$1')), null, { timeout: 9000 });
-  await b('Play', 'सुनो').waitFor({ timeout: 8000 }); // stops by itself on the last page
+  await b('Play', 'चलाओ').waitFor({ timeout: 8000 }); // stops by itself on the last page
   if (fake.calls.tts !== tts + 3) errors.push(`three pages cost ${fake.calls.tts - tts} sounds`);
   // One page at a time: Next reads on after a tap on Play, and only then.
   const reading = () => b('Pause', 'रुको').count();
   await B.locator('.nav-back').click();
   await B.locator('.nav-back').click();
   await B.waitForTimeout(700);
-  if (!await reading()) { await b('Play', 'सुनो').click(); await b('Pause', 'रुको').waitFor(); }
+  if (!await reading()) { await b('Play', 'चलाओ').click(); await b('Pause', 'रुको').waitFor(); }
   await next.click();
   await b('Pause', 'रुको').waitFor({ timeout: 3000 }).catch(() => errors.push('Next does not read the next page'));
   await b('Pause', 'रुको').click();
   await next.click();
   await B.waitForTimeout(700);
   if (await reading()) errors.push('it reads on after Pause');
-  await b('Play', 'सुनो').click();
+  await b('Play', 'चलाओ').click();
   await b('Pause', 'रुको').waitFor();
   const paid = fake.calls.tts;
   await next.click();
@@ -511,7 +514,7 @@ async function maker(browser, lang, { base, fake }) {
   for (let n = 0; n < 2; n++) {
     await b('Make another story', 'एक और कहानी बनाओ').click();
     await b('Surprise me!', 'कोई भी चुनो!').click();
-    await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+    await b('Play whole story', 'पूरी कहानी चलाओ').waitFor();
     await finishLesson(B);
   }
   const chats = fake.calls.chat;
@@ -524,21 +527,21 @@ async function maker(browser, lang, { base, fake }) {
   if (await B.locator('.patch-btn').count() !== 3) errors.push('expected three stories to replay');
   await snap(B, '60-my-stories', lang);
   await B.locator('.patch-btn').first().click();
-  await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+  await b('Play whole story', 'पूरी कहानी चलाओ').waitFor();
   // Play one page, and Next reads the following one too; Pause ends that.
   fake.state.soundMs = 4000;
   const turn = b('Next', 'आगे');
   await turn.click();
   await B.waitForTimeout(700);
   if (await reading()) errors.push('a page is read before the first tap');
-  await b('Play', 'सुनो').click();
+  await b('Play', 'चलाओ').click();
   await b('Pause', 'रुको').waitFor();
   await turn.click();
   await b('Pause', 'रुको').waitFor({ timeout: 5000 });
   await b('Pause', 'रुको').click();
   await turn.click();
   await B.waitForTimeout(700);
-  if (!await b('Play', 'सुनो').count()) errors.push('a made story read on after Pause');
+  if (!await b('Play', 'चलाओ').count()) errors.push('a made story read on after Pause');
   await b('Close', 'बंद करें').click();
   await b('Tell Nani', 'नानी को बताओ').waitFor(); // back where the child came from
   await elder.close();
@@ -611,7 +614,7 @@ async function calling(browser, lang, { base, fake }) {
   // After an AI story the same button says something else.
   await b('Make a story', 'कहानी बनाओ').click();
   await b('Surprise me!', 'कोई भी चुनो!').click();
-  await b('Listen to the whole story', 'पूरी कहानी सुनो').waitFor();
+  await b('Play whole story', 'पूरी कहानी चलाओ').waitFor();
   await finishLesson();
   const tell = B.getByRole('link', { name: t('Tell Dadi this story', 'दादी को यह कहानी सुनाओ') });
   if (await tell.getAttribute('href') !== 'tel:+919876543210') errors.push('no call link after the AI story');
@@ -670,16 +673,19 @@ async function sampleStory(browser, lang, bare) {
   await snap(P, '30-sample-gift', lang);
   await unwrap();
   // Without a real recording, nothing pretends to be Nani.
-  if (await P.locator('.btn-hear').count()) errors.push('"Hear Nani" is offered without a recording');
+  if (await P.getByText(t('Nani’s own voice', 'नानी की अपनी आवाज़'), { exact: false }).count()) errors.push('a computer voice is shown as Nani');
+  await P.getByText(t('Listen · computer voice', 'सुनो · कंप्यूटर की आवाज़')).waitFor();
   if (await played()) errors.push('the sample made a sound without a recording');
   await snap(P, '30-sample-from-home', lang);
   await next();
   const pictures = new Set();
   for (let i = 0; await P.locator('.lesson-page').count(); i++) {
     pictures.add(await P.locator('.big-pic svg').evaluate((s) => s.innerHTML.replace(/s\d+-/g, '')));
-    // One tap on Listen. After that, Next reads on.
-    if (!i) await btn('Listen · computer voice', 'सुनो · कंप्यूटर की आवाज़').click();
-    await btn('Stop listening', 'सुनना रोकें').waitFor({ timeout: 5000 });
+    // One tap on Play. It is held for the pictures, so no page turns meanwhile.
+    await btn('Play', 'चलाओ').click();
+    await btn('Pause', 'रुको').waitFor({ timeout: 5000 });
+    if (!await P.locator('.now-page').filter({ hasText: `${i + 1} / 4` }).count()) errors.push(`page ${i + 1} is not shown as the one that plays`);
+    await btn('Pause', 'रुको').click();
     await snap(P, `30-sample-page-${i + 1}`, lang);
     await next();
   }
@@ -732,9 +738,10 @@ async function sampleStory(browser, lang, bare) {
   await P.goto(bare.base + '/sample');
   await P.locator('.gift').waitFor();
   await unwrap();
-  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  await btn('Pause', 'रुको').waitFor();
   if (await played() !== 1) errors.push('the recording did not play when the gift opened');
-  await btn('Hear Nani', 'नानी को सुनें').waitFor({ timeout: 8000 });
+  await P.getByText(t('Nani’s own voice. It may not match each page.', 'नानी की अपनी आवाज़। हर पन्ने से मेल न भी खाए।')).waitFor();
+  await btn('Now see the new words', 'अब नए शब्द देखो').waitFor({ timeout: 15000 });
 
   await ctx.close();
   return errors;
@@ -798,7 +805,7 @@ async function choosing(browser, lang, { base, fake }) {
   await snap(P, 'a1-long-cover', lang);
   await P.locator('.nav-next').click();
   if (!/8/.test(await P.locator('.lesson h1.sr-only').textContent())) errors.push('a long story does not have 8 pages');
-  await btn('Listen', 'सुनो').first().click();
+  await btn('Play', 'चलाओ').first().click();
   await P.waitForTimeout(500);
   if (fake.last.tts.speaker !== 'kabir') errors.push(`the page was read by ${fake.last.tts.speaker}`);
   await snap(P, 'a2-long-page', lang);
@@ -807,7 +814,7 @@ async function choosing(browser, lang, { base, fake }) {
   await own.selectOption('kavya');
   await P.waitForTimeout(200);
   await P.locator('.nav-next').click();
-  await btn('Listen', 'सुनो').first().click();
+  await btn('Play', 'चलाओ').first().click();
   await P.waitForTimeout(500);
   if (fake.last.tts.speaker !== 'kavya') errors.push(`after a change the page was read by ${fake.last.tts.speaker}`);
   // Kept for the next story, and with this one.
@@ -1092,9 +1099,9 @@ async function languages(browser, lang, { base, fake }) {
   await btn('Write the story', 'कहानी लिखें').click();
   await P.locator('.lesson-cover').waitFor();
   await next();
-  await btn('Listen', 'सुनो').click();
+  await btn('Play', 'चलाओ').click();
   await P.getByText(t('There is no Maithili voice yet.', 'मैथिली की आवाज़ अभी नहीं है।'), { exact: false }).waitFor();
-  await btn('Listen', 'सुनो').and(P.locator(':enabled')).waitFor();
+  await btn('Play', 'चलाओ').and(P.locator(':enabled')).waitFor();
   if (fake.last.tts?.language_code !== 'hi-IN') errors.push('the Maithili story was not read in Hindi');
   await snap(P, '95-maithili-page', lang);
   await P.locator('.lesson-close').click();
@@ -1197,9 +1204,11 @@ async function copying(browser, lang, { base, fake }) {
   const tts = fake.calls.tts;
   for (let i = 0; i < 3; i++) {
     await child.next();
-    if (!i) await child.btn('Listen · AI copy of Nani’s voice', 'सुनो · नानी की आवाज़ की AI नकल').click();
-    await child.btn('Stop listening', 'सुनना रोकें').waitFor();
-    if (!i) { await child.btn('Listen · AI copy of Nani’s voice', 'सुनो · नानी की आवाज़ की AI नकल').waitFor(); await snap(B, '67-voice-page', lang); }
+    await child.btn('Play', 'चलाओ').click();
+    await child.btn('Pause', 'रुको').waitFor();
+    await child.btn('Pause', 'रुको').click();
+    if (!await B.locator('.lesson-page').getByText(label).count()) errors.push('a page does not say that it is an AI copy');
+    if (!i) await snap(B, '67-voice-page', lang);
   }
   if (fake.calls.clone !== 3 || fake.calls.tts !== tts) errors.push('the child page made new sound');
   await child.ctx.close();
@@ -1254,7 +1263,7 @@ async function whole(browser, lang, { base, fake }) {
   await B.goto(link);
   await b('Open', 'खोलो').click();
   await B.locator('.lesson-cover').waitFor();
-  await B.locator('.btn-hear').waitFor();
+  await B.locator('.btn-whole').waitFor();
   while (!(await B.locator('.lesson-finish').count())) {
     if (await B.locator('.lesson-question').count()) await B.locator('.answer').nth(Number((await B.locator('.lesson-question .eyebrow').innerText()).match(/\d/)[0]) - 1).click();
     await B.locator('.nav-next').click();
@@ -1272,7 +1281,7 @@ async function whole(browser, lang, { base, fake }) {
   // The child makes a story from pictures and hears it.
   await b('Make a story', 'कहानी बनाओ').click();
   for (const id of ['elephant', 'moonlit_roof', 'festival']) { await B.locator(`[data-id="${id}"]`).click(); await B.locator('.nav-next').click(); }
-  await b('Listen to the whole story', 'पूरी कहानी सुनो').click();
+  await b('Play whole story', 'पूरी कहानी चलाओ').click();
   await b('Pause', 'रुको').waitFor();
   if (!fake.calls.tts) errors.push('the child story made no sound');
   // Nani sees the result on her quilt.
@@ -1341,11 +1350,11 @@ async function delight(browser, lang, { base }) {
   await next();
   if (await P.locator('.sparkles').count()) errors.push('sparkles with reduced motion');
   await P.evaluate(() => { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; });
-  await P.getByRole('button', { name: /^(Listen|सुनो)/ }).click();
-  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  await btn('Play', 'चलाओ').click();
+  await btn('Pause', 'रुको').waitFor();
   n = await notes();
   await next();
-  if (await btn('Stop listening', 'सुनना रोकें').count() && await notes() !== n) errors.push('a sound played over a voice');
+  if (await btn('Pause', 'रुको').count() && await notes() !== n) errors.push('a sound played over a voice');
   await ctx.close();
   return errors;
 }
@@ -1404,33 +1413,35 @@ async function alive(browser, lang, { base, fake }) {
   if (second.move !== 'parrot' || second.sound !== 'drum' || second.air !== 'leaves' || second.camera !== 'closer') errors.push(`a wrong choice got through: ${JSON.stringify(second)}`);
   // While a voice reads, it moves but makes no sound of its own.
   await P.evaluate(() => { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; });
-  await P.locator('.btn-read').click();
-  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  await btn('Play', 'चलाओ').click();
+  await btn('Pause', 'रुको').waitFor();
+  await P.waitForTimeout(400);
   const m = await notes();
-  await stage.click();
-  if (await notes() !== m) errors.push('a picture sound over a voice');
   if (!await isLive()) errors.push('the picture rests while a voice reads');
+  await stage.click(); // a touch pauses it, without a sound
+  if (await notes() !== m) errors.push('a picture sound over a voice');
+  await btn('Play', 'चलाओ').click();
   // Next reads on by itself, one new sound for the page, and no chime on top.
   const said = fake.calls.tts;
   await next();
-  await btn('Stop listening', 'सुनना रोकें').waitFor({ timeout: 5000 });
-  if (fake.calls.tts !== said + 1) errors.push(`Next made ${fake.calls.tts - said} sounds, not 1`);
+  await btn('Pause', 'रुको').waitFor({ timeout: 5000 });
+  if (fake.calls.tts > said + 1) errors.push(`Next made ${fake.calls.tts - said} sounds, not 1`);
   if (await notes() !== m) errors.push('a page sound over the reading');
   // After Stop, turning the page stays quiet.
-  await btn('Stop listening', 'सुनना रोकें').click();
+  await btn('Pause', 'रुको').click();
   await P.locator('.nav-back').click();
   await P.waitForTimeout(900);
-  if (await btn('Stop listening', 'सुनना रोकें').count()) errors.push('it read on after Stop');
+  if (await btn('Pause', 'रुको').count()) errors.push('it read on after Pause');
   // Leaving the story pages ends it as well.
-  await P.locator('.btn-read').click();
-  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  await btn('Play', 'चलाओ').click();
+  await btn('Pause', 'रुको').waitFor();
   await next();
-  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  await btn('Pause', 'रुको').waitFor();
   await next();
   await P.locator('.lesson-word').waitFor();
   await P.locator('.nav-back').click();
   await P.waitForTimeout(900);
-  if (await btn('Stop listening', 'सुनना रोकें').count()) errors.push('it read on after leaving the story');
+  if (await btn('Pause', 'रुको').count()) errors.push('it read on after leaving the story');
   await P.locator('.nav-back').click();
   // Less movement: a still picture, without visitors.
   await P.emulateMedia({ reducedMotion: 'reduce' });
@@ -1463,9 +1474,13 @@ async function playsItself(browser, lang, { base, fake }) {
     const seen = [];
     await P.exposeFunction('sawScreen', (x) => seen.push([Date.now(), x]));
     await P.addInitScript(() => {
-      window.playing = 0;
       const play = HTMLMediaElement.prototype.play;
-      HTMLMediaElement.prototype.play = function () { window.plays = (window.plays || 0) + 1; return play.call(this); };
+      const voices = new Set();
+      HTMLMediaElement.prototype.play = function () { window.plays = (window.plays || 0) + 1; voices.add(this); return play.call(this); };
+      window.sounding = () => [...voices].filter((v) => !v.paused).length;
+      // A pretend phone screen: how many times it is kept on just now.
+      window.lit = 0;
+      Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.lit += 1; return { release: async () => { window.lit -= 1; } }; } } });
       let last = '';
       new MutationObserver(() => {
         const l = document.querySelector('.lesson');
@@ -1473,9 +1488,9 @@ async function playsItself(browser, lang, { base, fake }) {
         if (now && now !== last) { last = now; window.sawScreen(now.split(' ')[0]); }
       }).observe(document, { childList: true, subtree: true });
     });
-    const play = P.locator('.nav-auto');
+    const play = P.locator('.btn-whole, .nav-auto');
     const is = (en, hi) => play.filter({ hasText: t(en, hi) });
-    return { ...one, seen, play, playing: is('Pause', 'रुको'), paused: is('Play', 'सुनो') };
+    return { ...one, seen, play, playing: is('Pause', 'रुको'), paused: is('Play', 'चलाओ') };
   };
   const answer = async (P) => {
     for (let i = 0; i < 3; i++) {
@@ -1484,6 +1499,7 @@ async function playsItself(browser, lang, { base, fake }) {
       await P.locator('.question').filter({ hasText: q.q }).waitFor({ timeout: 8000 });
       if (await P.locator('.nav-auto').count()) errors.push('Pause is shown on a question');
       await P.locator('.answer').nth(q.answer).click();
+      if (await P.locator('.star.twinkle').count() !== 1) errors.push('not one star twinkles for a right answer');
     }
     await P.locator('.lesson-finish').waitFor({ timeout: 8000 });
   };
@@ -1497,6 +1513,7 @@ async function playsItself(browser, lang, { base, fake }) {
   await a.playing.waitFor();
   if (!await music(a.P)) errors.push('no music with the story');
   await snap(a.P, '89-auto-cover', lang);
+  if (await a.P.evaluate(() => window.lit) !== 1) errors.push('the screen may go dark while the story plays');
   await a.P.locator('.lesson-page').waitFor({ timeout: 8000 });
   // A touch on the picture pauses it, and nothing moves on. Play goes on.
   await a.P.locator('.stage').click();
@@ -1505,10 +1522,28 @@ async function playsItself(browser, lang, { base, fake }) {
   await a.P.waitForTimeout(2500);
   if (a.seen.length !== n) errors.push('a paused story turned its page');
   if (await music(a.P)) errors.push('music goes on after Pause');
+  if (await a.P.evaluate(() => window.lit || window.sounding())) errors.push('Pause leaves the screen on, or a voice');
   await snap(a.P, '89-auto-paused', lang);
   await a.play.click();
   await a.playing.waitFor();
-  await a.P.locator('.lesson-word').waitFor({ timeout: 15000 });
+  // A locked phone: it waits, and Play goes on from the same page.
+  const lock = (hidden) => a.P.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+  await lock(true);
+  await a.paused.waitFor();
+  if (await a.P.evaluate(() => window.lit || window.sounding())) errors.push('a locked phone goes on playing');
+  await lock(false);
+  const place = a.seen.length;
+  await a.P.waitForTimeout(1500);
+  if (a.seen.length !== place || !await a.paused.count()) errors.push('it started again without a tap');
+  await a.play.click();
+  // The story ends with its last page. The words wait for a tap.
+  const words = a.btn('Now see the new words', 'अब नए शब्द देखो');
+  await words.waitFor({ timeout: 15000 });
+  await a.P.waitForTimeout(1500);
+  if (!await a.P.locator('.lesson-page').count() || await a.P.evaluate(() => window.lit)) errors.push('it went on after the last page');
+  await snap(a.P, '89-auto-end', lang);
+  await words.click();
+  await a.P.locator('.lesson-word').waitFor({ timeout: 5000 });
   await snap(a.P, '89-auto-word', lang);
   await a.play.click(); // the button pauses too
   await a.paused.waitFor();
@@ -1541,12 +1576,13 @@ async function playsItself(browser, lang, { base, fake }) {
   await b.playing.waitFor();
   await b.P.locator('.stage').click(); // on the cover
   const stopped = Date.now();
-  await b.play.filter({ hasText: b.t('Hear Nani', 'नानी को सुनें') }).waitFor();
+  await b.paused.waitFor();
+  await b.P.getByText(b.t('Nani’s own voice. It may not match each page.', 'नानी की अपनी आवाज़। हर पन्ने से मेल न भी खाए।')).waitFor();
   await snap(b.P, '89-auto-nani', lang);
   await b.P.waitForTimeout(1500);
   const still = Date.now();
   await b.play.click();
-  await b.P.locator('.lesson-word').waitFor({ timeout: 25000 });
+  await b.P.locator('.btn-to-words').waitFor({ timeout: 25000 });
   const took = Date.now() - still + stopped - from;
   const turns = b.seen.filter((x) => x[1] === 'page').length;
   if (turns !== 3) errors.push(`the recording turned ${turns} pages`);
@@ -1554,16 +1590,38 @@ async function playsItself(browser, lang, { base, fake }) {
   errors.push(...b.errors);
   await b.ctx.close();
 
-  // No voice (the day's limit, or no internet): it still goes on by itself.
+  // No voice (the day's limit, or no internet): it says so, keeps the place,
+  // and a tap tries that page again.
   const c = await kid();
   await c.P.route('**/api/speak', (r) => r.fulfill({ status: 429, json: { error: 'daily_limit' } }));
   await c.P.goto(await share(null));
   await c.P.locator('.btn-open').click();
   await c.P.locator('input[name="music"]').uncheck(); // off stays off
   if (await music(c.P)) errors.push('music after it was turned off');
-  await c.P.locator('.lesson-page').waitFor({ timeout: 15000 });
+  const retry = c.btn('Tap to try again', 'फिर से कोशिश के लिए छुओ');
+  await retry.waitFor({ timeout: 15000 });
   if (await music(c.P)) errors.push('music came back');
-  await c.P.locator('.lesson-word').waitFor({ timeout: 40000 });
+  const stays = c.seen.length;
+  await snap(c.P, '89-auto-failed', lang);
+  await c.P.waitForTimeout(1500);
+  if (c.seen.length !== stays || !/1 \/ 3/.test(await c.P.locator('.now-page').innerText())) errors.push('a failed page lost its place');
+  await retry.click();
+  await retry.waitFor(); // still no voice
+  await c.P.unroute('**/api/speak');
+  await retry.click();
+  await c.playing.waitFor();
+  if (await retry.count()) errors.push('"Try again" stays while it plays');
+  // Back while it plays: it goes on from there.
+  await c.P.locator('.now-page').filter({ hasText: '2 / 3' }).waitFor({ timeout: 8000 });
+  await c.P.locator('.nav-back').click();
+  await c.playing.waitFor();
+  await c.P.locator('.now-page').filter({ hasText: '3 / 3' }).waitFor({ timeout: 8000 });
+  // Sound that arrives broken is the same trouble.
+  await c.P.locator('.btn-to-words').waitFor({ timeout: 8000 });
+  await c.P.reload();
+  await c.P.route('**/api/speak', (r) => r.fulfill({ json: { audio: 'AAAA' } }));
+  await c.P.locator('.btn-open').click();
+  await retry.waitFor({ timeout: 15000 });
   errors.push(...c.errors);
   await c.ctx.close();
 
@@ -1576,6 +1634,7 @@ async function playsItself(browser, lang, { base, fake }) {
   await snap(d.P, '89-auto-sample', lang);
   await d.P.locator('.nav-next').click(); // Next still works, and it reads on
   await d.playing.waitFor();
+  await d.P.locator('.btn-to-words').click({ timeout: 60000 });
   await d.P.locator('.lesson-question').waitFor({ timeout: 60000 });
   errors.push(...d.errors);
   // Measured on the real voices of the sample: 20 decibels below is quiet
@@ -1730,7 +1789,7 @@ async function videos(browser, lang, { base }) {
   if (await P.evaluate(() => window.plays) || await pause.count()) errors.push('a video played before the first tap');
   await btn('Back', 'पीछे').click();
   await arrive(0);
-  await btn('Play', 'सुनो').click();
+  await btn('Play', 'चलाओ').click();
   await pause.waitFor();
   await P.locator('.clip .said').first().waitFor({ timeout: 8000 });
   await snap(P, '89-video-play', lang);
@@ -1740,7 +1799,7 @@ async function videos(browser, lang, { base }) {
   const held = await said();
   await P.waitForTimeout(700);
   if (await said() !== held) errors.push('the words go on after Pause');
-  await btn('Play', 'सुनो').click();
+  await btn('Play', 'चलाओ').click();
   await pause.waitFor();
   // A real swipe goes to one video only, and that one plays.
   await P.locator('.reel').hover();
@@ -2025,7 +2084,7 @@ async function small(browser, lang, { base }) {
     const L = LONG[l];
     if (L) {
       await P.route('**/i18n/index.json', (r) => r.fulfill({ json: { menus: ['en', l], unchecked: [l] } }));
-      await P.route(`**/i18n/${l}.json`, (r) => r.fulfill({ json: { 'lesson.next': L.next, 'lesson.back': L.back, 'sample.listen': L.listen, 'sample.skip': L.skip, 'parts.story': L.part, 'parts.words': L.part, 'parts.quiz': L.part, 'parts.stars': L.part, 'nav.quilt': L.part, 'nav.tell': L.next, 'nav.family': L.part } }));
+      await P.route(`**/i18n/${l}.json`, (r) => r.fulfill({ json: { 'lesson.next': L.next, 'lesson.back': L.back, 'sample.listen': L.listen, 'listen.play': L.next, 'listen.pause': L.next, 'listen.whole': L.listen, 'sample.skip': L.skip, 'parts.story': L.part, 'parts.words': L.part, 'parts.quiz': L.part, 'parts.stars': L.part, 'nav.quilt': L.part, 'nav.tell': L.next, 'nav.family': L.part } }));
       await P.route('**/sample.json', async (r) => {
         const s = await (await r.fetch()).json();
         s.storyLang = `${l}-IN`;
@@ -2045,7 +2104,7 @@ async function small(browser, lang, { base }) {
         const label = `small ${name} ${l} ${width}x${height} ${size}%`;
         const bad = await P.evaluate(() => {
           const nav = document.querySelector('.lesson-nav').getBoundingClientRect();
-          const over = [...document.querySelectorAll('.big-pic, .story-text, .btn-read, .answer, .word-patch, .btn-word')].filter((e) => e.getBoundingClientRect().bottom > nav.top + 1).map((e) => e.className);
+          const over = [...document.querySelectorAll('.big-pic, .story-text, .voice-source, .answer, .word-patch, .btn-word')].filter((e) => e.getBoundingClientRect().bottom > nav.top + 1).map((e) => e.className);
           const pic = document.querySelector('.big-pic svg')?.getBoundingClientRect();
           const broken = [...document.querySelectorAll('.break-word')].filter((e) => e.offsetWidth).map((e) => e.textContent);
           return { broken, over, more: document.querySelector('.lesson-nav').classList.contains('more'), squashed: pic && (Math.abs(pic.width - pic.height) > 2 || pic.height < 110) };

@@ -12,8 +12,8 @@ const TOURS = {
   record: [['.ideas', 'ideas'], ['.rec-btn', 'record'], ['.btn-write', 'write']],
   write: [['.idea-choices', 'pickIdea'], ['#w-own', 'ownIdea'], ['.write .btn-main', 'writeGo']],
   family: [['.elder-set', 'elder'], ['#f-name', 'name'], ['#f-lang', 'childLang'], ['.family .btn-main', 'save']],
-  lesson: [['.sections', 'sections'], ['.btn-send', 'send'], ['.btn-hear', 'hear'], ['.btn-read', 'read'], ['.nav-next', 'next']],
-  'child-lesson': [['.btn-whole', 'cWhole'], ['.btn-play, .btn-read, .btn-word', 'cHear'], ['.answers', 'cAnswer'], ['.sections', 'cSections'], ['.nav-next', 'cNext']],
+  lesson: [['.sections', 'sections'], ['.btn-send', 'send'], ['.btn-whole', 'cWhole'], ['.nav-next', 'next']],
+  'child-lesson': [['.btn-whole', 'cWhole'], ['.nav-auto, .btn-word', 'cHear'], ['.answers', 'cAnswer'], ['.sections', 'cSections'], ['.nav-next', 'cNext']],
   maker: [['.picks .pick', 'cPick'], ['.pick-wide', 'cSurprise'], ['.nav-next:not(:disabled)', 'cNext']],
 };
 // Only these start by themselves. A child's page never does: a voice may be

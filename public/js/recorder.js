@@ -112,25 +112,33 @@ export function pieceLengths(pieces) {
 
 // Plays the recording pieces one after another.
 // `audio` can be one element a tap has already allowed to play (iPhones).
-// `onDone` runs only when the last piece was heard to its end.
-export function playPieces(pieces, { onEnd, onDone, audio = new Audio() } = {}) {
+// `onDone` runs only when the last piece was heard to its end, `onFail` when
+// the last piece could not be played.
+export function playPieces(pieces, { onEnd, onDone, onFail, audio = new Audio() } = {}) {
   const urls = pieces.map((p) => URL.createObjectURL(p.blob));
   let i = 0;
   let stopped = false;
   let ended = false;
   let held = false; // paused, to go on from the same place
   const end = () => { if (ended) return; ended = true; urls.forEach((u) => URL.revokeObjectURL(u)); onEnd && onEnd(); };
-  audio.onended = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else { end(); if (!stopped && onDone) onDone(); } };
-  audio.onerror = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else end(); };
+  audio.onended = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else { out.done = !stopped; end(); if (!stopped && onDone) onDone(); } };
+  audio.onerror = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else { const late = ended; end(); if (!stopped && !late && onFail) onFail(); } };
   if (!urls.length) { end(); return { stop() {}, pause() {}, resume() {}, at: () => ({ i: 0, time: 0 }), promise: Promise.resolve(false) }; }
   audio.src = urls[0];
-  // False if the phone did not let it play.
-  const promise = audio.play().then(() => true, () => { if (held) return true; end(); return false; });
-  return {
+  const out = {
     stop() { stopped = true; audio.pause(); end(); },
     pause() { held = true; audio.pause(); },
     resume() { held = false; return audio.play().catch(end); },
     at: () => ({ i, time: audio.currentTime }),
-    promise,
+    done: false, // heard to the end
+    blocked: false, // the phone wants a tap first
   };
+  out.promise = audio.play().then(() => true, (err) => {
+    if (held) return true;
+    out.blocked = err?.name === 'NotAllowedError';
+    // Sound that cannot be played is told by `onerror`, a moment later.
+    if (err?.name !== 'NotSupportedError') end();
+    return false;
+  });
+  return out;
 }
