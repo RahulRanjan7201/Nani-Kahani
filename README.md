@@ -1,5 +1,7 @@
 # Nani-Kahani
 
+![A chat where a child only says hello to Nani, then the words "Give them a story to talk about", beside a story page and the Call Nani card from the app](docs/x-post.png)
+
 **A grandparent tells a story in their own language. The child hears it, learns from it, and calls them back.**
 
 - **Live:** https://nani-kahani.onrender.com
