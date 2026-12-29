@@ -3,14 +3,14 @@ import { t, setLang, getLang, loadMenus, guessLang, menus, isUnchecked, storyCod
 import { el, button, announce, hideToast, openDialog, confirmDialog, reducedMotion } from './ui.js';
 import * as store from './store.js';
 import * as api from './api.js';
-import { canRecord, startRecording, playPieces, createEar } from './recorder.js';
+import { canRecord, startRecording, playPieces, pieceLengths, createEar } from './recorder.js';
 import { whichAnswer } from './heard.js';
 import { createReader, silence } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
 import { createLetter } from './letter.js';
 import { showReel } from './videos.js';
-import { chime, sparkle, placeSound, hush, confetti } from './play.js';
+import { chime, sparkle, placeSound, hush, confetti, music } from './play.js';
 import { createStage, lively } from './stage.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
@@ -32,7 +32,7 @@ function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio
   document.querySelectorAll('[data-nav]').forEach((a) => {
     if (a.dataset.nav === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  if (!keepAudio) stopAudio();
+  if (!keepAudio) { stopAudio(); music.rest(); }
   hideToast();
   document.querySelector('.topbar .lesson-close')?.remove();
   main.replaceChildren();
@@ -176,12 +176,15 @@ function errorLine(code) {
 
 // ---------- audio ----------
 
+// Soft music while a story plays, if the family wants it.
+const playMusic = (yes) => { if (yes && state.settings.music !== false) music.play(); else music.rest(); };
+
 let player = null;
 const audioSubs = new Set();
 const notifyAudio = () => audioSubs.forEach((f) => f());
-function playAudio(pieces, kind, audio) {
+function playAudio(pieces, kind, audio, onDone) {
   stopAudio();
-  const p = playPieces(pieces, { audio, onEnd: () => { if (player === p) { player = null; notifyAudio(); } } });
+  const p = playPieces(pieces, { audio, onDone, onEnd: () => { if (player === p) { player = null; notifyAudio(); } } });
   p.kind = kind;
   player = p;
   hush();
@@ -733,13 +736,132 @@ function openLesson(story, mode, opts = {}) {
   // until they tap Stop or leave the story pages. One element plays them all:
   // an iPhone lets it go on because a tap started it.
   const pageSounds = new Map();
-  const voiceEl = new Audio();
+  const voiceEl = opts.voiceEl || new Audio();
   let narrating = false;
   let carriedOn = false;
   let readPage = null;
   const ls = { at: opts.at || 0, heard: new Set(), answers: L.questions.map(() => ({ tries: 0, done: false, right: false })), told: false, fresh: opts.fresh };
   const elder = () => elderName(story.elder);
   const right = () => ls.answers.filter((a) => a.right).length;
+
+  // ---- a story somebody sent plays by itself ----
+  // One tap on Open starts it: each page is read, then turned, then the words
+  // are said. It waits at each question, because only the child can answer,
+  // and goes on after the answer. A touch or Pause stops it; Play goes on from
+  // the same place. Nothing goes on to another story.
+  const auto = { able: (mode === 'child' || mode === 'sample') && state.settings.autoplay !== false, on: false, timer: 0, turn: -1, lengths: null, told: false };
+  auto.on = auto.able;
+  const canPlay = () => ['cover', 'page', 'word'].includes(steps[ls.at].type);
+  const readMs = (text) => Math.max(4000, [...text].length * 110); // time to read it without a voice
+  let paintAuto = () => {};
+  const wordSounds = new Map();
+  if (auto.able && story.recording?.length) pieceLengths(story.recording).then((l) => { auto.lengths = l; }, () => {});
+
+  function autoButton() {
+    const b = button('', { kind: 'main', iconName: 'play', cls: 'nav-auto', onclick: () => (auto.on ? autoPause() : autoPlay()) });
+    paintAuto = () => {
+      const nani = steps[ls.at].type === 'cover' && story.recording?.length;
+      b.querySelector('.btn-label').textContent = t(auto.on ? 'listen.pause' : nani ? 'lesson.listen' : 'listen.play', { elder: elder() });
+      b.replaceChild(icon(auto.on ? 'pause' : 'play'), b.querySelector('.icon'));
+    };
+    paintAuto();
+    return b;
+  }
+  function autoPause() {
+    if (!auto.on) return;
+    auto.on = false;
+    clearTimeout(auto.timer);
+    playMusic(false);
+    if (player?.pause) { player.pause(); player.held = true; }
+    paintAuto();
+    notifyAudio();
+  }
+  function autoPlay() {
+    auto.on = true;
+    // This tap also lets an iPhone play the pages that follow.
+    if (!voiceEl.src) { voiceEl.src = URL.createObjectURL(silence()); voiceEl.play().catch(() => {}); }
+    if (player?.held && (player.kind === 'story' || player.kind === autoKind())) { player.held = false; player.resume(); }
+    paintAuto();
+    notifyAudio();
+    autoStep();
+  }
+  const autoKind = () => { const s = steps[ls.at]; return `${s.type}-${s.i}`; };
+  // Goes on after `ms`, unless the child has paused, turned the page or left.
+  function autoNext(ms, then = () => go(1)) {
+    const { at } = ls;
+    const { body: here } = auto;
+    clearTimeout(auto.timer);
+    auto.timer = setTimeout(() => {
+      if (!auto.on || ls.at !== at || !here.isConnected) return;
+      if (document.hidden || document.querySelector('dialog[open]')) return autoPause();
+      then();
+    }, ms);
+  }
+  async function autoStep() {
+    if (auto.able) playMusic(auto.on && canPlay());
+    if (!auto.on) return;
+    const { at } = ls;
+    const s = steps[at];
+    const { body: here } = auto;
+    const still = () => auto.on && ls.at === at && here.isConnected;
+    clearTimeout(auto.timer);
+    if (s.type === 'cover' && story.recording?.length && player?.kind !== 'story') {
+      auto.turn = -1;
+      playAudio(story.recording, 'story', voiceEl).promise.then((ok) => { if (!ok && still()) autoPause(); });
+    }
+    if (player?.kind === 'story' && canPlay()) return follow();
+    if (s.type === 'cover') return autoNext(3500);
+    if (s.type !== 'page' && s.type !== 'word') return;
+    if (player?.kind === autoKind()) return; // already being read
+    const text = s.type === 'page' ? L.pages[s.i].text : L.words[s.i].word;
+    const rest = s.type === 'page' ? 700 : 1100;
+    // A page of a real recording has no voice of its own: time to read it.
+    if (s.type === 'page' && !story.written && !L.pages[s.i].audio) return autoNext(readMs(text));
+    try {
+      const blob = await (s.type === 'page' ? pageSound(s.i) : wordSound(s.i));
+      if (!still()) return;
+      const p = playAudio([{ blob }], autoKind(), voiceEl, () => { if (still()) autoNext(rest); });
+      if (s.type === 'word') ls.heard.add(s.i);
+      if (!await p.promise) { if (still()) autoPause(); return; } // the phone wants a tap first
+      // The next one is fetched while this one is heard, so there is no gap.
+      const n = steps[at + 1];
+      if (n.type === 'page') pageSound(n.i).catch(() => {});
+      if (n.type === 'word') wordSound(n.i).catch(() => {});
+    } catch (err) {
+      if (!still()) return;
+      // No voice just now: say so once, and go on with time to read.
+      if (!auto.told) { auto.told = true; announce(errorLine(err.code)); }
+      autoNext(readMs(text));
+    }
+  }
+  // While the real recording plays, the pages turn with it. The app does not
+  // know which words belong to which page, so each page gets a share of the
+  // time that fits its length. A page is never turned back.
+  function follow() {
+    if (player?.kind !== 'story') { // it has just ended
+      const s = steps[ls.at];
+      return s.type === 'cover' || (s.type === 'page' && s.i === auto.turn) ? autoNext(900) : autoStep();
+    }
+    const { i, time } = player.at();
+    const long = auto.lengths || story.recording.map(() => 25);
+    const all = long.reduce((a, b) => a + b, 0);
+    const now = long.slice(0, i).reduce((a, b) => a + b, 0) + time;
+    const sizes = L.pages.map((p) => [...p.text].length);
+    const letters = sizes.reduce((a, b) => a + b, 0);
+    let share = 0;
+    let want = 0;
+    sizes.forEach((n, k) => { if (now >= share * all) want = k; share += n / letters; });
+    if (now < 3) want = -1; // the cover is seen first
+    if (want !== auto.turn) {
+      auto.turn = want;
+      if (want + 1 > ls.at) return go(want + 1 - ls.at);
+    }
+    autoNext(250, follow);
+  }
+  if (auto.able) {
+    const away = () => { if (!auto.body?.isConnected) return document.removeEventListener('visibilitychange', away); if (document.hidden) autoPause(); };
+    document.addEventListener('visibilitychange', away);
+  }
 
   // A story the child made is read aloud page by page (see voice.js).
   let paintPlay = () => {};
@@ -749,7 +871,7 @@ function openLesson(story, mode, opts = {}) {
     load: async (i) => api.base64ToBlob((await api.speak(aloud.page(i), heardLang, undefined, story.passes?.pages[i])).audio, 'audio/wav'),
     turn: (i) => { ls.at = i + 1; render(); main.querySelector('.btn-play')?.focus({ preventScroll: true }); },
     claim: () => { if (player !== handle) { stopAudio(); player = handle; } hush(); },
-    changed: () => { paintPlay(); notifyAudio(); },
+    changed: () => { paintPlay(); notifyAudio(); playMusic(['loading', 'playing'].includes(reader.state.status)); },
     failed: (err) => announce(errorLine(err.code)),
   });
 
@@ -770,7 +892,7 @@ function openLesson(story, mode, opts = {}) {
 
   // The picture of a page moves by itself for a moment, after a tap, and while
   // a voice reads. Its sound comes only from a tap, and never over a voice.
-  const speaking = () => Boolean(player && (player !== handle || reader.state.status === 'playing'));
+  const speaking = () => Boolean(player && !player.held && (player !== handle || reader.state.status === 'playing'));
   let paintStage = () => {};
   const onVoice = () => { if (paintStage() === false) audioSubs.delete(onVoice); };
   function stage(name, play) {
@@ -794,15 +916,25 @@ function openLesson(story, mode, opts = {}) {
       sections());
     const body = el('div', { class: 'lesson-body' });
     wrap.append(top, body);
+    auto.body = body;
+    // A touch on the page pauses it. Real buttons and boxes keep their job.
+    if (auto.able) body.addEventListener('click', (e) => {
+      if (!auto.on || !canPlay() || e.target.closest('button:not(.stage), a, input, label')) return;
+      e.stopPropagation();
+      autoPause();
+    }, true);
     if (mode === 'made') top.after(madeLabel());
     const nav = el('div', { class: 'lesson-nav' });
     const back = button(t('lesson.back'), { kind: 'soft', iconName: 'back', cls: 'nav-back', onclick: () => go(-1) });
-    const next = button(t('lesson.next'), { kind: 'main', iconName: 'next', cls: 'nav-next', onclick: () => go(1) });
+    const next = button(t('lesson.next'), { kind: auto.able && canPlay() ? 'soft' : 'main', iconName: 'next', cls: 'nav-next', onclick: () => go(1) });
     if (ls.at === 0) back.hidden = true;
     if (step.type === 'finish') next.hidden = true;
     nav.append(back);
     // Whoever only wants a look at the sample can leave the words or the quiz.
-    if (mode === 'sample' && (step.type === 'word' || step.type === 'question')) {
+    if (auto.able && canPlay()) {
+      nav.classList.add('reel-nav');
+      nav.append(autoButton());
+    } else if (mode === 'sample' && (step.type === 'word' || step.type === 'question')) {
       const to = steps.findIndex((s, i) => i > ls.at && s.type !== step.type);
       nav.append(button(t('sample.skip'), { kind: 'quiet', cls: 'nav-skip', 'aria-label': t(step.type === 'word' ? 'sample.skipWords' : 'sample.skipQuiz'), onclick: () => go(to - ls.at) }));
     }
@@ -815,11 +947,12 @@ function openLesson(story, mode, opts = {}) {
     if (step.type === 'finish') finish(body);
 
     // A small nudge for a child who has just opened the story.
-    if (step.type === 'cover' && mode !== 'grand' && mode !== 'made') next.classList.add('nudge');
+    if (step.type === 'cover' && mode !== 'grand' && mode !== 'made' && !auto.on) next.classList.add('nudge');
 
     root.append(wrap, nav);
     focusHeading();
     if (mode === 'grand') autoTour('lesson');
+    autoStep();
   }
 
   // Story, Words, Quiz, Stars: shows where we are, and a tap goes there. The
@@ -846,7 +979,7 @@ function openLesson(story, mode, opts = {}) {
     const readOn = toPage && narrating && !whole;
     if (!toPage) narrating = false;
     if (reader && !whole) reader.stop();
-    if (player?.kind?.startsWith('page-')) stopAudio(); // never the old page over the new one
+    if (/^(page|word)/.test(player?.kind)) stopAudio(); // never the old page over the new one
     ls.at = n;
     readPage = null;
     render();
@@ -860,7 +993,7 @@ function openLesson(story, mode, opts = {}) {
       setTimeout(() => { if (readPage === read && narrating) read(); }, 350);
     }
     main.querySelector('.lesson')?.classList.add(d > 0 ? 'turn-next' : 'turn-back');
-    if (player || readOn) return; // a voice is speaking: no sounds over it
+    if (player || readOn || (auto.on && canPlay())) return; // a voice is speaking: no sounds over it
     if (steps[n].type !== 'finish' || !right()) return chime('page');
     chime('finish');
     confetti();
@@ -874,7 +1007,7 @@ function openLesson(story, mode, opts = {}) {
   const spell = ([text, ...more], line) => [text, line, ...more];
 
   function hearButton() {
-    if (!story.recording || !story.recording.length) return null;
+    if (auto.able || !story.recording || !story.recording.length) return null;
     const b = button(t('lesson.listen', { elder: elder() }), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-hear' });
     const playing = () => Boolean(player && player.kind === 'story');
     const update = () => {
@@ -898,8 +1031,18 @@ function openLesson(story, mode, opts = {}) {
   const spelled = new Map();
   function lettersChoice() {
     if (!canSpell) return null;
-    const box = el('input', { type: 'checkbox', name: 'letters', checked: state.letters === true, onchange: () => { state.letters = box.checked; } });
+    const box = el('input', { type: 'checkbox', name: 'letters', checked: state.letters === true, onchange: () => { state.letters = box.checked; if (auto.on && player?.kind !== 'story') autoNext(1500); } });
     return el('label', { class: 'choice letters-choice' }, box, el('span', { text: t('letters.show') }));
+  }
+  // Off stays off, for every story on this phone.
+  function musicChoice() {
+    if (!auto.able && mode !== 'made') return null;
+    const box = el('input', { type: 'checkbox', name: 'music', checked: state.settings.music !== false, onchange: () => {
+      state.settings = store.saveSettings({ music: box.checked });
+      playMusic(auto.on);
+      if (auto.on && player?.kind !== 'story') autoNext(1500);
+    } });
+    return el('label', { class: 'choice letters-choice' }, box, el('span', { text: t('music.on') }));
   }
   function lettersLine(text, pass) {
     if (!canSpell || !state.letters) return null;
@@ -918,7 +1061,7 @@ function openLesson(story, mode, opts = {}) {
       el('h1', { class: 'lesson-title', lang: tag(story.storyLang), text: L.title }),
       T && T.title !== L.title ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: T.title }) : null,
       story.written && mode !== 'made' ? (story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : writtenLabel(story.ready)) : null,
-      lettersChoice());
+      lettersChoice(), musicChoice());
     if (mode === 'made') {
       if (story.ready) body.append(el('p', { class: 'lead', text: t('made.ready') }));
       body.append(button(t('listen.whole'), { kind: 'main', iconName: 'play', cls: 'btn-wide btn-whole', onclick: () => { ls.at = 1; render(); reader.start(0, true); main.querySelector('.btn-play')?.focus({ preventScroll: true }); } }));
@@ -946,7 +1089,7 @@ function openLesson(story, mode, opts = {}) {
     put(body, stage(L.pages[i].picture, L.pages[i].play),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...spell(textBlock(L.pages[i].text, T && T.pages[i].text), lettersLine(L.pages[i].text, story.passes?.pages[i])),
-      mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(i) : null,
+      mode === 'made' ? playButton(i) : auto.able ? null : story.written || L.pages[i].audio ? readAloudButton(i) : null,
       story.written ? voiceNote() : null);
   }
 
@@ -1007,17 +1150,29 @@ function openLesson(story, mode, opts = {}) {
     return pageSounds.get(i);
   }
 
+  function wordSound(i) {
+    if (!wordSounds.has(i)) {
+      const w = L.words[i];
+      // The sample brings its own sound files, so it needs no Sarvam key.
+      const p = w.audio ? api.soundFile(w.audio)
+        : api.speak(aloud.word(i), heardLang, story.elder, story.passes?.words[i]).then((r) => api.base64ToBlob(r.audio, 'audio/wav'));
+      p.catch(() => wordSounds.delete(i));
+      wordSounds.set(i, p);
+    }
+    return wordSounds.get(i);
+  }
+
   function word(body, i) {
     const w = L.words[i];
     const heard = ls.heard.has(i);
     const hear = button(heard ? t('lesson.heard') : t('lesson.hearIt'), { kind: 'soft', iconName: heard ? 'check' : 'speaker', cls: 'btn-wide btn-word' });
     hear.addEventListener('click', async () => {
       hear.disabled = true;
+      clearTimeout(auto.timer);
       try {
-        // The sample brings its own sound files, so it needs no Sarvam key.
-        const blob = w.audio ? await api.soundFile(w.audio)
-          : api.base64ToBlob((await api.speak(aloud.word(i), heardLang, story.elder, story.passes?.words[i])).audio, 'audio/wav');
-        playAudio([{ blob }], 'word');
+        const blob = await wordSound(i);
+        if (!hear.isConnected) return;
+        playAudio([{ blob }], 'word', undefined, () => { if (auto.on && hear.isConnected) autoNext(1100); });
         ls.heard.add(i);
         hear.replaceChildren(icon('check'), el('span', { class: 'btn-label', text: t('lesson.heard') }));
       } catch (err) {
@@ -1078,7 +1233,7 @@ function openLesson(story, mode, opts = {}) {
         else msg.textContent = t('lesson.wrong');
       }
       paint();
-      if (a.done) { main.querySelector('.sections')?.replaceWith(sections()); body.querySelector('.say')?.remove(); next.disabled = false; next.focus({ preventScroll: true }); }
+      if (a.done) { main.querySelector('.sections')?.replaceWith(sections()); body.querySelector('.say')?.remove(); next.disabled = false; next.focus({ preventScroll: true }); if (auto.on) autoNext(a.right ? 2200 : 4000); }
       msg.scrollIntoView({ block: 'nearest' }); // the answer to a tap is always seen
     }
     paint();
@@ -1114,6 +1269,7 @@ function openLesson(story, mode, opts = {}) {
       // Nothing may play into the microphone, not even Nani.
       stopAudio();
       hush();
+      music.rest();
       b.disabled = true;
       const done = createEar();
       try {
@@ -1470,10 +1626,17 @@ function showGift(story, id, sample = null) {
   const open = el('button', { type: 'button', class: 'btn btn-main btn-open' }, el('span', { class: 'btn-label', text: t('gift.open') }));
   open.addEventListener('click', () => {
     open.disabled = true;
-    // The first sound only plays after this tap.
+    // The first sound only plays after this tap. It also lets this one element
+    // read every page later: iPhones remember that for each element.
+    const voiceEl = new Audio();
+    music.unlock();
     if (story.recording.length) playAudio(story.recording, 'story');
     else chime('gift');
-    const go = () => (sample ? openLesson(story, 'sample', sample) : openLesson(story, 'child', { shareId: id }));
+    if (state.settings.autoplay !== false) {
+      voiceEl.src = URL.createObjectURL(silence());
+      voiceEl.play().catch(() => {});
+    }
+    const go = () => (sample ? openLesson(story, 'sample', { ...sample, voiceEl }) : openLesson(story, 'child', { shareId: id, voiceEl }));
     if (reducedMotion()) return go();
     patch.classList.add('opening');
     sparkle(patch, 14);
@@ -1521,6 +1684,7 @@ async function openVideos(back) {
     const root = screen('videos', { nav: false, rerender: () => openVideos(back) });
     if (back) closeButton(back);
     showReel(root, videos, {
+      changed: (on) => playMusic(on),
       claim: (h) => { if (player !== h) { stopAudio(); player = h; } hush(); },
       label: (v) => (v.made ? madeLabel() : writtenLabel(true)),
       sound: async (v, i) => {

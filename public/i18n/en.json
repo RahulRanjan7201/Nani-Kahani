@@ -422,5 +422,6 @@
  "letter.tag": "From a letter",
  "letters.show": "Show it in English letters too",
  "letters.fail": "English letters are not available just now.",
- "write.langFound": "Your idea is in {language}, so the story will be too. You can change it."
+ "write.langFound": "Your idea is in {language}, so the story will be too. You can change it.",
+ "music.on": "Soft music"
 }

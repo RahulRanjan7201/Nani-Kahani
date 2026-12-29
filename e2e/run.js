@@ -88,7 +88,7 @@ async function snap(page, name, lang) {
 async function phones(browser, lang, nickname) {
   const settingsInit = ([uiLang, nickname]) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, nickname, tips: false }));
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, nickname, tips: false, autoplay: false }));
   };
   const opts = { viewport: { width: 390, height: 844 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'], reducedMotion: 'no-preference' };
   const elder = await browser.newContext(opts);
@@ -617,14 +617,15 @@ async function calling(browser, lang, { base, fake }) {
 
 // Phase 1 checks: the sample without a key or database, cancelling a
 // recording, the nickname before the first send, and the daily limit.
-async function onePhone(browser, lang, { tips = false } = {}) {
+// Most parts turn the pages by hand. The part "auto" lets a story play itself.
+async function onePhone(browser, lang, { tips = false, autoplay = false } = {}) {
   const t = (en, hi) => (lang === 'hi' ? hi : en);
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
-  await ctx.addInitScript(({ uiLang, tips }) => {
+  await ctx.addInitScript(({ uiLang, tips, autoplay }) => {
     const k = 'nani-kahani-settings';
-    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, ...(tips ? {} : { tips: false }) }));
-  }, { uiLang: lang, tips });
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, autoplay, ...(tips ? {} : { tips: false }) }));
+  }, { uiLang: lang, tips, autoplay });
   const P = await ctx.newPage();
   P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
   const btn = (en, hi, exact = true) => P.getByRole('button', { name: t(en, hi), exact });
@@ -901,7 +902,7 @@ async function installing(browser, lang, { base }) {
   const agents = { android: undefined, iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
   for (const [phone, userAgent] of Object.entries(agents)) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent });
-    await ctx.addInitScript((uiLang) => { const k = 'nani-kahani-settings'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, tips: false })); }, lang);
+    await ctx.addInitScript((uiLang) => { const k = 'nani-kahani-settings'; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, tips: false, autoplay: false })); }, lang);
     const P = await ctx.newPage();
     P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
     P.on('console', (m) => { if (m.type() === 'error') errors.push(`${lang} console: ${m.text()}`); });
@@ -1316,6 +1317,161 @@ async function alive(browser, lang, { base, fake }) {
 }
 
 // Story videos: swipe, play, pause, and a list that ends.
+// A story that was sent plays by itself after one tap on Open.
+async function playsItself(browser, lang, { base, fake }) {
+  const { SAMPLE_LESSON, sealFor, wav } = require('../test/helpers');
+  const errors = [];
+  fake.state.soundMs = 700;
+  const share = async (recording) => {
+    const story = { lesson: SAMPLE_LESSON, translation: null, storyLang: 'hi-IN', childLang: 'hi-IN', written: !recording, ready: false };
+    const res = await fetch(base + '/api/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...story, elder: 'nani', nickname: '', seal: sealFor(story), ...(recording ? { recording } : {}) }) });
+    if (res.status !== 201) errors.push(`share: ${res.status}`);
+    return `${base}/s/${(await res.json()).id}`;
+  };
+  // Is the music on, and is it kept well under the voice?
+  const music = (P) => P.evaluate(async () => (await import('/js/play.js')).music.on);
+  const kid = async () => {
+    const one = await onePhone(browser, lang, { autoplay: true });
+    const { P, t } = one;
+    const seen = [];
+    await P.exposeFunction('sawScreen', (x) => seen.push([Date.now(), x]));
+    await P.addInitScript(() => {
+      window.playing = 0;
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () { window.plays = (window.plays || 0) + 1; return play.call(this); };
+      let last = '';
+      new MutationObserver(() => {
+        const l = document.querySelector('.lesson');
+        const now = l ? `${l.className.match(/lesson-(\w+)/)[1]} ${document.querySelector('.lesson-progress').textContent}` : '';
+        if (now && now !== last) { last = now; window.sawScreen(now.split(' ')[0]); }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const play = P.locator('.nav-auto');
+    const is = (en, hi) => play.filter({ hasText: t(en, hi) });
+    return { ...one, seen, play, playing: is('Pause', 'रुको'), paused: is('Play', 'सुनो') };
+  };
+  const answer = async (P) => {
+    for (let i = 0; i < 3; i++) {
+      await P.getByText(new RegExp(`${i + 1}`)).first().waitFor();
+      const q = SAMPLE_LESSON.questions[i];
+      await P.locator('.question').filter({ hasText: q.q }).waitFor({ timeout: 8000 });
+      if (await P.locator('.nav-auto').count()) errors.push('Pause is shown on a question');
+      await P.locator('.answer').nth(q.answer).click();
+    }
+    await P.locator('.lesson-finish').waitFor({ timeout: 8000 });
+  };
+
+  // An app-written story, from one tap to the stars.
+  const a = await kid();
+  await a.P.goto(await share(null));
+  await a.P.locator('.btn-open').waitFor();
+  if (await a.P.evaluate(() => window.plays) || await music(a.P)) errors.push('a sound before the first tap');
+  await a.P.locator('.btn-open').click();
+  await a.playing.waitFor();
+  if (!await music(a.P)) errors.push('no music with the story');
+  await snap(a.P, '89-auto-cover', lang);
+  await a.P.locator('.lesson-page').waitFor({ timeout: 8000 });
+  // A touch on the picture pauses it, and nothing moves on. Play goes on.
+  await a.P.locator('.stage').click();
+  await a.paused.waitFor();
+  const n = a.seen.length;
+  await a.P.waitForTimeout(2500);
+  if (a.seen.length !== n) errors.push('a paused story turned its page');
+  if (await music(a.P)) errors.push('music goes on after Pause');
+  await snap(a.P, '89-auto-paused', lang);
+  await a.play.click();
+  await a.playing.waitFor();
+  await a.P.locator('.lesson-word').waitFor({ timeout: 15000 });
+  await snap(a.P, '89-auto-word', lang);
+  await a.play.click(); // the button pauses too
+  await a.paused.waitFor();
+  const at = await a.P.locator('.word').innerText();
+  await a.P.waitForTimeout(2500);
+  if (await a.P.locator('.word').innerText() !== at) errors.push('a paused word went on');
+  await a.P.locator('.btn-word').click(); // hearing it again does not start the story
+  await a.P.waitForTimeout(2200);
+  if (await a.P.locator('.word').innerText() !== at) errors.push('Hear it started a paused story');
+  await a.play.click();
+  await a.P.locator('.btn-word').click(); // and does not stop a playing one
+  await a.P.locator('.lesson-question').waitFor({ timeout: 25000 });
+  await a.P.waitForTimeout(3000);
+  if (a.seen.at(-1)[1] !== 'question') errors.push('a question did not wait for the child');
+  if (await music(a.P)) errors.push('music during a question');
+  await answer(a.P);
+  const order = a.seen.map((x) => x[1]).join(' ');
+  if (order !== 'cover page page page word word word word word question question question finish') errors.push(`auto order: ${order}`);
+  await a.P.waitForTimeout(1500);
+  if (!await a.P.locator('.lesson-finish').count()) errors.push('something started after the end');
+  errors.push(...a.errors);
+  await a.ctx.close();
+
+  // Nani's own recording: the pages turn with it, and it is never cut.
+  const b = await kid();
+  const clip = { mime: 'audio/wav', data: wav(6000).toString('base64') };
+  await b.P.goto(await share([clip, clip]));
+  await b.P.locator('.btn-open').click();
+  const from = Date.now();
+  await b.playing.waitFor();
+  await b.P.locator('.stage').click(); // on the cover
+  const stopped = Date.now();
+  await b.play.filter({ hasText: b.t('Hear Nani', 'नानी को सुनें') }).waitFor();
+  await snap(b.P, '89-auto-nani', lang);
+  await b.P.waitForTimeout(1500);
+  const still = Date.now();
+  await b.play.click();
+  await b.P.locator('.lesson-word').waitFor({ timeout: 25000 });
+  const took = Date.now() - still + stopped - from;
+  const turns = b.seen.filter((x) => x[1] === 'page').length;
+  if (turns !== 3) errors.push(`the recording turned ${turns} pages`);
+  if (took < 11500 || took > 17000) errors.push(`12 seconds of recording took ${took} ms`);
+  errors.push(...b.errors);
+  await b.ctx.close();
+
+  // No voice (the day's limit, or no internet): it still goes on by itself.
+  const c = await kid();
+  await c.P.route('**/api/speak', (r) => r.fulfill({ status: 429, json: { error: 'daily_limit' } }));
+  await c.P.goto(await share(null));
+  await c.P.locator('.btn-open').click();
+  await c.P.locator('input[name="music"]').uncheck(); // off stays off
+  if (await music(c.P)) errors.push('music after it was turned off');
+  await c.P.locator('.lesson-page').waitFor({ timeout: 15000 });
+  if (await music(c.P)) errors.push('music came back');
+  await c.P.locator('.lesson-word').waitFor({ timeout: 40000 });
+  errors.push(...c.errors);
+  await c.ctx.close();
+
+  // The public sample, on a small phone.
+  const d = await kid();
+  await d.P.setViewportSize({ width: 320, height: 568 });
+  await d.P.goto(base + '/sample');
+  await d.P.locator('.btn-open').click();
+  await d.P.locator('.lesson-page').waitFor({ timeout: 8000 });
+  await snap(d.P, '89-auto-sample', lang);
+  await d.P.locator('.nav-next').click(); // Next still works, and it reads on
+  await d.playing.waitFor();
+  await d.P.locator('.lesson-question').waitFor({ timeout: 60000 });
+  errors.push(...d.errors);
+  // Measured on the real voices of the sample: 20 decibels below is quiet
+  // enough to follow every word.
+  const gap = await d.P.evaluate(async () => {
+    const { lullaby } = await import('/js/play.js');
+    const loud = (b) => { const x = b.getChannelData(0).filter((v) => Math.abs(v) > 1e-4); return Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length); };
+    const m = new OfflineAudioContext(1, 44100 * 20, 44100);
+    lullaby(m, m.destination, 0, 0, 26);
+    const tune = loud(await m.startRendering());
+    const gaps = [];
+    for (const n of [1, 2, 3, 4]) {
+      const sound = await (await fetch(`/audio/sample-page-${n}.mp3`)).arrayBuffer();
+      gaps.push(20 * Math.log10(loud(await new OfflineAudioContext(1, 1, 44100).decodeAudioData(sound)) / tune));
+    }
+    return Math.min(...gaps);
+  });
+  if (gap < 20) errors.push(`the music is only ${gap.toFixed(1)} dB below the voice`);
+  if (lang === 'en') console.log(`music: ${gap.toFixed(1)} dB below the voice`);
+  await d.ctx.close();
+  return errors;
+}
+
 // English letters, the language of a typed idea, and a photographed letter.
 async function products(browser, lang, { base, fake }) {
   const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
@@ -1776,6 +1932,7 @@ async function small(browser, lang, { base }) {
       whole: [whole, () => ({ shares: createMemoryShares() })],
       delight: [delight, () => ({ shares: createMemoryShares() })],
       videos: [videos, () => ({ shares: createMemoryShares() })],
+      auto: [playsItself, () => ({ shares: createMemoryShares() })],
       products: [products, () => ({ shares: createMemoryShares() })],
       saying: [saying, () => ({ shares: createMemoryShares() })],
       alive: [alive, () => ({ shares: createMemoryShares() })],

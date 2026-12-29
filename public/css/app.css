@@ -581,6 +581,7 @@ body[data-screen="videos"] { overflow: hidden; }
 .clip-end { justify-content: center; overflow-y: auto; }
 .clip-end .message-art { width: min(200px, 26vh); }
 .reel-nav { position: fixed; left: 0; right: 0; bottom: 0; }
+.lesson-nav .nav-auto { grid-column: 2; }
 .lesson-nav.reel-nav { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; }
 .lesson-nav.reel-nav .btn { min-width: 0; width: 100%; padding: 6px 4px; gap: 6px; }
 @media (max-width: 480px) { .lesson-nav.reel-nav .btn { flex-direction: column; gap: 1px; font-size: .95rem; } .lesson-nav.reel-nav .icon { width: 24px; height: 24px; } }

@@ -96,6 +96,86 @@ export function placeSound(name) {
 let place = null;
 export function hush() { place?.disconnect(); place = null; }
 
+// ---- soft music under a story ----
+// A small lullaby made for this app, note by note, so there is nothing to
+// download. It stays far below the voice (a test measures that), starts only
+// after a tap, and rests with Pause, at a question and before the microphone.
+const BEAT = 0.72; // seconds
+const LULLABY = [ // [beat, Hz], in one five-note scale, so nothing clashes
+  [0, 330], [2, 392], [3, 440], [4, 392], [6, 330], [8, 294], [10, 330], [11, 392], [12, 330],
+  [16, 440], [18, 392], [19, 330], [20, 392], [22, 294], [24, 262], [25, 294], [26, 330], [28, 262],
+];
+const UNDER = [[0, 262], [4, 196], [8, 196], [12, 262], [16, 220], [20, 196], [24, 220], [28, 262]];
+const ROUND = 32;
+export const MUSIC_LEVEL = 0.03;
+
+// Puts the notes that start between two beats into `out`. `at` is beat 0.
+export function lullaby(audio, out, at, from, to) {
+  for (const [list, wave, long, loud] of [[LULLABY, 'sine', 1.9, 1], [UNDER, 'triangle', 2.8, 0.45]]) {
+    for (let round = Math.floor(from / ROUND); round * ROUND < to; round++) for (const [beat, hz] of list) {
+      const b = round * ROUND + beat;
+      if (b < from || b >= to) continue;
+      const start = at + b * BEAT;
+      const note = audio.createOscillator();
+      const level = audio.createGain();
+      note.type = wave;
+      note.frequency.value = hz;
+      level.gain.setValueAtTime(0.0001, start);
+      level.gain.exponentialRampToValueAtTime(MUSIC_LEVEL * loud, start + 0.06);
+      level.gain.exponentialRampToValueAtTime(0.0001, start + long);
+      note.connect(level).connect(out);
+      note.start(start);
+      note.stop(start + long + 0.02);
+    }
+  }
+}
+
+let tune = null; // { out, at, beat, timer }
+let tuneBeat = 0; // where to go on after a rest
+export const music = {
+  // Inside a tap: phones let sound start only then.
+  unlock() {
+    try {
+      ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    } catch { /* no music on this phone */ }
+  },
+  get on() { return Boolean(tune); },
+  play() {
+    if (tune) return;
+    try {
+      music.unlock();
+      const out = ctx.createGain();
+      out.connect(ctx.destination);
+      out.gain.setValueAtTime(0.0001, ctx.currentTime);
+      out.gain.linearRampToValueAtTime(1, ctx.currentTime + 1.5);
+      const mine = { out, at: ctx.currentTime + 0.1 - tuneBeat * BEAT, beat: tuneBeat };
+      // A little ahead at a time. Nothing is added while the app is hidden.
+      const more = () => {
+        const now = (ctx.currentTime - mine.at) / BEAT;
+        if (document.hidden || ctx.state !== 'running') return;
+        if (mine.beat < now) mine.beat = Math.ceil(now);
+        const to = Math.ceil(now + 2);
+        if (to > mine.beat) { lullaby(ctx, out, mine.at, mine.beat, to); mine.beat = to; }
+      };
+      mine.timer = setInterval(more, 300);
+      tune = mine;
+      more();
+    } catch { tune = null; }
+  },
+  rest() {
+    if (!tune) return;
+    const { out, timer, beat } = tune;
+    clearInterval(timer);
+    tune = null;
+    tuneBeat = beat % ROUND;
+    const now = ctx.currentTime;
+    out.gain.cancelScheduledValues(now);
+    out.gain.setTargetAtTime(0, now, 0.12);
+    setTimeout(() => out.disconnect(), 900);
+  },
+};
+
 // Paper petals that fall over the whole screen when a story is finished.
 export function confetti(count = 26) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

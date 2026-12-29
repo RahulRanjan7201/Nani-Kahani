@@ -51,8 +51,9 @@ Each one was tried once with the real Sarvam on 29 December: see [Honest limits]
 
 - [Story videos](#story-videos-swipe-without-the-risks-of-a-video-site): five short animated stories, with no adverts and no endless feed.
 - [The Story Director](#the-story-director-pages-that-come-alive): pages that move, with effects chosen from a safe list.
-- [Listening goes on with Next](#listening-goes-on-with-next), after one tap on **Listen**.
+- [A sent story plays by itself](#a-sent-story-plays-by-itself) after one tap on **Open**, with **Pause**.
 - [Saying the answer](#saying-the-answer) in the quiz works more reliably, and in the sample too.
+- Soft background music under a story, with a box to turn it off.
 - Sparkles, soft sounds, and a surprise for each tap.
 
 **For families**
@@ -80,9 +81,8 @@ No sign-up and no microphone needed.
 1. Open https://nani-kahani.onrender.com. The free server sleeps when nobody uses it,
    so the first visit can be slow.
 2. Tap **Try a sample story**, then **Open**, as a child would.
-3. Turn the four pages. **Listen** reads them in a computer voice.
-4. Tap a word to hear it, and answer three questions for three stars. **Skip** jumps
-   over the words or the quiz.
+3. The four pages play by themselves in a computer voice. Touch the page or tap **Pause** to stop.
+4. After five words, answer three questions for three stars. **Skip** jumps over the quiz.
 5. On the last screen, tap **Call Nani**. In the sample it is a demo: nobody is called.
 
 Then tap **Tell a story** to make one from your own voice, or let the app write one.
@@ -121,9 +121,9 @@ voice, open **Family** and tap **Delete my voice sample**.
 | --- | --- | --- | --- |
 | ![A gift from Nani, labelled as written by the app in an AI copy of her voice](docs/screenshots/gift.png) | ![A story page in Hindi and English with a listen button](docs/screenshots/listen.png) | ![A quiz question answered right, with a star](docs/screenshots/quiz.png) | ![A question for Nani and a Call Nani button](docs/screenshots/call.png) |
 
-1. Open the link and tap **Open**.
-2. Turn the pages with **Next**. Tap **Listen** or **Hear Nani** to hear the story.
-3. Tap **Hear it** on the word cards, then answer three questions for stars.
+1. Open the link and tap **Open**. The story plays and turns its own pages.
+2. Touch the page or tap **Pause** to stop, and **Play** to go on.
+3. After the five words, answer three questions for stars.
 4. Tap **Tell Nani** to send your stars, then **Call Nani**. The first time, a grown-up
    types the phone number. It stays on that phone.
 
@@ -142,7 +142,7 @@ Every call is in `sarvam.js`.
 | A second, separate check that a story is safe for a small child | Chat completions | `sarvam-105b` |
 | The story in the language the child reads, and in Maithili | Translate | `sarvam-translate:v1` |
 | Reading words, app-written pages and the question aloud | Text to speech | `bulbul:v3` |
-| Reading an app-written story in a copy of the grandparent's voice, if they agreed | Voice cloning (beta) | Sarvam's docs name no model |
+| Reading an app-written story in a copy of the grandparent's voice, if they agreed | Instant Voice Cloning | Sarvam's docs name no model |
 | A photo of a grandparent's letter, read into text they can correct | Document AI (Parse) | Sarvam Vision (its default) |
 | The story in English letters, for a child who speaks the language but cannot read its script | Transliteration | Sarvam's docs name no model |
 | Finding the language of a typed idea, to choose the story's language | Language identification | Sarvam's docs name no model |
@@ -201,8 +201,24 @@ This is off until the grandparent turns it on, with **Add my voice**.
 - **Easy to undo.** **Family** has "Delete my voice sample". Stories already sent are
   deleted after 7 days, or at once with **Stop sharing**.
 
+### A sent story plays by itself
+The child taps **Open** once. Each page is read aloud and then turned, and the five words are
+said. A question waits, because only the child can answer it, and after the answer the story
+goes on to the stars. A touch on the page or **Pause** stops it, and **Play** goes on from the
+same place. **Next** and **Back** still work. It also pauses when the child leaves the app, and
+it never goes on to another story.
+
+Soft music plays underneath. It is a small lullaby made for this app from plain notes, so nothing
+is downloaded. A test keeps it at least 20 decibels below the sample's voice. It rests with
+**Pause**, at each question and before the microphone opens, and **Soft music** on the first
+page turns it off for good on that phone. Story videos use it too.
+
+With a grandparent's own recording, the pages turn while they speak. The app does not know
+which words belong to which page, so each page gets a share of the time that fits its length:
+a page can turn a little early or late. If no voice can be had, each page stays long enough to read.
+
 ### Listening goes on with Next
-After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
+This is for the grandparent's own look at a story. After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
 listening** ends that, and so does leaving the story pages. Nothing is read before the first tap.
 
 ### Saying the answer
@@ -341,9 +357,12 @@ story is.
   mistake. Real handwriting and real phone photos have not been tried yet.
 - English letters and language finding: one real test each, both right. The pronunciation list
   was accepted and used by the voice; whether it sounds better needs a person to listen.
+- Automatic play has been tested in a desktop browser only, not yet on a real iPhone or Android
+  phone. Opening a sent story now reads all of it, so it uses up to 11 text-to-speech calls the
+  first time (the server keeps the sound for later).
 - The Story Director is tested with a pretend Sarvam server only. How well the real
   model's choices fit a story has not been checked yet.
-- Voice cloning is a beta at Sarvam. One real four-page Hindi story was made and shared
+- Voice cloning: one real four-page Hindi story was made and shared
   on the live site, with a computer voice as the sample. No real person's voice has been
   tried yet, so how close a copy sounds to a grandparent is not known.
 - "Call Nani" opens the phone's own dialler. The app cannot tell if a call was made.

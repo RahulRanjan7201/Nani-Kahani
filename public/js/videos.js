@@ -15,7 +15,7 @@ const REST_MS = 550; // between two pages
 
 // `sound(video, i)` gives the voice of a page, or null. `claim(handle)` stops
 // any other sound and lets the app stop this one.
-export function showReel(root, videos, { sound, claim, label, ending }) {
+export function showReel(root, videos, { sound, claim, label, ending, changed = () => {} }) {
   const audio = new Audio();
   const voices = new Map();
   let url = null;
@@ -79,6 +79,7 @@ export function showReel(root, videos, { sound, claim, label, ending }) {
     play.querySelector('.btn-label').textContent = t(playing ? 'listen.pause' : c?.done ? 'finish.again' : 'listen.play');
     play.replaceChild(icon(playing ? 'pause' : 'play'), play.querySelector('.icon'));
     clips.forEach((x) => x.stage?.paint());
+    changed(playing);
   }
 
   function voice(c, i) {

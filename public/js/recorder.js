@@ -94,18 +94,33 @@ export function createEar({ quietMs = 1100, now = () => performance.now() } = {}
   };
 }
 
+// How long each piece is, in seconds. A recording made in the browser often
+// does not say, so it is worked out from the sound itself.
+export function pieceLengths(pieces) {
+  return Promise.all(pieces.map(async (p) => (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await p.blob.arrayBuffer())).duration));
+}
+
 // Plays the recording pieces one after another.
 // `audio` can be one element a tap has already allowed to play (iPhones).
-export function playPieces(pieces, { onEnd, audio = new Audio() } = {}) {
+// `onDone` runs only when the last piece was heard to its end.
+export function playPieces(pieces, { onEnd, onDone, audio = new Audio() } = {}) {
   const urls = pieces.map((p) => URL.createObjectURL(p.blob));
   let i = 0;
   let stopped = false;
   let ended = false;
+  let held = false; // paused, to go on from the same place
   const end = () => { if (ended) return; ended = true; urls.forEach((u) => URL.revokeObjectURL(u)); onEnd && onEnd(); };
-  audio.onended = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else end(); };
+  audio.onended = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else { end(); if (!stopped && onDone) onDone(); } };
   audio.onerror = () => { i += 1; if (!stopped && i < urls.length) { audio.src = urls[i]; audio.play().catch(end); } else end(); };
-  if (!urls.length) { end(); return { stop() {}, promise: Promise.resolve() }; }
+  if (!urls.length) { end(); return { stop() {}, pause() {}, resume() {}, at: () => ({ i: 0, time: 0 }), promise: Promise.resolve(false) }; }
   audio.src = urls[0];
-  const promise = audio.play().catch(() => { end(); });
-  return { stop() { stopped = true; audio.pause(); end(); }, promise };
+  // False if the phone did not let it play.
+  const promise = audio.play().then(() => true, () => { if (held) return true; end(); return false; });
+  return {
+    stop() { stopped = true; audio.pause(); end(); },
+    pause() { held = true; audio.pause(); },
+    resume() { held = false; return audio.play().catch(end); },
+    at: () => ({ i, time: audio.currentTime }),
+    promise,
+  };
 }

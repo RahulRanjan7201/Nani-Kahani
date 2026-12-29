@@ -19,9 +19,9 @@ Sarvam credits, as long as nobody taps **Say it** in the quiz.
 | 0:00 | Show the home screen. | "Many children live far from their grandparents. Calls are short, because a small child doesn't know what to say. Nani-Kahani gives them something to talk about." |
 | 0:12 | Point to **Tell a story**. | "Nani taps here and just talks, in her own language, for up to two minutes. Sarvam hears the story and turns it into a picture lesson. She sends one private link." |
 | 0:25 | Tap **Try a sample story**, then **Open**. | "This is what the child gets: a gift from Nani." |
-| 0:32 | Tap **Next**, then **Listen**. Let it play. | "Every page is in Nani's language and the child's. This sample is read by Sarvam's Bulbul voice. With a real recording, the child hears Nani herself." |
+| 0:32 | Nothing: it plays by itself. Tap **Pause** once, then **Play**. | "One tap, and the story plays by itself. Every page is in Nani's language and the child's. This sample is read by Sarvam's Bulbul voice. With a real recording, the child hears Nani herself." |
 | 0:46 | Tap **Next** until the first word card. Tap the card. | "Then new words, with a picture and a sound." |
-| 0:54 | Tap **Skip**. Answer the three questions. | "Three questions, three stars." |
+| 0:54 | Tap **Quiz** at the top. Answer the three questions. | "Three questions, three stars." |
 | 1:06 | On the last screen, tap **Hear the question**, then **Call Nani**. | "And this is the point of the app: one question to ask, and one button to call her. Here it is a demo, so nobody is called." |
 | 1:18 | Close the message. Stay on the stars. | "If Nani agrees, the app can also read its own stories in an AI copy of her voice, always labelled. Every AI story is safety-checked. Nani tells the story, and the child calls her back." |
 
@@ -50,4 +50,4 @@ Sarvam credits, as long as nobody taps **Say it** in the quiz.
 | The page is slow to open | The server is waking up. Talk through the first two lines. |
 | No internet | Play the video. |
 | "The app has done all it can today" | The daily limit is used up. The sample story still works. |
-| No sound | Check the phone's volume and silent switch, then tap **Listen** again. |
+| No sound | Check the phone's volume and silent switch, then tap **Pause** and **Play**. |
