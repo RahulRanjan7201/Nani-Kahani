@@ -1,6 +1,7 @@
 // Small DOM helpers. Text always goes in with textContent, never innerHTML.
 import { icon } from './art.js';
 import { t } from './i18n.js';
+import { guard } from './back.js';
 
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -81,6 +82,7 @@ export function openDialog({ title, build, onClose, labelId = 'dlg-title-' + Mat
   const api = { close, body, dialog, setTitle: (s) => { heading.textContent = s; } };
   build(body, api);
   dialog.showModal();
+  guard(); // the phone's Back closes it
   heading.focus();
   return api;
 }

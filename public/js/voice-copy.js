@@ -46,11 +46,13 @@ export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio
   function setup(back) {
     if (!canRecord()) return messageScreen({ name: 'voice', iconName: 'mic', title: 'record.unsupported', help: 'record.unsupportedHelp', actionLabel: 'lesson.back', action: back });
     const again = () => setup(back);
-    screen('voice', { nav: false, rerender: again });
+    const drop = () => { if (rec) rec.cancel(); rec = null; back(); };
+    // Back keeps a recording that is running or being checked.
+    screen('voice', { nav: false, rerender: again, back: () => { if (!rec && !cancel.disabled) drop(); } });
     const agree = el('input', { type: 'checkbox', name: 'agree' });
     const go = button(t('record.startLabel'), { kind: 'main', iconName: 'mic', cls: 'btn-wide btn-sample-rec' });
     const status = el('p', { class: 'lead', role: 'status', 'aria-live': 'polite' });
-    const cancel = button(t('record.cancel'), { kind: 'quiet', onclick: () => { if (rec) rec.cancel(); rec = null; back(); } });
+    const cancel = button(t('record.cancel'), { kind: 'quiet', onclick: drop });
     let rec = null;
     go.disabled = true;
     agree.addEventListener('change', () => { go.disabled = !agree.checked; });

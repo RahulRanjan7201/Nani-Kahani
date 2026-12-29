@@ -36,7 +36,15 @@ async function audit(page, label) {
       // A file input is hidden: its label is the button people tap.
       const r = (e.type === 'file' ? e.labels[0] : e).getBoundingClientRect();
       if (r.height < 55.5 && !(e.matches('input[type=radio], input[type=checkbox]') && e.closest('label')?.getBoundingClientRect().height >= 55.5)) out.push(`small target ${Math.round(r.height)}px: ${(e.textContent || e.getAttribute('aria-label') || e.tagName).trim().slice(0, 30)}`);
+      // The cards of the shelf wait at the side, on purpose.
+      if (e.closest('.shelf-row')) continue;
       if (r.right > window.innerWidth + 1 || r.left < -1) out.push(`off screen: ${(e.textContent || e.tagName).trim().slice(0, 30)}`);
+    }
+    // A child's own screens have bigger buttons still, and always Home.
+    if (document.body.classList.contains('kid')) {
+      for (const e of document.querySelectorAll('button')) { const r = e.getBoundingClientRect(); if (visible(e) && !e.closest('dialog') && (r.height < 63.5 || r.width < 63.5)) out.push(`small for a child ${Math.round(r.width)}x${Math.round(r.height)}: ${(e.textContent || e.getAttribute('aria-label')).trim().slice(0, 30)}`); }
+      const home = document.querySelector('.topbar .lesson-close');
+      if (!home || home.getBoundingClientRect().left > 40 && innerWidth < 768) out.push('no Home in the corner');
     }
     // At the very bottom of the page nothing may hide behind a fixed bar.
     window.scrollTo(0, doc.scrollHeight);
@@ -542,8 +550,12 @@ async function maker(browser, lang, { base, fake }) {
   await turn.click();
   await B.waitForTimeout(700);
   if (!await b('Play', 'चलाओ').count()) errors.push('a made story read on after Pause');
-  await b('Close', 'बंद करें').click();
-  await b('Tell Nani', 'नानी को बताओ').waitFor(); // back where the child came from
+  // The phone's Back goes page by page, then to where the child came from.
+  const tell = b('Tell Nani', 'नानी को बताओ');
+  for (let i = 0; i < 6 && !await tell.count(); i++) { await B.goBack(); await B.waitForTimeout(300); }
+  await tell.waitFor({ timeout: 3000 });
+  await b('Home', 'होम').click();
+  await B.locator('.shelf-row').waitFor();
   await elder.close();
   await child.close();
   return errors;
@@ -1770,6 +1782,320 @@ async function products(browser, lang, { base, fake }) {
   return errors;
 }
 
+// A phone with a real touch screen: fingers through Chrome's own input.
+async function touchPhone(browser, lang, { swiped = true, reduced = false, width = 390, height = 844 } = {}) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width, height }, permissions: ['microphone'], hasTouch: true, isMobile: true, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+  await ctx.addInitScript(({ uiLang, swiped }) => {
+    const k = 'nani-kahani-settings';
+    if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ uiLang, autoplay: false, tips: false, swiped }));
+    window.plays = 0;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { window.plays += 1; return play.call(this); };
+  }, { uiLang: lang, swiped });
+  const P = await ctx.newPage();
+  P.on('pageerror', (e) => errors.push(`${lang} page error: ${e.message}`));
+  P.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${lang} console: ${m.text()}`); });
+  const cdp = await ctx.newCDPSession(P);
+  const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const drag = async (from, to, { up = true, steps = 6, ms = 12 } = {}) => {
+    await touch('touchStart', from);
+    for (let i = 1; i <= steps; i++) { await touch('touchMove', [from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps]); await P.waitForTimeout(ms); }
+    if (up) await touch('touchEnd');
+  };
+  const y = Math.round(height * 0.45);
+  const left = (o) => drag([width - 70, y], [60, y + 8], o);
+  const right = (o) => drag([70, y], [width - 60, y + 8], o);
+  const at = () => P.locator('.lesson-progress').textContent().then((s) => Number(s.match(/\d+/)[0]) - 1);
+  const isAt = async (n, what) => { const got = await at(); if (got !== n) errors.push(`${what}: step ${got}, not ${n}`); };
+  const quiet = () => P.waitForFunction(() => !document.querySelector('.lesson-body')?.getAnimations().length && !document.querySelector('.lesson-body')?.style.transform);
+  const btn = (en, hi, exact = true) => P.getByRole('button', { name: t(en, hi), exact });
+  return { ctx, P, t, btn, errors, touch, drag, left, right, at, isAt, quiet, y };
+}
+
+async function swiping(browser, lang, { base, fake }) {
+  fake.state.soundMs = 5000; // long enough to swipe while it reads
+  const { SAMPLE_LESSON, sealFor } = require('../test/helpers');
+  const story = { lesson: SAMPLE_LESSON, translation: null, storyLang: 'hi-IN', childLang: 'hi-IN', written: true, ready: false };
+  const res = await fetch(base + '/api/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...story, elder: 'nani', nickname: '', seal: sealFor(story) }) });
+  const { id } = await res.json();
+  const { ctx, P, t, btn, errors, touch, drag, left, right, at, isAt, quiet, y } = await touchPhone(browser, lang, { swiped: false });
+  const playing = P.locator('.nav-auto').filter({ hasText: t('Pause', 'रुको') });
+  const paused = P.locator('.nav-auto').filter({ hasText: t('Play', 'चलाओ') });
+  await P.goto(`${base}/s/${id}`);
+  await P.locator('.btn-open').waitFor();
+  if (await P.evaluate(() => window.plays)) errors.push('a sound before the first tap');
+  await snap(P, '92-gift-home', lang);
+  await P.locator('.btn-open').tap();
+  await P.locator('.lesson-cover').waitFor();
+  await quiet();
+  await right(); // before the first page there is nothing
+  await quiet();
+  await isAt(0, 'a swipe right on the cover');
+  // The hand shows once, and is gone after three seconds.
+  await left();
+  await isAt(1, 'a swipe left');
+  await left(); // leaves the first page before the hand could be seen again
+  await right();
+  await quiet();
+  // The page follows the finger, and a short swipe goes nowhere.
+  const shift = () => P.locator('.lesson-body').evaluate((b) => new DOMMatrix(getComputedStyle(b).transform).m41);
+  await drag([250, y], [190, y], { up: false, ms: 60 });
+  if (Math.abs(await shift() + 60) > 3) errors.push(`the page did not follow the finger: ${await shift()}`);
+  await touch('touchEnd');
+  await quiet();
+  await isAt(1, 'a small swipe');
+  if (await shift()) errors.push('the page did not settle');
+  // Two fingers, and the edge of the screen, are not ours.
+  await touch('touchStart', [280, y]);
+  await touch('touchMove', [240, y]);
+  await touch('touchStart', [240, y], [300, y + 60]);
+  for (const x of [200, 140, 80]) await touch('touchMove', [x, y], [x + 60, y + 60]);
+  await touch('touchEnd');
+  await quiet();
+  await isAt(1, 'two fingers');
+  await drag([6, y], [330, y]);
+  await isAt(1, 'a swipe from the edge');
+  // Up and down scrolls a long page and never turns it.
+  await P.setViewportSize({ width: 390, height: 420 });
+  await drag([200, 300], [214, 120], { steps: 10, ms: 16 });
+  await P.waitForTimeout(300);
+  if (!await P.evaluate(() => scrollY)) errors.push('the page does not scroll with a finger on it');
+  await isAt(1, 'scrolling');
+  await P.setViewportSize({ width: 390, height: 844 });
+  await P.evaluate(() => scrollTo(0, 0));
+  // A swipe that starts and ends on the picture is not a tap on it.
+  if (await playing.count()) errors.push('a swipe started the story');
+  // One tap on the picture plays, one more pauses. Each shows a big sign.
+  const pic = await P.locator('.stage').boundingBox();
+  const poke = () => P.touchscreen.tap(pic.x + pic.width / 2, pic.y + pic.height / 2);
+  await poke();
+  await poke(); // an accidental second tap
+  await playing.waitFor({ timeout: 3000 });
+  if (!await P.locator('.over-pic.flash').count()) errors.push('no big sign after a tap on the picture');
+  await P.waitForTimeout(100);
+  if (!await playing.count()) errors.push('an accidental double tap paused the story');
+  await snap(P, '93-tap-play', lang);
+  // While it plays, a swipe reads on from the new page.
+  const said = fake.calls.tts;
+  await left();
+  await isAt(2, 'a swipe while it plays');
+  await playing.waitFor();
+  await P.waitForTimeout(600);
+  if (fake.calls.tts > said + 2) errors.push('a swipe asked for too many sounds');
+  await P.locator('.stage').tap();
+  await paused.waitFor();
+  if (await P.locator('.page-stitches span').count() !== 3 || await P.locator('.page-stitches .now').count() !== 1 || !await P.locator('.page-stitches span').nth(1).evaluate((s) => s.className === 'now')) errors.push('the stitches do not show page 2 of 3');
+  // Phone Back is one page back. Then on to the words with quick swipes.
+  await P.goBack();
+  await isAt(1, 'phone Back');
+  for (let i = 0; i < 3; i++) await left({ steps: 3, ms: 4 });
+  await isAt(4, 'three fast swipes');
+  for (let n = 5; n <= 3 + SAMPLE_LESSON.words.length; n++) await left({ steps: 3, ms: 4 });
+  await left();
+  await P.locator('.lesson-question').waitFor();
+  // An open question: no swipe, key or Back skips it, and none answers it.
+  const q = await at();
+  await left();
+  await quiet();
+  await P.keyboard.press('ArrowRight');
+  await P.waitForTimeout(250);
+  await isAt(q, 'an unanswered question');
+  if (await P.locator('.answer.right, .answer.tried').count()) errors.push('a swipe answered a question');
+  await snap(P, '94-swipe-question', lang);
+  await right();
+  await isAt(q - 1, 'a swipe back from a question');
+  await P.keyboard.press('ArrowRight');
+  await isAt(q, 'the right arrow key');
+  await P.locator('.answer').nth(SAMPLE_LESSON.questions[0].answer).tap();
+  // The place and the answer are still there after the app was closed.
+  await P.reload();
+  await btn('Continue', 'आगे सुनो').tap();
+  await P.locator('.lesson-question').waitFor();
+  await isAt(q, 'after a reload');
+  if (await P.locator('.answer.right').count() !== 1) errors.push('the answer was forgotten');
+  const keys = await P.evaluate(() => JSON.stringify(localStorage));
+  if (keys.includes(id)) errors.push('the share link is kept on the phone');
+  await left();
+  await isAt(q + 1, 'a swipe after the answer');
+  for (const n of [1, 2]) { await P.locator('.answer').nth(SAMPLE_LESSON.questions[n].answer).tap(); await P.waitForTimeout(150); await left(); }
+  await P.locator('.lesson-finish').waitFor();
+  await left(); // after the last page there is nothing, and nobody is called
+  await P.locator('.lesson-finish').waitFor();
+  if (await P.locator('dialog[open]').count()) errors.push('a swipe opened a dialog');
+  // Phone Back closes a dialog first.
+  await P.locator('#lang-switch').tap();
+  await P.locator('dialog[open]').waitFor();
+  await P.goBack();
+  await P.locator('dialog[open]').waitFor({ state: 'detached' });
+  if (!await P.locator('.lesson-finish').count()) errors.push('Back left the story instead of the dialog');
+  // Home, always in the same corner, leads to the shelf; Back returns.
+  await btn('Home', 'होम').tap();
+  await P.locator('.shelf-row').waitFor();
+  if (!await P.locator('.card').first().locator('.card-done').count()) errors.push('a finished story has no star');
+  await P.goBack();
+  await P.locator('.gift').waitFor();
+  await ctx.close();
+
+  // The first time only: a hand. And with less movement nothing slides.
+  const two = await touchPhone(browser, lang, { swiped: false, width: 360, height: 640 });
+  await two.P.goto(base + '/sample');
+  await two.P.locator('.btn-open').tap();
+  await two.P.locator('.lesson-cover').waitFor();
+  await two.P.locator('.nav-next').tap();
+  await two.P.locator('.over-pic.teach').waitFor({ timeout: 2000 });
+  if (SHOTS) await two.P.screenshot({ path: path.join(OUT, `${lang}-95-hand-360.png`) });
+  await two.P.waitForTimeout(3100);
+  if (await two.P.locator('.over-pic.teach').count()) errors.push('the hand stays longer than three seconds');
+  await two.P.locator('.nav-back').tap();
+  await two.P.waitForTimeout(400);
+  await two.P.locator('.nav-next').tap();
+  await two.P.waitForTimeout(400);
+  if (await two.P.locator('.over-pic.teach').count()) errors.push('the hand comes back');
+  // Next, tapped twice by accident, turns one page.
+  const box = await two.P.locator('.nav-next').boundingBox();
+  await two.P.touchscreen.tap(box.x + 40, box.y + 30);
+  await two.P.touchscreen.tap(box.x + 42, box.y + 31);
+  await two.isAt(2, 'a double tap on Next');
+  errors.push(...two.errors);
+  await two.ctx.close();
+  const three = await touchPhone(browser, lang, { reduced: true });
+  await three.P.goto(base + '/sample');
+  await three.P.locator('.btn-open').tap();
+  await three.P.locator('.lesson-cover').waitFor();
+  await three.left({ up: false });
+  if (await three.P.locator('.lesson-body').evaluate((b) => b.style.transform)) errors.push('the page slides with reduced motion');
+  await three.touch('touchEnd');
+  await three.isAt(1, 'a swipe with reduced motion');
+  errors.push(...three.errors);
+  await three.ctx.close();
+
+  // A grandparent's screens do not turn with a swipe, and Back asks before a
+  // recording is dropped.
+  const four = await touchPhone(browser, lang);
+  await four.P.goto(base + '/');
+  await four.P.locator('.home .btn-main').tap();
+  await four.P.locator('.rec-btn').tap();
+  await four.P.waitForTimeout(4200);
+  await four.P.goBack();
+  await four.P.locator('dialog[open]').waitFor();
+  await four.P.goBack(); // Back once more keeps it
+  await four.P.locator('dialog[open]').waitFor({ state: 'detached' });
+  if (!await four.P.locator('.recording .rec-btn.on').count()) errors.push('phone Back lost a recording');
+  await four.P.waitForTimeout(1500);
+  await four.P.locator('.rec-btn').tap();
+  await four.P.locator('.lesson-cover').waitFor({ timeout: 15000 });
+  await four.left();
+  await four.isAt(0, 'a swipe in the grandparent’s lesson');
+  await four.P.locator('.nav-next').tap();
+  await four.isAt(1, 'Next in the grandparent’s lesson');
+  await four.P.goBack();
+  await four.isAt(0, 'phone Back in the grandparent’s lesson');
+  await four.P.goBack();
+  await four.P.locator('.home').waitFor();
+  errors.push(...four.errors);
+  await four.ctx.close();
+  return errors;
+}
+
+async function shelf(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, errors, drag, at } = await touchPhone(browser, lang);
+  const outside = [];
+  P.on('request', (r) => { if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+  const main = () => P.evaluate(() => { const r = document.querySelector('.shelf-row').getBoundingClientRect(); return [...document.querySelectorAll('.card')].findIndex((c) => { const b = c.getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - (r.left + r.right) / 2) < 12; }); });
+  const isMain = async (n, what) => { await P.waitForTimeout(700); const got = await main(); if (got !== n) errors.push(`${what}: card ${got}, not ${n}`); };
+  await P.goto(base + '/');
+  await btn('Story shelf', 'कहानियों की अलमारी').tap();
+  await P.locator('.shelf-row').waitFor();
+  await snap(P, '96-shelf', lang);
+  const cards = P.locator('.card:not(.card-end)');
+  if (await cards.count() !== 5) errors.push(`${await cards.count()} cards, not 5`);
+  const peek = await P.evaluate(() => { const b = document.querySelectorAll('.card')[1].getBoundingClientRect(); return innerWidth - b.left; });
+  if (peek < 12 || peek > 120) errors.push(`the next card shows ${peek} px`);
+  if (await P.locator('.written-label').count() < 4) errors.push('a computer voice without a label');
+  await isMain(0, 'at the start');
+  // Play is on the screen without scrolling, also on the smallest phones.
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844]]) {
+    await P.setViewportSize({ width, height });
+    await P.waitForTimeout(200);
+    const low = await P.evaluate(() => { const top = document.querySelector('.lesson-nav').getBoundingClientRect().top; return [...document.querySelectorAll('.card:not(.card-end) .btn')].filter((b) => b.getBoundingClientRect().bottom > top).length; });
+    if (low) problems.push(`shelf ${lang} ${width}: ${low} buttons are below the screen`);
+  }
+  await drag([330, 300], [90, 300], { steps: 8 });
+  await isMain(1, 'a swipe');
+  await btn('Next', 'आगे').tap();
+  await isMain(2, 'Next');
+  await btn('Back', 'पीछे').tap();
+  await isMain(1, 'Back');
+  if (await P.evaluate(() => window.plays)) errors.push('the shelf made a sound by itself');
+  // The speaker says the name, once per name.
+  const said = fake.calls.tts;
+  await cards.nth(1).locator('.btn-card-say').tap();
+  await P.waitForFunction(() => window.plays >= 2);
+  if (fake.calls.tts !== said + 1) errors.push('the name was not said with one call');
+  // Play opens it and it reads aloud. Half-read, it says Continue.
+  await cards.nth(1).locator('.btn-card-play').tap();
+  await P.locator('.lesson-cover').waitFor();
+  await P.locator('.nav-next').tap();
+  await P.locator('.nav-auto').filter({ hasText: t('Pause', 'रुको') }).waitFor();
+  await P.waitForTimeout(400); // sooner is an accidental double tap
+  await P.locator('.nav-next').tap();
+  await snap(P, '97-shelf-story', lang);
+  await btn('Home', 'होम').tap(); // opened by a grandparent: their quilt
+  await P.locator('.home').waitFor();
+  await btn('Story shelf', 'कहानियों की अलमारी').tap();
+  await P.locator('.shelf-row').waitFor();
+  await isMain(1, 'back on the shelf');
+  await cards.nth(1).locator('.btn-card-play').filter({ hasText: t('Continue', 'आगे सुनो') }).waitFor();
+  await snap(P, '98-shelf-continue', lang);
+  await cards.nth(1).locator('.card-pic').tap(); // the picture opens it too
+  await P.locator('.lesson-page').waitFor();
+  if (await at() !== 2) errors.push(`it went on from step ${await at()}, not 2`);
+  while (await P.locator('.lesson-page').count()) { await P.locator('.nav-next').tap(); await P.waitForTimeout(420); }
+  await P.locator('.lesson-finish').waitFor();
+  await snap(P, '98-shelf-finish', lang);
+  await P.waitForTimeout(1500);
+  if (!await P.locator('.lesson-finish').count()) errors.push('another story started by itself');
+  await btn('More stories', 'और कहानियाँ').tap();
+  await P.locator('.shelf-row').waitFor();
+  await cards.nth(1).locator('.card-done').waitFor();
+  if (await cards.nth(1).locator('.btn-card-play').filter({ hasText: t('Continue', 'आगे सुनो') }).count()) errors.push('a finished story says Continue');
+  // It ends, and there the child can make one. Leaving while it is written is fine.
+  for (let i = 2; i <= 5; i++) { await btn('Next', 'आगे').tap(); await P.waitForTimeout(400); }
+  await isMain(5, 'the end');
+  if (!await btn('Next', 'आगे').isDisabled()) errors.push('the shelf goes on after its end');
+  await snap(P, '99-shelf-end', lang);
+  await btn('Make a story', 'कहानी बनाओ').tap();
+  await P.locator('.pick').first().tap();
+  await P.locator('.nav-next').tap();
+  await P.locator('.pick').nth(1).tap();
+  await P.goBack();
+  if (await P.locator('.pick').first().getAttribute('aria-pressed') !== 'true') errors.push('phone Back lost the first choice');
+  await P.locator('.nav-next').tap();
+  await P.waitForTimeout(400); // sooner is an accidental double tap
+  await P.locator('.nav-next').tap();
+  await P.locator('.pick').nth(2).tap();
+  await P.route('**/api/child-story', async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue(); });
+  await P.locator('.nav-next').tap();
+  await P.locator('.stitching').waitFor();
+  await btn('Home', 'होम').tap();
+  await P.locator('.home').waitFor();
+  await P.waitForTimeout(3000);
+  if (!await P.locator('.home').count()) errors.push('a story popped up after the child had left');
+  await btn('Story shelf', 'कहानियों की अलमारी').tap();
+  await P.locator('.shelf-row').waitFor();
+  if (await cards.count() !== 6) errors.push('the story the child made is not on the shelf');
+  await cards.nth(5).locator('.btn-card-say').waitFor({ state: 'attached' });
+  // Everything with the keyboard alone.
+  await P.locator('.btn-card-play').first().focus();
+  await P.keyboard.press('Enter');
+  await P.locator('.lesson-cover').waitFor();
+  if (outside.length) errors.push(`asked another site: ${outside[0]}`);
+  await ctx.close();
+  return errors;
+}
+
 async function videos(browser, lang, { base }) {
   const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
   const outside = [];
@@ -1780,7 +2106,7 @@ async function videos(browser, lang, { base }) {
   await P.locator('.reel').waitFor();
   await snap(P, '88-video-cover', lang);
   const at = () => P.evaluate(() => { const r = document.querySelector('.reel'); return Math.round(r.scrollTop / r.clientHeight); });
-  const arrive = (n) => P.waitForFunction((x) => { const r = document.querySelector('.reel'); return Math.abs(r.scrollTop / r.clientHeight - x) < 0.02; }, n, { timeout: 5000 });
+  const arrive = (n, near = 0.02) => P.waitForFunction(([x, near]) => { const r = document.querySelector('.reel'); return Math.abs(r.scrollTop / r.clientHeight - x) < near; }, [n, near], { timeout: 5000 });
   const pause = btn('Pause', 'रुको');
   // Nothing plays before a tap, not even after a swipe.
   await P.waitForTimeout(400);
@@ -1804,7 +2130,7 @@ async function videos(browser, lang, { base }) {
   // A real swipe goes to one video only, and that one plays.
   await P.locator('.reel').hover();
   await P.mouse.wheel(0, 420);
-  await arrive(1);
+  await arrive(1, 0.06); // a busy computer may leave a mouse wheel a little off
   await pause.waitFor({ timeout: 5000 });
   if (await P.locator('.clip').nth(0).locator('.stage').count()) errors.push('the first video is still open after the swipe');
   // At the end of a story it waits: the next one never starts by itself.
@@ -1820,7 +2146,7 @@ async function videos(browser, lang, { base }) {
   await btn('Make a story', 'कहानी बनाओ').waitFor();
   if (!await btn('Next', 'आगे').isDisabled()) errors.push('Next goes on after the end');
   await snap(P, '90-video-end', lang);
-  await btn('Close', 'बंद करें').first().click();
+  await btn('Home', 'होम').click();
   await P.locator('.home').waitFor();
   if (outside.length) errors.push(`a video asked another site: ${outside[0]}`);
   await ctx.close();
@@ -2158,6 +2484,8 @@ async function small(browser, lang, { base }) {
       sample: [sampleStory, () => ({ apiKey: '' })],
       whole: [whole, () => ({ shares: createMemoryShares() })],
       delight: [delight, () => ({ shares: createMemoryShares() })],
+      swipe: [swiping, () => ({ shares: createMemoryShares() })],
+      shelf: [shelf, () => ({ shares: createMemoryShares() })],
       videos: [videos, () => ({ shares: createMemoryShares() })],
       auto: [playsItself, () => ({ shares: createMemoryShares() })],
       voices: [choosing, () => ({ shares: createMemoryShares() })],

@@ -42,3 +42,19 @@ test('the video page opens by its own link and loads nothing from outside', asyn
   assert.doesNotMatch(csp, /https?:|youtube/);
   assert.doesNotMatch(fs.readFileSync(path.join(PUBLIC, 'js', 'videos.js'), 'utf8'), /https?:\/\/|iframe|innerHTML/);
 });
+
+test('the story shelf: our own titles are read aloud, and nothing else without a pass', async () => {
+  const app = await startApp();
+  try {
+    const say = (text, lang = 'hi-IN', url = '/api/speak') => fetch(app.base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, lang }) }).then((r) => r.status);
+    const [, own] = videos;
+    assert.equal(await say(own.title), 200);
+    assert.equal(await say(own.title), 200);
+    assert.equal(app.fake.calls.tts, 1); // paid once
+    assert.equal(await say(require('../public/sample.json').lesson.title), 200);
+    assert.equal(await say('कुछ और'), 403);
+    assert.equal(await say(own.title, 'ta-IN'), 403);
+    assert.equal(await say(own.pages[0].hi, 'hi-IN', '/api/letters'), 200);
+    assert.equal((await fetch(app.base + '/stories')).status, 200);
+  } finally { await app.close(); }
+});

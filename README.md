@@ -49,6 +49,7 @@ Each one was tried once with the real Sarvam on 29 December: see [Honest limits]
 
 **For children**
 
+- [Swipe through a story, and pick one from the story shelf](#easy-to-move-through-for-a-child-who-cannot-read-yet), without reading a word.
 - [Story videos](#story-videos-swipe-without-the-risks-of-a-video-site): five short animated stories, with no adverts and no endless feed.
 - [The Story Director](#the-story-director-pages-that-come-alive): pages that move, with effects chosen from a safe list.
 - [A sent story plays by itself](#a-sent-story-plays-by-itself) after one tap on **Open**, with **Pause**.
@@ -122,7 +123,8 @@ voice, open **Family** and tap **Delete my voice sample**.
 | ![A gift from Nani, labelled as written by the app in an AI copy of her voice](docs/screenshots/gift.png) | ![A story page in Hindi and English with a listen button](docs/screenshots/listen.png) | ![A quiz question answered right, with a star](docs/screenshots/quiz.png) | ![A question for Nani and a Call Nani button](docs/screenshots/call.png) |
 
 1. Open the link and tap **Open**. The story plays and turns its own pages.
-2. Touch the page or tap **Pause** to stop, and **Play** to go on.
+2. Tap the picture to pause or play. Swipe left for the next page and right for the one before,
+   or use **Next** and **Back**.
 3. After the five words, answer three questions for stars.
 4. Tap **Tell Nani** to send your stars, then **Call Nani**. The first time, a grown-up
    types the phone number. It stays on that phone.
@@ -279,6 +281,18 @@ What was wrong before: numbers in a sentence and Hinglish were not understood, a
 as a second wrong try, and on an iPhone the microphone meter could stay at zero. The public sample has **Say it** too, with its own limit of 30
 calls a day (`DAILY_SAMPLE_ANSWERS`), so its visitors cannot use up the calls real recordings need.
 
+### Easy to move through, for a child who cannot read yet
+- **Swipe** left or right to turn a page. The page follows the finger. A swipe may do only what **Next** and
+  **Back** may do: it cannot skip an open question, answer one or call anyone. The buttons stay, and the
+  arrow keys work too.
+- **Tap the picture** to play or pause. A row of big stitches on top shows the page.
+- **The story shelf** ([/stories](https://nani-kahani.onrender.com/stories)) shows one big picture card at a time: the story that
+  was sent, the sample, four of our own, and those the child made. A speaker button says the name. A finished
+  story has a star, a half-read one says **Continue**. The shelf ends, and nothing on it starts by itself.
+- **Home** is always in the same corner. The phone's **Back** goes one step back, and asks before a
+  recording is dropped. The page and the answers are kept on that phone, never the share link itself.
+- A grandparent's own screens keep plain buttons and do not turn with a swipe.
+
 ### Story videos: swipe, without the risks of a video site
 **Story videos** on the first screen (or [/videos](https://nani-kahani.onrender.com/videos))
 shows short animated stories, one per screen, with words that light up as they are read.
@@ -370,7 +384,8 @@ npm run e2e            # two browser profiles: make, send, open, finish, see the
                        # microphone, an ended link and no database;
                        # a story in a voice copy, from consent to the child's phone;
                        # refused ideas, ready-made stories, kept recordings
-                       # and the child's story maker
+                       # and the child's story maker; swipes with a pretend touch screen,
+                       # the phone's Back button and the story shelf
 npm run e2e -- --shots # also screenshots at 320, 360, 390, 768 and 1280 px, English and Hindi
 ```
 
@@ -407,6 +422,8 @@ story is.
   mistake. Real handwriting and real phone photos have not been tried yet.
 - English letters and language finding: one real test each, both right. The pronunciation list
   was accepted and used by the voice; whether it sounds better needs a person to listen.
+- Swiping and the phone's Back button have been tested with a pretend touch screen in desktop Chrome only.
+  Chrome on Android may treat Back differently when a screen changed without a tap.
 - Automatic play has been tested in a desktop browser only, not yet on a real iPhone or Android
   phone. Opening a sent story now reads all of it, so it uses up to 11 text-to-speech calls the
   first time (the server keeps the sound for later).
@@ -525,6 +542,7 @@ under `unchecked` in `index.json` still need a native speaker's check.
   `js/letter.js` the photo of a letter, `js/voice-copy.js` the voice sample and its consent, `js/play.js` the sparkles and
   soft sounds,
   `js/stage.js` the moving pictures, `js/videos.js` the story videos,
+  `js/shelf.js` the story shelf, `js/swipe.js` turning pages with a finger, `js/back.js` the phone's Back button,
   `js/heard.js` which answer a child said,
   `js/call.js` the call button, `js/word-art.js` the picture on a word card)
 - `chat.js`: one chat call, to check that the Sarvam key works

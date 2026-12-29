@@ -31,7 +31,7 @@ export function createLetter({ screen, messageScreen, focusHeading, errorText, m
 
   function open() {
     lang = lang || storyCode();
-    const root = screen('letter', { nav: false, rerender: open });
+    const root = screen('letter', { nav: false, rerender: open, back: leave });
     const err = el('p', { id: 'l-error', class: 'send-error', role: 'alert' });
     const preview = el('div', { class: 'letter-preview', hidden: true });
     const file = el('input', { id: 'l-photo', type: 'file', accept: 'image/jpeg,image/png', class: 'sr-only', 'aria-describedby': 'l-privacy l-error' });
@@ -87,14 +87,14 @@ export function createLetter({ screen, messageScreen, focusHeading, errorText, m
       check(text);
     } catch (e) {
       const [title, help, iconName] = e.code === 'letter_unread' ? ['letter.unread', 'letter.unreadHelp', 'camera'] : errorText(e.code);
-      messageScreen({ name: 'making', iconName, title, help, actionLabel: 'action.tryAgain', action: open, secondLabel: 'action.home', second: leave });
+      messageScreen({ name: 'making', iconName, title, help, actionLabel: 'action.tryAgain', action: open, secondLabel: 'action.home', second: leave, back: leave });
     }
   }
 
   // Reading handwriting can go wrong, so nothing is made from words that a
   // person has not seen.
   function check(text) {
-    const root = screen('letter', { nav: false, lockLang: true });
+    const root = screen('letter', { nav: false, lockLang: true, back: leave });
     const words = el('textarea', { id: 'l-words', rows: '9', maxlength: '4000', lang: tag(lang), 'aria-describedby': 'l-help' });
     words.value = text;
     const form = el('form', { class: 'family letter', novalidate: true },

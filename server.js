@@ -290,6 +290,10 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   // Read a word or a page aloud, in the voice picked for the elder.
   // Only text from a story this server approved, proved by its pass.
   // Cached so the same text costs one call.
+  const videos = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'videos.json'), 'utf8')).videos;
+  const sample = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'sample.json'), 'utf8'));
+  // The names of our own stories, for the speaker button on the story shelf.
+  const ownTitle = (text, lang) => (lang === sample.storyLang && text === sample.lesson.title) || (lang === 'hi-IN' && videos.some((v) => v.title === text));
   route('POST', /^\/api\/speak$/, async (req) => {
     const body = await readJson(req, BODY_LIMITS.small);
     if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
@@ -299,7 +303,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const speaker = body.speaker === undefined ? null : pick(SPEAKERS, body.speaker);
     const mood = body.mood === undefined ? 'plain' : pick(Object.keys(MOODS), body.mood);
     if (!text || !lang || elder === false || !mood || (body.speaker !== undefined && !speaker)) throw new HttpError(400, 'bad_request');
-    if (!sealer.checkPass(body.pass, text, lang)) throw new HttpError(403, 'not_approved');
+    if (!ownTitle(text, lang) && !sealer.checkPass(body.pass, text, lang)) throw new HttpError(403, 'not_approved');
     return { audio: await readAloud(req, text, lang, elder, { speaker, mood }) };
   });
 
@@ -329,9 +333,9 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   });
 
   // A page or a word in English letters. Only for approved text, like
-  // /api/speak, or the words of the sample that ships with the app.
-  const sample = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'sample.json'), 'utf8'));
-  const inSample = (text, lang) => lang === sample.storyLang && [...sample.lesson.pages.map((p) => p.text), ...sample.lesson.words.map((w) => w.word)].includes(text);
+  // /api/speak, or the words of the stories that ship with the app.
+  const inSample = (text, lang) => (lang === sample.storyLang && [...sample.lesson.pages.map((p) => p.text), ...sample.lesson.words.map((w) => w.word)].includes(text))
+    || (lang === 'hi-IN' && videos.some((v) => v.pages.some((p) => p.hi === text)));
   route('POST', /^\/api\/letters$/, async (req) => {
     limit(req, 'letters');
     const body = await readJson(req, BODY_LIMITS.small);
@@ -400,7 +404,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   }
 
   function serveStatic(req, res, pathname) {
-    if (pathname === '/' || pathname === '/sample' || pathname === '/videos' || /^\/s\/[^/]*$/.test(pathname)) {
+    if (pathname === '/' || pathname === '/sample' || pathname === '/videos' || pathname === '/stories' || /^\/s\/[^/]*$/.test(pathname)) {
       const headers = { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', vary: 'accept-language', ...SECURITY_HEADERS };
       // Shared story pages: keep them out of search engines and caches.
       if (pathname.startsWith('/s/')) Object.assign(headers, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' });

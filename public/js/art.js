@@ -24,6 +24,9 @@ export const PICTURE_NAMES = SCENE_NAMES;
 
 // Line icons, drawn to sit next to a word, never alone.
 const ICONS = {
+  home: '<path d="M3 11.5 12 4l9 7.500M5.500 10v10.500h13V10M10 20.500v-6h4v6"/>',
+  shelf: '<path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.400-.900 3.400 14.800-3.400.900z"/>',
+  hand: '<path d="M9 13V4.500a1.500 1.500 0 0 1 3 0V10l5.400 1.200a2 2 0 0 1 1.500 2.300L18 18a4 4 0 0 1-3.900 3h-2.400a4 4 0 0 1-3.200-1.600l-3.700-4.700a1.500 1.500 0 0 1 2.300-1.900z"/>',
   quilt: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18" stroke-dasharray="2 2"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   family: '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 20c0-3 1.5-5 3-5s4 2 4 5"/>',

@@ -259,6 +259,7 @@ function createSealer(secret) {
         pages: (voice ? voice.pages : lesson.pages.map((p) => p.text)).map((x) => pass(x, lang)),
         words: (voice ? voice.words : lesson.words.map((w) => w.word)).map((x) => pass(x, lang)),
         ask: ask ? pass(ask, lang) : null,
+        title: voice ? null : pass(lesson.title, lang), // there is no Hindi title
       };
     },
     // A voice sample whose consent was heard, and the sound made from one.

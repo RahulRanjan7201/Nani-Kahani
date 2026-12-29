@@ -17,6 +17,9 @@ import { voicePicker, moodOf } from './voices.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
+import { swipeable, ignoreDoubleTaps } from './swipe.js';
+import { setBack, listenBack } from './back.js';
+import { showShelf } from './shelf.js';
 import { hasTour, autoTour, startTour, refreshTour, resetTours } from './guide.js';
 
 const main = document.getElementById('main');
@@ -24,9 +27,18 @@ const state = { settings: store.getSettings(), sharing: false, making: true, mod
 
 // ---------- page frame ----------
 
-function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio = false } = {}) {
+// Screens a child uses: bigger buttons, and Home always in the same corner.
+const KID = ['gift', 'child-lesson', 'maker', 'maker-wait', 'videos', 'shelf'];
+const goHome = () => (state.mode === 'child' ? openShelf() : showHome());
+
+// `back`: what the phone's Back button does here. Null leaves the app.
+function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio = false, back = name === 'home' ? null : goHome } = {}) {
   state.rerender = rerender;
+  state.turn = null;
   document.body.dataset.screen = name;
+  const kid = state.mode === 'child' || KID.includes(name);
+  document.body.classList.toggle('kid', kid);
+  setBack(back);
   document.body.classList.toggle('no-nav', !nav || state.mode !== 'grand');
   document.getElementById('lang-switch').hidden = lockLang;
   document.getElementById('help').hidden = !hasTour(name);
@@ -37,6 +49,8 @@ function screen(name, { nav = true, rerender = null, lockLang = false, keepAudio
   if (!keepAudio) { stopAudio(); music.rest(); awake(false); }
   hideToast();
   document.querySelector('.topbar .lesson-close')?.remove();
+  document.querySelectorAll('.over-pic.teach').forEach((x) => x.remove());
+  if (kid) homeButton();
   main.replaceChildren();
   window.scrollTo(0, 0);
   return main;
@@ -50,11 +64,12 @@ function focusHeading() {
   if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
 }
 
-// Close sits in the top bar, in place of the app's name on a phone: a whole
-// row more for the story.
-function closeButton(onclick) {
-  document.querySelector('.topbar .brand').after(button(t('lesson.close'), { kind: 'quiet', iconName: 'close', cls: 'lesson-close', onclick }));
+// Close and Home sit in the top bar, in place of the app's name on a phone: a
+// whole row more for the story.
+function closeButton(onclick, word = 'lesson.close', iconName = 'close') {
+  document.querySelector('.topbar .brand').after(button(t(word), { kind: 'quiet', iconName, cls: 'lesson-close', onclick }));
 }
+const homeButton = () => closeButton(goHome, 'kid.home', 'home');
 
 // A word too long for its button gets smaller letters: it is never broken in
 // the middle, unless even 14px is too wide.
@@ -93,6 +108,12 @@ function buildChrome() {
   document.fonts?.addEventListener?.('loadingdone', fitBar);
   const sw = document.getElementById('lang-switch');
   sw.addEventListener('click', pickLanguage);
+  listenBack();
+  ignoreDoubleTaps();
+  addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (d && state.turn && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !e.target.closest('input, select, textarea, dialog')) state.turn(d);
+  });
   document.getElementById('help').addEventListener('click', () => startTour(document.body.dataset.screen));
   document.querySelectorAll('[data-nav]').forEach((a) => a.addEventListener('click', (e) => {
     e.preventDefault();
@@ -144,8 +165,8 @@ function labelChrome() {
 // A designed screen for errors, empty and offline states: one clear next step.
 // Texts are i18n keys, so the screen can switch language.
 function messageScreen(opts) {
-  const { name = 'message', iconName = 'dot', title, help, note, actionLabel, action, secondLabel, second, nav = false, art } = opts;
-  const root = screen(name, { nav, rerender: () => messageScreen(opts) });
+  const { name = 'message', iconName = 'dot', title, help, note, actionLabel, action, secondLabel, second, nav = false, art, back } = opts;
+  const root = screen(name, { nav, rerender: () => messageScreen(opts), back });
   root.append(el('section', { class: 'message' },
     art ? el('div', { class: 'message-art' }, picture(art)) : el('div', { class: 'message-icon' }, icon(iconName)),
     el('h1', { text: t(title) }),
@@ -307,6 +328,7 @@ async function showHome() {
       stories.some((s) => !s.draft) ? null : el('p', { class: 'lead home-pitch', text: t('home.pitch') }),
       button(t('home.tell'), { kind: 'main', iconName: 'mic', cls: 'btn-wide', onclick: showRecord }),
       button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
+      shelfButton(),
       videosButton(showHome),
       nextCard(stories),
       installCard(),
@@ -431,7 +453,7 @@ function showRecord({ idea } = {}) {
   if (!canRecord()) {
     return messageScreen({ name: 'record', iconName: 'mic', title: 'record.unsupported', help: 'record.unsupportedHelp', actionLabel: 'write.open', action: showWrite, secondLabel: 'action.home', second: showHome });
   }
-  const root = screen('record', { nav: false, rerender: () => showRecord({ idea }) });
+  const root = screen('record', { nav: false, rerender: () => showRecord({ idea }), back: () => { if (!big.disabled) cancelNow(); } });
   const ideas = el('div', { class: 'ideas' },
     idea ? el('p', { class: 'ideas-next' }, icon('sun'), el('span', { lang: tag(idea.lang), text: idea.text })) : null,
     el('p', { class: 'ideas-head', text: t('record.ideas') }),
@@ -643,8 +665,10 @@ async function makeLesson(job) {
   const steps = job.letter ? [t('make.step2')] : job.topic ? [t('make.write'), ...(job.voice ? [t('copy.step')] : [])] : [t('make.step1'), t('make.step2')];
   // One gentle line for the step that is really running.
   const lines = job.letter ? ['make.line2'] : job.topic ? ['make.lineWrite', 'copy.line'] : ['make.line1', 'make.line2'];
+  // The phone's Back must not lose the recording or the story being made.
+  const stay = () => announce(t('make.wait'));
   const draw = (current) => {
-    const root = screen('making', { nav: false, lockLang: true });
+    const root = screen('making', { nav: false, lockLang: true, back: stay });
     root.append(el('section', { class: 'making' },
       el('h1', { text: t('make.title') }),
       el('ol', { class: 'steps' }, steps.map((label, i) => {
@@ -673,7 +697,7 @@ async function makeLesson(job) {
     const again = err.code === 'no_speech';
     // The only copy is on this page: do not offer a way to lose it.
     if (!job.topic && !job.letter && !draftSaved && !again) {
-      return messageScreen({ name: 'making', iconName: ic, title, help, note: kept(), actionLabel: 'action.tryAgain', action: () => makeLesson(job) });
+      return messageScreen({ name: 'making', iconName: ic, title, help, note: kept(), actionLabel: 'action.tryAgain', action: () => makeLesson(job), back: () => announce(t('draft.notKept')) });
     }
     // Trying again right now cannot work, so going home is the main choice.
     if (['daily_limit', 'no_credits', 'no_key'].includes(err.code)) {
@@ -748,8 +772,9 @@ function openLesson(story, mode, opts = {}) {
   const T = story.translation;
   const steps = [{ type: 'cover' }, ...L.pages.map((p, i) => ({ type: 'page', i })), ...L.words.map((w, i) => ({ type: 'word', i })), ...L.questions.map((q, i) => ({ type: 'question', i })), { type: 'finish' }];
   // The four parts of a lesson, to jump between.
-  const parts = [['story', 'quilt', ['cover', 'page']], ['words', 'words', ['word']], ['quiz', 'quiz', ['question']], ['stars', 'star', ['finish']]]
+  const allParts = [['story', 'quilt', ['cover', 'page']], ['words', 'words', ['word']], ['quiz', 'quiz', ['question']], ['stars', 'star', ['finish']]]
     .map(([id, iconName, types]) => ({ id, iconName, at: steps.flatMap((s, i) => (types.includes(s.type) ? [i] : [])) })).filter((p) => p.at.length);
+  const parts = L.questions.length ? allParts : allParts.slice(0, 1); // no quiz, no stars
   // A Maithili story is heard in Hindi: `voice` holds those words.
   const heardLang = story.voice ? 'hi-IN' : story.storyLang;
   const aloud = { page: (i) => (story.voice ? story.voice.pages[i] : L.pages[i].text), word: (i) => (story.voice ? story.voice.words[i] : L.words[i].word), ask: () => (story.voice ? story.voice.ask : L.ask) };
@@ -761,7 +786,15 @@ function openLesson(story, mode, opts = {}) {
   // it.
   const pageSounds = new Map();
   const voiceEl = opts.voiceEl || new Audio();
-  const ls = { at: opts.at || 0, heard: new Set(), answers: L.questions.map(() => ({ tries: 0, done: false, right: false })), told: false, fresh: opts.fresh };
+  // A child's phone remembers the page and the answers of a half-read story.
+  const place = (mode !== 'grand' && opts.key && placeOf(opts.key, story)) || {};
+  const ls = { at: place.at || 0, heard: new Set(place.heard), answers: place.answers || L.questions.map(() => ({ tries: 0, done: false, right: false })), told: false, fresh: opts.fresh };
+  const keepPlace = () => {
+    if (mode === 'grand' || !opts.key) return;
+    const over = steps[ls.at].type === 'finish';
+    store.savePlace(opts.key, { at: over ? 0 : ls.at, done: over || Boolean(store.getPlaces()[opts.key]?.done), heard: [...ls.heard], answers: ls.answers });
+  };
+  const stepOut = mode === 'grand' ? showHome : opts.up || opts.leave || goHome;
   const elder = () => elderName(story.elder);
   const right = () => ls.answers.filter((a) => a.right).length;
 
@@ -771,7 +804,7 @@ function openLesson(story, mode, opts = {}) {
   // each question, because only the child can answer. A touch or Pause holds it;
   // Play goes on from the same place. Nothing goes on to another story.
   // A story somebody sent starts with the tap on Open.
-  const auto = { on: ((mode === 'child' || mode === 'sample') && state.settings.autoplay !== false) || player?.kind === 'story', timer: 0, turn: -1, lengths: null, story: null };
+  const auto = { on: opts.play || ((mode === 'child' || mode === 'sample') && state.settings.autoplay !== false) || player?.kind === 'story', timer: 0, turn: -1, lengths: null, story: null, skip: opts.skip || 0 };
   const inStory = (type) => type === 'cover' || type === 'page';
   const canPlay = () => inStory(steps[ls.at].type) || steps[ls.at].type === 'word';
   const real = Boolean(story.recording?.length); // their own voice
@@ -857,7 +890,8 @@ function openLesson(story, mode, opts = {}) {
     if (real && inStory(s.type)) {
       if (player?.kind !== 'story') {
         auto.turn = -1;
-        const p = playAudio(story.recording, 'story', voiceEl);
+        auto.skip = pieceFor(story, ls.at);
+        const p = playAudio(story.recording.slice(auto.skip), 'story', voiceEl);
         p.promise.then((ok) => { if (!ok && p.blocked && still()) autoPause(); });
       }
       auto.story = player;
@@ -885,7 +919,8 @@ function openLesson(story, mode, opts = {}) {
   // only share out its time, and one is never turned back.
   function follow() {
     if (player?.kind !== 'story') return auto.story?.done ? storyOver() : autoFail('failed');
-    const { i, time } = player.at();
+    const { time } = player.at();
+    const i = player.at().i + auto.skip;
     const long = auto.lengths || story.recording.map(() => 25);
     const all = long.reduce((a, b) => a + b, 0);
     const now = long.slice(0, i).reduce((a, b) => a + b, 0) + time;
@@ -912,8 +947,8 @@ function openLesson(story, mode, opts = {}) {
   const onVoice = () => { if (paintStage() === false) audioSubs.delete(onVoice); };
   function stage(name, play) {
     const s = createStage(name, play, {
-      label: t('play.tap'), speaking,
-      onTap: ({ sound }, point) => { if (!player) placeSound(sound); sparkle(s.node, 12, point); },
+      label: t(mode === 'grand' ? 'play.tap' : 'play.toggle'), speaking,
+      onTap: ({ sound }, point) => { if (!player && !auto.on) placeSound(sound); sparkle(s.node, 12, point); },
     });
     paintStage = () => { if (s.node.isConnected) s.paint(); else return false; };
     audioSubs.add(onVoice);
@@ -924,17 +959,22 @@ function openLesson(story, mode, opts = {}) {
     hush();
     painters = [];
     const step = steps[ls.at];
-    const root = screen(mode === 'grand' ? 'lesson' : 'child-lesson', { nav: false, rerender: render, keepAudio: true });
+    const root = screen(mode === 'grand' ? 'lesson' : 'child-lesson', { nav: false, rerender: render, keepAudio: true, back: () => (ls.at ? go(-1) : stepOut()) });
+    keepPlace();
     const wrap = el('section', { class: `lesson lesson-${step.type}` });
-    if (mode === 'grand' || opts.fromHome || opts.leave) closeButton(opts.leave || showHome);
+    if (mode === 'grand') closeButton(showHome);
     const top = el('div', { class: 'lesson-top' },
       el('p', { class: 'lesson-progress sr-only', text: t('lesson.progress', { n: ls.at + 1, total: steps.length }) }),
-      sections());
+      mode === 'grand' ? null : stitches(step), sections());
     const body = el('div', { class: 'lesson-body' });
     wrap.append(top, body);
     auto.body = body;
-    // A touch on the page pauses it. Real buttons and boxes keep their job.
+    // For a child the picture is the big Play button. A touch on the rest of
+    // the page only pauses. Real buttons and boxes keep their job.
     body.addEventListener('click', (e) => {
+      const pic = mode !== 'grand' && e.target.closest('button.stage');
+      if (pic) overPicture(pic, 'flash', auto.on ? 'pause' : 'play', auto.on ? 'listen.pause' : 'listen.play', 650);
+      if (pic && !auto.on) return autoPlay();
       if (!auto.on || !canPlay() || e.target.closest('button:not(.stage), a, input, label, select')) return;
       e.stopPropagation();
       autoPause();
@@ -945,6 +985,12 @@ function openLesson(story, mode, opts = {}) {
     const next = button(t('lesson.next'), { kind: canPlay() ? 'soft' : 'main', iconName: 'next', cls: 'nav-next', onclick: () => go(1) });
     if (ls.at === 0) back.hidden = true;
     if (step.type === 'finish') next.hidden = true;
+    if (mode !== 'grand') {
+      const may = (d) => (d < 0 ? ls.at > 0 : !next.hidden && !next.disabled);
+      const turn = (d) => { if (may(d)) go(d); };
+      state.turn = turn; // the arrow keys
+      swipeable(wrap, body, { may, go: (d) => { state.settings = store.saveSettings({ swiped: true }); go(d); } });
+    }
     nav.append(back);
     // Whoever only wants a look at the sample can leave the words or the quiz.
     if (step.type === 'page' || (step.type === 'word' && (auto.on || mode !== 'sample'))) {
@@ -967,12 +1013,20 @@ function openLesson(story, mode, opts = {}) {
     root.append(wrap, nav);
     focusHeading();
     if (mode === 'grand') autoTour('lesson');
+    else if (step.type === 'page') teachSwipe(body.querySelector('.stage'));
     autoStep();
+  }
+
+  // One big stitch for each page (or word, or question) of this part.
+  function stitches(step) {
+    const all = steps.filter((s) => s.type === (step.type === 'cover' ? 'page' : step.type));
+    return el('div', { class: 'page-stitches', 'aria-hidden': 'true' }, all.length < 2 ? null : all.map((s) => el('span', { class: s === step ? 'now' : '' })));
   }
 
   // Story, Words, Quiz, Stars: shows where we are, and a tap goes there. The
   // quiz opens at the first open question, the stars once all are answered.
   function sections() {
+    if (parts.length < 2) return null;
     const open = ls.answers.findIndex((a) => !a.done);
     return el('nav', { class: 'sections', 'aria-label': t('parts.label') }, parts.map((p) => {
       const now = p.at.includes(ls.at);
@@ -997,7 +1051,7 @@ function openLesson(story, mode, opts = {}) {
     render();
     main.querySelector('.lesson')?.classList.add(d > 0 ? 'turn-next' : 'turn-back');
     if (player || (auto.on && canPlay())) return; // a voice is speaking: no sounds over it
-    if (type !== 'finish' || !right()) return chime('page');
+    if (type !== 'finish' || (!right() && L.questions.length)) return chime('page');
     chime('finish');
     confetti();
     setTimeout(() => sparkle(main.querySelector('.star-row.big'), 14), 500);
@@ -1184,6 +1238,7 @@ function openLesson(story, mode, opts = {}) {
         else msg.textContent = t('lesson.wrong');
       }
       paint();
+      keepPlace();
       if (a.done) { main.querySelector('.sections')?.replaceWith(sections()); body.querySelector('.say')?.remove(); next.disabled = false; next.focus({ preventScroll: true }); if (auto.on) autoNext(a.right ? 2200 : 4000); }
       msg.scrollIntoView({ block: 'nearest' }); // the answer to a tap is always seen
     }
@@ -1313,7 +1368,7 @@ function openLesson(story, mode, opts = {}) {
     const total = L.questions.length;
     const stars = el('div', { class: 'star-row big', role: 'img', 'aria-label': t('finish.stars', { n, total }) },
       L.questions.map((_, k) => el('span', { class: `star ${k < n ? 'got stitch-in' : ''}`, style: `animation-delay:${200 + k * 120}ms` }, icon('star'))));
-    body.append(quilt, el('h1', { text: t('finish.title') }), stars, el('p', { class: 'lead', text: ls.answers.some((a) => a.done) ? t('finish.stars', { n, total }) : t('finish.open') }));
+    put(body, quilt, el('h1', { text: t('finish.title') }), total ? stars : null, !total ? null : el('p', { class: 'lead', text: ls.answers.some((a) => a.done) ? t('finish.stars', { n, total }) : t('finish.open') }));
     const actions = el('div', { class: 'stack' });
     if (mode === 'child') {
       body.append(callCard());
@@ -1341,6 +1396,8 @@ function openLesson(story, mode, opts = {}) {
       actions.append(msg);
       if (state.making && story.makeStory !== false) actions.append(maker.makeButton({ storyLang: story.storyLang, childLang: story.childLang, shareId: opts.shareId, elder: story.elder, back: render, backLabel: 'maker.backStory' }));
       actions.append(videosButton(render));
+    } else if (mode === 'shelf') {
+      actions.append(button(t('shelf.more'), { kind: 'main', iconName: 'shelf', cls: 'btn-wide', onclick: openShelf }));
     } else if (mode === 'made') {
       if (opts.callElder) actions.append(callButton(opts.callElder, 'call.tellStory'));
       actions.append(button(t('maker.another'), { kind: 'soft', iconName: 'star', cls: 'btn-wide', onclick: opts.another }),
@@ -1552,7 +1609,7 @@ async function removeStory(story) {
 async function openGift(id) {
   state.mode = 'child';
   const load = () => {
-    const root = screen('gift', { nav: false, rerender: load });
+    const root = screen('gift', { nav: false, rerender: load, back: null });
     root.append(el('section', { class: 'message quiet-load' }, el('div', { class: 'gift-patch closed small' }), el('p', { class: 'lead', text: t('gift.loading') })));
   };
   load();
@@ -1561,9 +1618,9 @@ async function openGift(id) {
   try {
     data = await api.openShare(id);
   } catch (err) {
-    if (err.code === 'offline') return messageScreen({ name: 'gift', iconName: 'wifi', title: 'gift.offline', help: 'gift.offlineHelp', actionLabel: 'action.tryAgain', action: () => openGift(id) });
-    if (err.code === 'not_found') return messageScreen({ name: 'gift', art: 'moon', title: 'gift.gone', help: 'gift.goneHelp', actionLabel: 'gift.sample', action: () => openSample(), ...await madeHere(id) });
-    return messageScreen({ name: 'gift', iconName: 'dot', title: 'err.failed', help: 'err.failedHelp', actionLabel: 'action.tryAgain', action: () => openGift(id), secondLabel: 'gift.sample', second: () => openSample() });
+    if (err.code === 'offline') return messageScreen({ name: 'gift', iconName: 'wifi', title: 'gift.offline', help: 'gift.offlineHelp', actionLabel: 'action.tryAgain', action: () => openGift(id), back: null });
+    if (err.code === 'not_found') return messageScreen({ name: 'gift', art: 'moon', title: 'gift.gone', help: 'gift.goneHelp', back: null, actionLabel: 'gift.sample', action: () => openSample(), ...await madeHere(id) });
+    return messageScreen({ name: 'gift', iconName: 'dot', title: 'err.failed', help: 'err.failedHelp', back: null, actionLabel: 'action.tryAgain', action: () => openGift(id), secondLabel: 'gift.sample', second: () => openSample() });
   }
   const story = {
     lesson: data.lesson, translation: data.translation, voice: data.voice || null, storyLang: data.storyLang, childLang: data.childLang,
@@ -1582,25 +1639,65 @@ async function madeHere(id) {
   return { secondLabel: 'maker.mine', second: () => maker.mine({ storyLang: storyCode(), childLang: storyCode(), shareId: id, back, backLabel: 'lesson.back' }) };
 }
 
+// Where the child stopped in this story, if it still fits the story.
+function placeOf(key, { lesson }) {
+  const p = store.getPlaces()[key];
+  if (!p || !(p.at > 0) || p.at > lesson.pages.length + lesson.words.length + lesson.questions.length || p.answers?.length !== lesson.questions.length) return null;
+  return p;
+}
+
+// Their own recording is a row of short pieces. This is the last piece that
+// surely starts before the page of step `at`, so no words are left out.
+function pieceFor({ recording, lesson }, at) {
+  const sizes = lesson.pages.map((p) => [...p.text].length);
+  const before = sizes.slice(0, Math.max(0, at - 1)).reduce((a, b) => a + b, 0) / sizes.reduce((a, b) => a + b, 0);
+  return Math.max(0, Math.floor(before * (recording.length - 1)));
+}
+
+// The first sound only plays after a tap. That tap also lets this one element
+// read every page later: iPhones remember that for each element.
+function startSound(story, key, reading) {
+  const voiceEl = new Audio();
+  const at = placeOf(key, story)?.at || 0;
+  const skip = story.recording?.length ? pieceFor(story, at) : 0;
+  music.unlock();
+  if (story.recording?.length && at <= story.lesson.pages.length) playAudio(story.recording.slice(skip), 'story');
+  else chime('gift');
+  if (reading) {
+    voiceEl.src = URL.createObjectURL(silence());
+    voiceEl.play().catch(() => {});
+  }
+  return { voiceEl, skip };
+}
+
+// A big sign over the picture for a moment. It never catches a tap.
+function overPicture(pic, cls, iconName, word, ms) {
+  document.querySelectorAll('.over-pic').forEach((x) => x.remove());
+  const r = pic.getBoundingClientRect();
+  const sign = el('div', { class: `over-pic ${cls}`, 'aria-hidden': 'true', style: `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px` }, el('span', {}, icon(iconName), el('b', { text: t(word) })));
+  document.body.append(sign);
+  setTimeout(() => sign.remove(), ms);
+}
+
+// Once, on a phone: a hand moves over the picture.
+function teachSwipe(pic) {
+  if (state.settings.swiped || !navigator.maxTouchPoints) return;
+  state.settings = store.saveSettings({ swiped: true });
+  requestAnimationFrame(() => { if (pic.isConnected) overPicture(pic, 'teach', 'hand', 'swipe.hint', 3000); });
+}
+
 function showGift(story, id, sample = null) {
-  const root = screen('gift', { nav: false, rerender: () => showGift(story, id, sample) });
-  if (sample?.fromHome) closeButton(showHome);
+  const redraw = () => showGift(story, id, sample);
+  const root = screen('gift', { nav: false, rerender: redraw, back: id || !sample.fromHome ? null : showHome });
+  if (id) state.sent = { story, id };
+  const key = id ? store.shareKey(id) : 'sample';
   const patch = giftPatch(coverOf(story.lesson));
   patch.append(...[0, 1, 2, 3, 4].map((i) => el('span', { class: `gift-star gift-star-${i}`, 'aria-hidden': 'true' }, icon('star'))));
-  const open = el('button', { type: 'button', class: 'btn btn-main btn-open' }, el('span', { class: 'btn-label', text: t('gift.open') }));
+  const open = el('button', { type: 'button', class: 'btn btn-main btn-open' }, el('span', { class: 'btn-label', text: t(placeOf(key, story)?.at ? 'shelf.continue' : 'gift.open') }));
   open.addEventListener('click', () => {
     open.disabled = true;
-    // The first sound only plays after this tap. It also lets this one element
-    // read every page later: iPhones remember that for each element.
-    const voiceEl = new Audio();
-    music.unlock();
-    if (story.recording.length) playAudio(story.recording, 'story');
-    else chime('gift');
-    if (state.settings.autoplay !== false) {
-      voiceEl.src = URL.createObjectURL(silence());
-      voiceEl.play().catch(() => {});
-    }
-    const go = () => (sample ? openLesson(story, 'sample', { ...sample, voiceEl }) : openLesson(story, 'child', { shareId: id, voiceEl }));
+    const started = startSound(story, key, state.settings.autoplay !== false);
+    const go = () => (sample ? openLesson(story, 'sample', { ...sample, ...started, key, up: redraw }) : openLesson(story, 'child', { shareId: id, ...started, key, up: redraw }));
     if (reducedMotion()) return go();
     patch.classList.add('opening');
     sparkle(patch, 14);
@@ -1618,20 +1715,79 @@ function showGift(story, id, sample = null) {
 
 // From home the grandparent can go back to the quilt; on a child's phone the
 // sample stands alone.
+async function loadSample() {
+  const [sample] = await Promise.all([fetch('/sample.json', { cache: 'no-cache' }).then((res) => res.json()), loadConfig()]);
+  // Only a real grandparent's recording. Without it there is no "Hear Nani":
+  // a computer voice never stands in for them.
+  const blob = state.sampleVoice ? await api.soundFile(sample.recordingFile).catch(() => null) : null;
+  return { ...sample, recording: blob ? [{ blob }] : [] };
+}
+
 async function openSample({ fromHome = false } = {}) {
   if (!fromHome) state.mode = 'child';
   try {
-    const [sample] = await Promise.all([fetch('/sample.json', { cache: 'no-cache' }).then((res) => res.json()), loadConfig()]);
-    // Only a real grandparent's recording. Without it there is no "Hear Nani":
-    // a computer voice never stands in for them.
-    const blob = state.sampleVoice ? await api.soundFile(sample.recordingFile).catch(() => null) : null;
-    showGift({ ...sample, recording: blob ? [{ blob }] : [] }, null, { fromHome });
+    showGift(await loadSample(), null, { fromHome });
   } catch {
     messageScreen({ name: 'gift', iconName: 'wifi', title: 'gift.offline', help: 'gift.offlineHelp', actionLabel: 'action.tryAgain', action: () => openSample({ fromHome }), ...(fromHome ? { secondLabel: 'action.home', second: showHome } : {}) });
   }
 }
 
 // ---------- story videos ----------
+
+const loadVideos = () => fetch('/videos.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('missing'); return r.json(); }).then((r) => r.videos);
+
+// ---------- the story shelf ----------
+
+const shelfButton = () => button(t('shelf.title'), { kind: 'soft', iconName: 'shelf', cls: 'btn-wide btn-shelf', onclick: openShelf });
+
+// Every story this child can open here: the one that was sent, our own, and
+// those the child made. Nothing on it starts by itself, and it ends.
+async function openShelf() {
+  screen('shelf', { nav: false, back: state.mode === 'child' ? null : showHome }).append(el('section', { class: 'message quiet-load' }, el('p', { class: 'lead', text: t('home.loading') })));
+  const waiting = main.firstChild;
+  try {
+    const [sample, videos, made] = await Promise.all([loadSample(), loadVideos(), store.allMade().catch(() => [])]);
+    if (!waiting.isConnected) return; // left while it loaded
+    const { sent } = state;
+    const from = { storyLang: storyCode(), childLang: storyCode(), shareId: sent?.id, elder: null, back: openShelf, backLabel: 'shelf.more' };
+    const bare = { words: [], questions: [] };
+    const items = [
+      ...(sent ? [{ key: store.shareKey(sent.id), story: sent.story, mode: 'child', opts: { shareId: sent.id } }] : []),
+      { key: 'sample', story: sample, mode: 'sample', opts: { fromHome: state.mode !== 'child' }, own: true },
+      ...videos.filter((v) => v.id !== 'nani-kite').map((v) => ({
+        key: `v-${v.id}`, mode: 'shelf', opts: {}, own: true,
+        story: { written: true, ready: true, elder: 'nani', storyLang: 'hi-IN', childLang: 'en-IN',
+          lesson: { ...bare, title: v.title, cover: v.cover, pages: v.pages.map((p) => ({ text: p.hi, picture: p.picture, play: p.play, audio: p.audio })) },
+          translation: { ...bare, title: v.titleEn, pages: v.pages.map((p) => ({ text: p.en })) } },
+      })),
+      ...made.map((s) => ({ key: `m-${s.id}`, story: s, mode: 'made', opts: { another: () => maker.open(from), leave: openShelf, leaveLabel: 'shelf.more', callElder: s.forElder } })),
+    ];
+    const places = store.getPlaces();
+    const cards = items.map(({ key, story, mode, opts, own }) => {
+      const pass = story.passes?.title;
+      const { title } = story.lesson;
+      return {
+        title, lang: story.storyLang, cover: coverOf(story.lesson),
+        done: places[key]?.done === true, half: Boolean(placeOf(key, story)),
+        label: mode === 'made' ? madeLabel() : story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : story.written ? writtenLabel(story.ready) : story.recording?.length ? null
+          : el('p', { class: 'written-label' }, icon('speaker'), el('span', { text: t('sample.listen') })),
+        open: () => openLesson(story, mode, { ...opts, ...startSound(story, key, true), key, play: true, up: openShelf }),
+        // Our own titles need no pass. Older stories have none, so no button.
+        say: state.making && (own || pass) ? (audio) => api.speak(title, story.storyLang, undefined, pass).then((r) => playAudio([{ blob: api.base64ToBlob(r.audio, 'audio/wav') }], 'title', audio)) : null,
+      };
+    });
+    const root = screen('shelf', { nav: false, rerender: openShelf, back: state.mode === 'child' ? (sent ? () => showGift(sent.story, sent.id) : null) : showHome });
+    showShelf(root, cards, {
+      at: state.shelfAt || 0,
+      moved: (n) => { state.shelfAt = n; },
+      failed: (err) => announce(errorLine(err.code)),
+      ending: [state.making ? maker.makeButton(from) : null, videosButton(openShelf)],
+    });
+    focusHeading();
+  } catch {
+    if (waiting.isConnected) messageScreen({ name: 'shelf', iconName: 'wifi', title: 'gift.offline', help: 'err.offlineHelp', actionLabel: 'action.tryAgain', action: openShelf, back: state.mode === 'child' ? null : showHome });
+  }
+}
 
 const videosButton = (back) => button(t('video.open'), { kind: 'soft', iconName: 'video', cls: 'btn-wide btn-videos', onclick: () => openVideos(back) });
 
@@ -1640,13 +1796,12 @@ const videosButton = (back) => button(t('video.open'), { kind: 'soft', iconName:
 async function openVideos(back) {
   if (!back) state.mode = 'child';
   try {
-    const [own, made] = await Promise.all([fetch('/videos.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('missing'); return r.json(); }), store.allMade().catch(() => []), loadConfig()]);
+    const [own, made] = await Promise.all([loadVideos(), store.allMade().catch(() => []), loadConfig()]);
     const videos = [
-      ...own.videos.map((v) => ({ title: v.title, under: v.titleEn, cover: v.cover, lang: 'hi-IN', underLang: 'en-IN', pages: v.pages.map((p) => ({ text: p.hi, under: p.en, picture: p.picture, play: p.play, audio: p.audio })) })),
+      ...own.map((v) => ({ title: v.title, under: v.titleEn, cover: v.cover, lang: 'hi-IN', underLang: 'en-IN', pages: v.pages.map((p) => ({ text: p.hi, under: p.en, picture: p.picture, play: p.play, audio: p.audio })) })),
       ...made.slice(0, 5).map((s) => ({ made: s, title: s.lesson.title, under: s.translation?.title, lang: s.storyLang, underLang: s.childLang, pages: s.lesson.pages.map((p, i) => ({ text: p.text, under: s.translation?.pages[i].text, picture: p.picture, play: p.play })) })),
     ];
-    const root = screen('videos', { nav: false, rerender: () => openVideos(back) });
-    if (back) closeButton(back);
+    const root = screen('videos', { nav: false, rerender: () => openVideos(back), back: back || null });
     showReel(root, videos, {
       changed: (on) => playMusic(on),
       claim: (h) => { if (player !== h) { stopAudio(); player = h; } hush(); },
@@ -1661,7 +1816,7 @@ async function openVideos(back) {
         state.making ? maker.makeButton({ storyLang: storyCode(), childLang: storyCode(), elder: null, back: () => openVideos(back), backLabel: 'lesson.back' }) : null),
     });
   } catch {
-    messageScreen({ name: 'videos', iconName: 'wifi', title: 'gift.offline', help: 'err.offlineHelp', actionLabel: 'action.tryAgain', action: () => openVideos(back), ...(back ? { secondLabel: 'lesson.close', second: back } : {}) });
+    messageScreen({ name: 'videos', iconName: 'wifi', title: 'gift.offline', help: 'err.offlineHelp', actionLabel: 'action.tryAgain', action: () => openVideos(back), back: back || null, ...(back ? { secondLabel: 'lesson.close', second: back } : {}) });
   }
 }
 
@@ -1691,6 +1846,7 @@ async function boot() {
     return openGift(decodeURIComponent(m[1]));
   }
   if (location.pathname === '/sample') { document.body.classList.add('child-phone'); return openSample(); }
+  if (location.pathname === '/stories') { document.body.classList.add('child-phone'); state.mode = 'child'; return openShelf(); }
   if (location.pathname === '/videos') { document.body.classList.add('child-phone'); return openVideos(); }
   showHome();
   countVisit();

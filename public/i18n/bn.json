@@ -415,5 +415,15 @@
  "letters.show": "ইংরেজি অক্ষরেও দেখাও",
  "letters.fail": "ইংরেজি অক্ষর এখন পাওয়া যাচ্ছে না।",
  "write.langFound": "আপনার ভাবনা {language} ভাষায়, তাই গল্পও সেই ভাষায় হবে। আপনি বদলাতে পারেন।",
- "music.on": "মৃদু সুর"
+ "music.on": "মৃদু সুর",
+ "kid.home": "হোম",
+ "play.toggle": "চালাতে বা থামাতে ছবিটা ছোঁও",
+ "swipe.hint": "সরাও",
+ "shelf.title": "গল্পের তাক",
+ "shelf.continue": "আবার শুরু",
+ "shelf.done": "শেষ হয়েছে",
+ "shelf.name": "নাম",
+ "shelf.say": "নাম শোনো: {title}",
+ "shelf.more": "আরও গল্প",
+ "shelf.endHelp": "একটা গল্প আবার শোনো, বা নিজের গল্প বানাও।"
 }

@@ -432,5 +432,15 @@
  "letters.show": "Show it in English letters too",
  "letters.fail": "English letters are not available just now.",
  "write.langFound": "Your idea is in {language}, so the story will be too. You can change it.",
- "music.on": "Soft music"
+ "music.on": "Soft music",
+ "kid.home": "Home",
+ "play.toggle": "Tap the picture to play or pause",
+ "swipe.hint": "Swipe",
+ "shelf.title": "Story shelf",
+ "shelf.continue": "Continue",
+ "shelf.done": "Finished",
+ "shelf.name": "Name",
+ "shelf.say": "Say the name: {title}",
+ "shelf.more": "More stories",
+ "shelf.endHelp": "Read one again, or make a story of your own."
 }

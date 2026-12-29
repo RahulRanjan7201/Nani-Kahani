@@ -60,3 +60,20 @@ export function saveSettings(patch) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch { /* private mode: keep in memory only */ }
   return next;
 }
+
+// How far the child is in each story on this phone. `key` never holds a share
+// link, only a short number made from it.
+const PLACES_KEY = 'nani-kahani-places';
+export function getPlaces() {
+  try { return JSON.parse(localStorage.getItem(PLACES_KEY) || '{}') || {}; } catch { return {}; }
+}
+export function savePlace(key, place) {
+  const all = { ...getPlaces(), [key]: { ...place, when: Date.now() } };
+  const newest = Object.entries(all).sort((a, b) => b[1].when - a[1].when).slice(0, 60);
+  try { localStorage.setItem(PLACES_KEY, JSON.stringify(Object.fromEntries(newest))); } catch { /* private mode */ }
+}
+export function shareKey(id) {
+  let h = 2166136261;
+  for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  return `s-${h.toString(36)}`;
+}
