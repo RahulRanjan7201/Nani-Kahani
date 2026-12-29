@@ -12,6 +12,7 @@ import { createLetter } from './letter.js';
 import { showReel } from './videos.js';
 import { chime, sparkle, placeSound, hush, confetti, music } from './play.js';
 import { createStage, lively } from './stage.js';
+import { voicePicker, moodOf } from './voices.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
@@ -566,13 +567,21 @@ function showWrite() {
     return done;
   };
   own.addEventListener('change', findLanguage);
+  const { length } = state.settings;
+  const lengthSet = el('fieldset', { class: 'choices length-choices' }, el('legend', { text: t('length.label') }),
+    ...['short', 'long'].map((v) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'length', value: v, checked: v === (length === 'long' ? 'long' : 'short') }), el('span', { text: t(`length.${v}`) }))));
+  const reads = voicePicker({ id: 'w-speaker', value: state.settings.speaker, hear: hearVoice(() => (lang.value === 'mai-IN' ? 'hi-IN' : lang.value), () => state.settings.elder) });
   // A copy of the grandparent's voice, if they agreed to one (voice-copy.js).
   let voice = null;
+  // Their own copy reads instead of a computer voice, so there is none to pick.
+  const showReads = () => { reads.node.hidden = Boolean(voice && useCopy.checked); };
   const useCopy = el('input', { type: 'checkbox', name: 'copy', checked: true, 'aria-describedby': 'w-copy-hint' });
   const copyBox = el('div', { class: 'field', hidden: true });
   loadConfig().then(() => (state.copying ? voiceCopy.ready() : undefined)).then((v) => {
     if (v === undefined || (!v && !canAgree())) return;
     voice = v;
+    useCopy.addEventListener('change', showReads);
+    showReads();
     copyBox.append(...(v ? [el('label', { class: 'choice choice-check' }, useCopy, el('span', { text: t('copy.use') })), el('p', { id: 'w-copy-hint', class: 'hint', text: t('copy.useHint', { elder: elderName(state.settings.elder) }) })]
       : [button(t('copy.add'), { kind: 'soft', iconName: 'mic', cls: 'btn-wide btn-add-voice', onclick: () => voiceCopy.setup(showWrite) }), el('p', { class: 'hint', text: t('copy.title') })]));
     copyBox.hidden = false;
@@ -583,7 +592,9 @@ function showWrite() {
     ideaSet,
     el('div', { class: 'field' }, el('label', { for: 'w-own', text: t('write.own') }), own, el('p', { id: 'w-own-hint', class: 'hint', text: t('write.ownHint') })),
     el('div', { class: 'field' }, el('label', { for: 'w-lang', text: t('write.lang') }), lang, langNote),
+    lengthSet,
     copyBox,
+    reads.node,
     err,
     el('div', { class: 'stack' },
       button(t('write.go'), { kind: 'main', iconName: 'pen', cls: 'btn-wide', type: 'submit' }),
@@ -599,11 +610,22 @@ function showWrite() {
     go.disabled = true;
     if (own.value.trim()) await findLanguage();
     if (!form.isConnected) return;
-    makeLesson({ voice: voice && useCopy.checked ? voice : null, topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
+    // Remembered for the next story.
+    state.settings = store.saveSettings({ length: form.querySelector('input[name="length"]:checked').value, speaker: reads.value() });
+    stopAudio();
+    makeLesson({ voice: voice && useCopy.checked ? voice : null, length: state.settings.length, topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
   });
   root.append(form);
   focusHeading();
 }
+
+// Says a short greeting in a voice, so it can be chosen by ear.
+const hearVoice = (lang, elder) => async (speaker, b) => {
+  try {
+    const { audio } = await api.tryVoice(lang(), elder(), speaker);
+    if (b.isConnected) playAudio([{ blob: api.base64ToBlob(audio, 'audio/wav') }], 'try-voice');
+  } catch (err) { if (b.isConnected) announce(errorLine(err.code)); }
+};
 
 function addStitch(line, level) {
   const s = document.createElement('span');
@@ -670,7 +692,7 @@ async function makeLesson(job) {
   try {
     if (job.topic) {
       draw(0);
-      const made = await api.writeStory({ topic: job.topic, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname });
+      const made = await api.writeStory({ topic: job.topic, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname, length: job.length });
       let copy = null;
       if (job.voice) {
         draw(1);
@@ -706,7 +728,7 @@ async function makeLesson(job) {
       id: job.id || crypto.randomUUID(), createdAt: job.createdAt || Date.now(), lesson: made.lesson, translation: made.translation,
       seal: made.seal, passes: made.passes, ready: made.ready === true, voice: made.voice || null, instead: made.instead === true,
       storyLang: made.storyLang, childLang: made.childLang, elder: s.elder, nickname: s.nickname,
-      share: null, result: null, ...extra,
+      share: null, result: null, speaker: extra.written ? s.speaker : null, ...extra,
     };
     // A full phone must not cost anyone the story that was just made.
     const saved = await store.putStory(story).then(() => true, () => false);
@@ -730,6 +752,8 @@ function openLesson(story, mode, opts = {}) {
   // A Maithili story is heard in Hindi: `voice` holds those words.
   const heardLang = story.voice ? 'hi-IN' : story.storyLang;
   const aloud = { page: (i) => (story.voice ? story.voice.pages[i] : L.pages[i].text), word: (i) => (story.voice ? story.voice.words[i] : L.words[i].word), ask: () => (story.voice ? story.voice.ask : L.ask) };
+  // The voice somebody picked, and the feeling of this page.
+  const how = (i) => ({ speaker: story.speaker, mood: i === undefined ? 'plain' : moodOf(L.pages[i].play) });
   const voiceNote = () => (story.voice ? el('p', { class: 'hint voice-note', text: t('voice.hindi') }) : null);
   const spoken = new Map();
   // Once the child has tapped Listen, turning a page reads the next one too,
@@ -868,7 +892,7 @@ function openLesson(story, mode, opts = {}) {
   const handle = { kind: 'reader', stop: () => reader.stop() };
   const reader = mode !== 'made' ? null : createReader({
     count: L.pages.length,
-    load: async (i) => api.base64ToBlob((await api.speak(aloud.page(i), heardLang, undefined, story.passes?.pages[i])).audio, 'audio/wav'),
+    load: async (i) => api.base64ToBlob((await api.speak(aloud.page(i), heardLang, undefined, story.passes?.pages[i], how(i))).audio, 'audio/wav'),
     turn: (i) => { ls.at = i + 1; render(); main.querySelector('.btn-play')?.focus({ preventScroll: true }); },
     claim: () => { if (player !== handle) { stopAudio(); player = handle; } hush(); },
     changed: () => { paintPlay(); notifyAudio(); playMusic(['loading', 'playing'].includes(reader.state.status)); },
@@ -1078,6 +1102,11 @@ function openLesson(story, mode, opts = {}) {
       if (state.sharing) actions.append(sendButton(story));
       { const hear = hearButton(); if (hear) actions.append(hear); }
       if (story.share) actions.append(button(t('share.stop'), { kind: 'quiet', iconName: 'unlink', onclick: () => stopSharing(story, render) }));
+      // Before it is sent, another voice can still be picked.
+      if (story.written && !story.copy && !story.share && state.making) actions.append(voicePicker({
+        id: 'l-speaker', value: story.speaker, hear: hearVoice(() => heardLang, () => story.elder),
+        onPick: (speaker) => { story.speaker = speaker; stopAudio(); pageSounds.clear(); wordSounds.clear(); store.putStory(story).catch(() => announce(t('story.notSaved'))); },
+      }).node);
       actions.append(button(t('story.delete'), { kind: 'quiet', iconName: 'trash', onclick: () => removeStory(story) }));
     } else {
       { const hear = hearButton(); if (hear) actions.append(hear); }
@@ -1143,7 +1172,7 @@ function openLesson(story, mode, opts = {}) {
       const { audio: file } = L.pages[i];
       const copy = story.copy?.pages[i].blob;
       const p = copy ? Promise.resolve(copy) : file ? api.soundFile(file)
-        : api.speak(aloud.page(i), heardLang, story.elder, story.passes?.pages[i]).then((r) => api.base64ToBlob(r.audio, 'audio/wav'));
+        : api.speak(aloud.page(i), heardLang, story.elder, story.passes?.pages[i], how(i)).then((r) => api.base64ToBlob(r.audio, 'audio/wav'));
       p.catch(() => pageSounds.delete(i)); // a failed page can be tried again
       pageSounds.set(i, p);
     }
@@ -1155,7 +1184,7 @@ function openLesson(story, mode, opts = {}) {
       const w = L.words[i];
       // The sample brings its own sound files, so it needs no Sarvam key.
       const p = w.audio ? api.soundFile(w.audio)
-        : api.speak(aloud.word(i), heardLang, story.elder, story.passes?.words[i]).then((r) => api.base64ToBlob(r.audio, 'audio/wav'));
+        : api.speak(aloud.word(i), heardLang, story.elder, story.passes?.words[i], { speaker: story.speaker, mood: 'word' }).then((r) => api.base64ToBlob(r.audio, 'audio/wav'));
       p.catch(() => wordSounds.delete(i));
       wordSounds.set(i, p);
     }
@@ -1603,7 +1632,7 @@ async function openGift(id) {
   }
   const story = {
     lesson: data.lesson, translation: data.translation, voice: data.voice || null, storyLang: data.storyLang, childLang: data.childLang,
-    elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, letter: data.letter === true, passes: data.passes, makeStory: data.makeStory !== false,
+    elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, speaker: data.speaker || null, letter: data.letter === true, passes: data.passes, makeStory: data.makeStory !== false,
     copy: data.copy?.length ? { pages: data.copy.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })) } : null,
     recording: data.recording.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })),
   };
@@ -1691,7 +1720,7 @@ async function openVideos(back) {
         if (v.pages[i].audio) return api.soundFile(v.pages[i].audio);
         if (!v.made) return null;
         const s = v.made;
-        return api.base64ToBlob((await api.speak(s.voice ? s.voice.pages[i] : s.lesson.pages[i].text, s.voice ? 'hi-IN' : s.storyLang, undefined, s.passes?.pages[i])).audio, 'audio/wav');
+        return api.base64ToBlob((await api.speak(s.voice ? s.voice.pages[i] : s.lesson.pages[i].text, s.voice ? 'hi-IN' : s.storyLang, undefined, s.passes?.pages[i], { mood: moodOf(s.lesson.pages[i].play) })).audio, 'audio/wav');
       },
       ending: () => el('div', { class: 'message' }, el('div', { class: 'message-art' }, picture('moonlit_roof')), el('h2', { text: t('video.end') }), el('p', { class: 'lead', text: t('video.endHelp') }),
         state.making ? maker.makeButton({ storyLang: storyCode(), childLang: storyCode(), elder: null, back: () => openVideos(back), backLabel: 'lesson.back' }) : null),

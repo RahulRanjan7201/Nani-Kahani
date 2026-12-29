@@ -96,13 +96,16 @@ function startFakeSarvam(opts = {}) {
         const r = next('chatReply');
         if (r) return reply(r);
         const system = body.messages[0].content;
-        return reply('```json\n' + JSON.stringify(pretendLesson(system.match(/short sentences in (\w+)/)[1], system.match(/short meaning in (\w+)/)[1], system.includes('"ask"'))) + '\n```');
+        const lesson = pretendLesson(system.match(/short sentences in (\w+)/)[1], system.match(/short meaning in (\w+)/)[1], system.includes('"ask"'));
+        if (system.includes('7 or 8 pages')) lesson.pages = Array.from({ length: 8 }, (_, i) => { const p = lesson.pages[i % 3]; return { ...p, text: Array(state.wordy || 1).fill(p.text).join(' ') }; });
+        return reply('```json\n' + JSON.stringify(lesson) + '\n```');
       }
       if (req.url === '/translate') {
         calls.translate++;
         // Like the real one, this sometimes joins two lines into one.
         last.translate = JSON.parse(Buffer.concat(chunks).toString());
         const { input, target_language_code: to } = last.translate;
+        state.longest = Math.max(state.longest || 0, input.length);
         return ok({ translated_text: input.split('\n').map((l, i) => `${i === 2 ? ' ' : '\n'}${l.match(/^\[\d+\]/)[0]} ${state.translated || (to === 'en-IN' ? `EN line ${i}` : `हिंदी वाक्य ${i}`)}`).join(''), source_language_code: 'hi-IN' });
       }
       if (req.url === '/transliterate') {

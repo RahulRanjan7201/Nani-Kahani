@@ -19,7 +19,7 @@ const LANGUAGES = ['hi-IN', 'en-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN'
 const VOICE_LANGUAGES = LANGUAGES.filter((l) => l !== 'mai-IN');
 const ELDERS = ['nani', 'dadi', 'nana', 'dada'];
 
-const LIMITS = { title: 80, pages: 6, pageText: 300, words: 5, word: 30, meaning: 80, questions: 3, question: 150, choice: 60, ask: 140, idea: 80 };
+const LIMITS = { title: 80, pages: 8, pageText: 300, words: 5, word: 30, meaning: 80, questions: 3, question: 150, choice: 60, ask: 140, idea: 80 };
 
 // Accept only real strings. Numbers, objects and arrays (including MongoDB
 // operators like {"$ne": ""}) are rejected, not converted.

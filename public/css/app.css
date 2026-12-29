@@ -282,6 +282,8 @@ fieldset.choices legend { width: 100%; }
 /* ---------- the app writes a story ---------- */
 .write { max-width: 600px; }
 .idea-choices { display: grid; gap: 10px; }
+.field.voice-picker .btn { display: flex; margin: 12px 0; }
+.lesson .voice-picker { text-align: start; width: 100%; max-width: 420px; }
 .idea-choice { display: flex; border-radius: var(--radius); padding: 8px 14px; }
 .btn-write, .btn-letter { width: 100%; max-width: 420px; }
 

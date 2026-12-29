@@ -62,12 +62,12 @@ test('read aloud: the voice follows the elder, and each text is paid for once', 
   t.after(app.close);
   const page = SAMPLE_LESSON.pages[0].text;
   assert.equal((await app.api('POST', '/api/speak', { text: page, lang: 'hi-IN', elder: 'nani', pass: passFor(page, 'hi-IN') })).status, 200);
-  assert.equal(app.fake.last.tts.speaker, 'ishita');
+  assert.equal(app.fake.last.tts.speaker, 'priya');
   assert.equal(app.fake.last.tts.model, 'bulbul:v3');
   await app.api('POST', '/api/speak', { text: page, lang: 'hi-IN', elder: 'nani', pass: passFor(page, 'hi-IN') });
   assert.equal(app.fake.calls.tts, 1);
   await app.api('POST', '/api/speak', { text: page, lang: 'hi-IN', elder: 'dada', pass: passFor(page, 'hi-IN') });
-  assert.equal(app.fake.last.tts.speaker, 'shubh');
+  assert.equal(app.fake.last.tts.speaker, 'ashutosh');
   assert.equal(app.fake.calls.tts, 2);
   // Without an elder, Sarvam's default voice.
   await app.api('POST', '/api/speak', { text: 'आम', lang: 'hi-IN', pass: passFor('आम', 'hi-IN') });

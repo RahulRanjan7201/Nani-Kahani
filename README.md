@@ -238,6 +238,25 @@ a page can turn a little early or late. If no voice can be had, each page stays 
 This is for the grandparent's own look at a story. After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
 listening** ends that, and so does leaving the story pages. Nothing is read before the first tap.
 
+### Short or long, and who reads it
+
+Under **Write a story for me** a grandparent picks a **short** story (3 to 5 pages) or a **long** one
+(up to 8), and **who reads it aloud**. They can choose any of Bulbul's 37 voices and tap **Hear this
+voice** first, or let the app choose. Before the story is sent, they can still pick another voice on its first screen,
+also for a story from a letter. The child hears the voice that was picked.
+
+- **The app's own choice** follows the language of the story and the grandparent, from Sarvam's table of
+  voices that suit each language (`public/voices.json`). An idea typed in Tamil gets a Tamil story and a
+  voice that suits Tamil.
+- **Speed and feeling** change by themselves: slower and softer on a night or rain page, livelier on a page
+  with a drum or a kite, slowest for single words (`voices.js`).
+- **A recorded story** gets a longer lesson when the grandparent talks for about a minute or more.
+- **Hear this voice** only ever says our own greeting, at most 15 new voices a day for each visitor.
+- Stories a child makes stay short, in Sarvam's default voice, so they never sound like the grandparent's story.
+
+Not checked yet: how each voice and speed sounds to a person, a long story from the real Sarvam, and
+the greeting by native speakers.
+
 ### Saying the answer
 In the quiz a child can tap **Say it** and speak. The app tells Sarvam's `saaras:v4` which
 language to expect and sends the answers on the screen as hints (`keyterms`). It stops by

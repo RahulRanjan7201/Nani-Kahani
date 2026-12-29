@@ -7,6 +7,7 @@ const { createSarvam, SarvamError } = require('./sarvam');
 const { cleanText, cleanNickname, cleanTranslation, LIMITS, LANGUAGES, VOICE_LANGUAGES, ELDERS, isPlainObject } = require('./lesson');
 const { cleanChoices, describeChoices, checkTopic, hideName, checkOutput, makeSafely, createSealer, heardConsent, hasBadKeys, lettersOk } = require('./guardrails');
 const { readyStory } = require('./ready-stories');
+const { SPEAKERS, HELLO, MOODS } = require('./voices');
 const { cleanAudio, cleanPhoto, MAX_RECORDING_BYTES } = require('./audio');
 const { createBudget, limitsFromEnv } = require('./budget');
 
@@ -29,6 +30,10 @@ const VISITS_DAILY = 20;
 const COPY_DAILY = { check: 10, story: 6 };
 // Photos of letters read, per visitor and day.
 const PHOTOS_DAILY = 8;
+// Voices tried out while choosing one, per visitor and day.
+const VOICES_TRIED_DAILY = 15;
+// About a minute of talking has enough in it for a long story.
+const LONG_TRANSCRIPT = 800;
 const MAX_SAMPLE_BYTES = 730 * 1024; // 15 seconds of plain sound at 24 kHz
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -208,7 +213,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const storyLang = pick(LANGUAGES, body.storyLang) || 'hi-IN';
     const nickname = cleanNickname(body.nickname);
     if (!transcript || !elder || !childLang || nickname === null) throw new HttpError(400, 'bad_request');
-    const ask = { transcript: hideName(transcript, nickname), storyLang, childLang, elder };
+    const ask = { transcript: hideName(transcript, nickname), storyLang, childLang, elder, length: [...transcript].length >= LONG_TRANSCRIPT ? 'long' : 'short' };
     // From a letter there is no recording, so the computer voice reads it.
     if (body.letter !== undefined && typeof body.letter !== 'boolean') throw new HttpError(400, 'bad_request');
     const letter = body.letter === true;
@@ -252,9 +257,10 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const childLang = pick(LANGUAGES, body.childLang);
     const storyLang = pick(LANGUAGES, body.storyLang);
     const nickname = cleanNickname(body.nickname);
-    if (!topic || !elder || !childLang || !storyLang || nickname === null) throw new HttpError(400, 'bad_request');
+    const length = body.length === undefined ? 'short' : pick(['short', 'long'], body.length);
+    if (!topic || !elder || !childLang || !storyLang || !length || nickname === null) throw new HttpError(400, 'bad_request');
     if (checkTopic(topic)) { log('topic'); throw new HttpError(422, 'unsafe_topic'); }
-    const ask = { topic: hideName(topic, nickname), storyLang, childLang, elder };
+    const ask = { topic: hideName(topic, nickname), storyLang, childLang, elder, length };
     return approve((model) => sarvam.writeStory({ ...ask, ...model }), { storyLang, childLang, written: true });
   });
 
@@ -290,15 +296,36 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const text = cleanText(body.text, 300);
     const lang = VOICE_LANGUAGES.includes(body.lang) ? body.lang : null;
     const elder = body.elder === undefined ? null : ELDERS.includes(body.elder) ? body.elder : false;
-    if (!text || !lang || elder === false) throw new HttpError(400, 'bad_request');
+    const speaker = body.speaker === undefined ? null : pick(SPEAKERS, body.speaker);
+    const mood = body.mood === undefined ? 'plain' : pick(Object.keys(MOODS), body.mood);
+    if (!text || !lang || elder === false || !mood || (body.speaker !== undefined && !speaker)) throw new HttpError(400, 'bad_request');
     if (!sealer.checkPass(body.pass, text, lang)) throw new HttpError(403, 'not_approved');
-    const key = `${lang}|${elder || ''}|${text}`;
-    if (speakCache.has(key)) return { audio: speakCache.get(key) };
+    return { audio: await readAloud(req, text, lang, elder, { speaker, mood }) };
+  });
+
+  async function readAloud(req, text, lang, elder, how, allowed = () => {}) {
+    const key = [lang, elder || '', how.speaker || '', how.mood, text].join('|');
+    if (speakCache.has(key)) return speakCache.get(key);
+    allowed();
     limit(req, 'sarvam');
-    const audio = await sarvam.speak(text, lang, elder);
+    const audio = await sarvam.speak(text, lang, elder, how);
     speakCache.set(key, audio);
     if (speakCache.size > 300) speakCache.delete(speakCache.keys().next().value);
-    return { audio };
+    return audio;
+  }
+
+  // Try a voice before choosing it. It always says our own short greeting, so
+  // nobody can make it say anything else.
+  route('POST', /^\/api\/try-voice$/, async (req) => {
+    const body = await readJson(req, BODY_LIMITS.small);
+    if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
+    const lang = pick(VOICE_LANGUAGES, body.lang);
+    const elder = pick(ELDERS, body.elder);
+    const speaker = body.speaker === undefined ? null : pick(SPEAKERS, body.speaker);
+    if (!lang || !elder || (body.speaker !== undefined && !speaker)) throw new HttpError(400, 'bad_request');
+    return { audio: await readAloud(req, HELLO[lang], lang, speaker ? null : elder, { speaker, mood: 'plain' }, () => {
+      if (!allow(`try-voice:${clientIp(req)}`, VOICES_TRIED_DAILY, DAY_MS)) throw new HttpError(429, 'daily_limit');
+    }) };
   });
 
   // A page or a word in English letters. Only for approved text, like
@@ -352,7 +379,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const sample = sampleFrom(body.sample);
     if (!sealer.checkVoice(body.voicePass, sample.buf)) throw new HttpError(403, 'no_consent');
     const lang = VOICE_LANGUAGES.includes(body.lang) ? body.lang : null;
-    const pages = Array.isArray(body.pages) && body.pages.length > 0 && body.pages.length <= 6 ? body.pages : null;
+    const pages = Array.isArray(body.pages) && body.pages.length > 0 && body.pages.length <= LIMITS.pages ? body.pages : null;
     if (!lang || !pages || !pages.every(isPlainObject)) throw new HttpError(400, 'bad_request');
     const texts = pages.map((p) => cleanText(p.text, 300));
     if (!texts.every((text, i) => text && sealer.checkPass(pages[i].pass, text, lang))) throw new HttpError(403, 'not_approved');

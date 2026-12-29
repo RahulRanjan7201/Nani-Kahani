@@ -1,0 +1,31 @@
+{
+  "female": ["ishita", "priya", "suhani", "ritu", "neha", "pooja", "roopa", "simran", "kavya", "shreya", "tanya", "shruti", "kavitha", "rupali"],
+  "male": ["shubh", "ratan", "ashutosh", "rohan", "rehan", "mani", "aditya", "rahul", "amit", "dev", "manan", "sumit", "kabir", "aayan", "advait", "anand", "tarun", "sunny", "gokul", "vijay", "mohit", "soham", "varun"],
+  "deep": ["varun"],
+  "best": {
+    "en-IN": { "female": ["ishita"], "male": ["ratan"] },
+    "hi-IN": { "female": ["priya", "suhani"], "male": ["shubh", "ashutosh"] },
+    "te-IN": { "female": ["neha", "priya"], "male": ["shubh", "ratan"] },
+    "kn-IN": { "female": ["neha", "ishita"], "male": ["shubh", "ratan"] },
+    "bn-IN": { "female": ["roopa", "suhani"], "male": ["rehan"] },
+    "ta-IN": { "female": ["ishita", "ritu"], "male": ["ratan", "rohan"] },
+    "od-IN": { "female": ["ritu", "pooja"], "male": ["shubh"] },
+    "ml-IN": { "female": ["pooja"], "male": ["shubh"] },
+    "mr-IN": { "female": ["priya", "ritu"], "male": ["ratan"] },
+    "pa-IN": { "female": ["roopa", "suhani"], "male": ["mani"] },
+    "gu-IN": { "female": ["priya", "ritu"], "male": ["ratan"] }
+  },
+  "hello": {
+    "en-IN": "Come, sit with me. Shall I tell you a story?",
+    "hi-IN": "आओ, मेरे पास बैठो। एक कहानी सुनाऊँ?",
+    "bn-IN": "এসো, আমার কাছে বসো। একটা গল্প বলি?",
+    "gu-IN": "આવો, મારી પાસે બેસો. એક વાર્તા કહું?",
+    "kn-IN": "ಬನ್ನಿ, ನನ್ನ ಹತ್ತಿರ ಕುಳಿತುಕೊಳ್ಳಿ. ಒಂದು ಕಥೆ ಹೇಳಲೇ?",
+    "ml-IN": "വരൂ, എന്റെ അടുത്തിരിക്കൂ. ഒരു കഥ പറയട്ടെ?",
+    "mr-IN": "ये, माझ्याजवळ बस. एक गोष्ट सांगू?",
+    "od-IN": "ଆସ, ମୋ ପାଖରେ ବସ। ଗୋଟିଏ ଗପ କହିବି?",
+    "pa-IN": "ਆਓ, ਮੇਰੇ ਕੋਲ ਬੈਠੋ। ਇੱਕ ਕਹਾਣੀ ਸੁਣਾਵਾਂ?",
+    "ta-IN": "வாங்க, என் பக்கத்தில் உட்காருங்க. ஒரு கதை சொல்லட்டுமா?",
+    "te-IN": "రండి, నా దగ్గర కూర్చోండి. ఒక కథ చెప్పనా?"
+  }
+}

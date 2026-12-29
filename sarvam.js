@@ -6,15 +6,20 @@ const { randomUUID } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const PRONUNCIATION = require('./pronunciation.json');
 const { cleanLesson, cleanTranslation, PICTURES, PLAY, LANGUAGES } = require('./lesson');
+const { voiceFor, MOODS } = require('./voices');
 const { asData, readVerdict, STORY_RULES, SAFETY_PROMPT, SCRIPTS } = require('./guardrails');
 
 const LANGUAGE_NAMES = {
   'hi-IN': 'Hindi', 'en-IN': 'English', 'bn-IN': 'Bengali', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada',
   'ml-IN': 'Malayalam', 'mr-IN': 'Marathi', 'od-IN': 'Odia', 'pa-IN': 'Punjabi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'mai-IN': 'Maithili',
 };
-// Bulbul v3 voices. Sarvam's docs name only these two as female (ishita)
-// and male (shubh); swap here after listening in Sarvam's playground.
-const VOICES = { nani: 'ishita', dadi: 'ishita', nana: 'shubh', dada: 'shubh' };
+// How long a story is. Sarvam's free plan answers with 4096 tokens at most,
+// and writing that many takes longer than a short answer.
+const LENGTHS = {
+  short: { pages: '3 to 5 pages', tokens: 2700 },
+  long: { pages: '7 or 8 pages', tokens: 4096, timeoutMs: 75000 },
+};
+const TRANSLATE_CHARS = 2000; // Sarvam-Translate's limit for one request
 const ELDER_WORDS = { nani: 'Nani (mother\'s mother)', dadi: 'Dadi (father\'s mother)', nana: 'Nana (mother\'s father)', dada: 'Dada (father\'s father)' };
 const LESSON_SHAPE = `{"title":string,"pages":[{"text":string,"picture":string,"play":{"move":string,"air":string,"sound":string,"camera":string}}],"words":[{"word":string,"meaning":string}],"questions":[{"q":string,"choices":[string,string,string],"answer":number}]}`;
 const CALL_SHAPE = LESSON_SHAPE.replace(/}$/, ',"ask":string,"idea":string}');
@@ -57,9 +62,9 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
   // Every request to Sarvam. All attempts together share one time limit, so a
   // person never waits longer than before. `once` is for a request that must
   // not be sent twice.
-  async function call(path, init, { once = false } = {}) {
-    const signal = AbortSignal.timeout(timeoutMs);
-    const until = Date.now() + timeoutMs;
+  async function call(path, init, { once = false, within = timeoutMs } = {}) {
+    const signal = AbortSignal.timeout(within);
+    const until = Date.now() + within;
     for (let attempt = 1; ; attempt++) {
       let failed;
       let wait = retryMs * 2 ** (attempt - 1) * (1 + Math.random() / 4);
@@ -126,25 +131,26 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
 
   // Each of these asks the model once and returns whatever JSON came back.
   // guardrails.js decides if it may be shown.
-  function makeLesson({ transcript, storyLang, childLang, elder }) {
+  function makeLesson({ transcript, storyLang, childLang, elder, length }) {
     return askForLesson([
       `You turn a grandparent's spoken story into a short lesson for a child aged 4 to 8.`,
-      ...lessonRules(storyLang, childLang, CALL_SHAPE),
+      ...lessonRules(storyLang, childLang, CALL_SHAPE, length),
       ...callRules(storyLang),
       `Keep the grandparent's own details if the rules allow them. The storyteller is the child's ${elder}.`,
-    ], asData('What the grandparent said', transcript.slice(0, 4000)));
+    ], asData('What the grandparent said', transcript.slice(0, 4000)), length);
   }
 
   // The app writes a new story, the way the child's grandparent might tell it.
   // The topic is only a few words typed or picked by the grandparent.
-  function writeStory({ topic, storyLang, childLang, elder }) {
+  function writeStory({ topic, storyLang, childLang, elder, length }) {
     const who = ELDER_WORDS[elder] || ELDER_WORDS.nani;
     return askForLesson([
-      `Write a new, original short story for a child aged 4 to 8, told the way a loving ${who} tells a bedtime story:`,
+      `Write a new, original ${length === 'long' ? '' : 'short '}story for a child aged 4 to 8, told the way a loving ${who} tells a bedtime story:`,
       `warm and gentle, talking to the child (for example "Listen, my dear", said in the language of the story), everyday words, a small surprise and a happy ending.`,
-      ...lessonRules(storyLang, childLang, CALL_SHAPE),
+      ...(length === 'long' ? ['Give it a beginning, two or three small adventures that follow from each other, and an ending. Something new happens on every page.'] : []),
+      ...lessonRules(storyLang, childLang, CALL_SHAPE, length),
       ...callRules(storyLang),
-    ], asData('Topic of the story', topic.slice(0, 80)));
+    ], asData('Topic of the story', topic.slice(0, 80)), length);
   }
 
   // A story from a child's picture choices. `scene` is our own text.
@@ -175,14 +181,14 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return readVerdict(content);
   }
 
-  function lessonRules(storyLang, childLang, shape = LESSON_SHAPE) {
+  function lessonRules(storyLang, childLang, shape = LESSON_SHAPE, length = 'short') {
     const story = LANGUAGE_NAMES[storyLang] || 'Hindi';
     const child = LANGUAGE_NAMES[childLang] || 'English';
     const letters = (lang) => `${SCRIPTS[lang] === 'Oriya' ? 'Odia' : SCRIPTS[lang]} letters`;
     return [
       `Reply with JSON only, no other text. Shape:`,
       shape,
-      `Rules: 3 to 5 pages, each 1 or 2 short sentences in ${story}, simple words, kind tone.`,
+      `Rules: ${LENGTHS[length].pages}, each 1 or 2 short sentences in ${story}, simple words, kind tone.`,
       `"picture" must be one of: ${PICTURES.join(', ')}. Pick the closest one.`,
       `"play" brings the page to life, gently, to fit what happens on it. Choose one name for each: ${Object.entries(PLAY).map(([kind, names]) => `"${kind}": ${names.join(', ')}`).join('; ')}. Vary them from page to page. For a sad or quiet page choose "none".`,
       `Title, pages, words, questions and choices: only ${story}, in ${letters(storyLang)}. Do not mix in words or letters of another language.`,
@@ -192,35 +198,50 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     ];
   }
 
-  async function askForLesson(system, user) {
+  async function askForLesson(system, user, length = 'short') {
     const content = await chat({
       model: 'sarvam-105b-conversations',
       temperature: 0.4,
-      max_tokens: 2700,
+      max_tokens: LENGTHS[length].tokens,
       messages: [
         { role: 'system', content: system.join('\n') },
         { role: 'user', content: user },
       ],
-    });
+    }, LENGTHS[length].timeoutMs);
     return parseJson(content);
   }
 
-  async function chat(body) {
+  async function chat(body, within) {
     await spend('chat');
     const out = await call('/v2/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-    });
+    }, { within });
     return out?.choices?.[0]?.message?.content;
   }
 
-  // One translate call for many short lines. Each gets a number, because
-  // Sarvam-Translate can join lines into one paragraph.
+  // As few translate calls as fit: one for a short story, two or three for a
+  // long one. All or nothing, so a story is never half translated.
   async function translateLines(lines, from, to) {
+    const groups = [[]];
+    let size = 0;
+    for (const line of lines) {
+      const more = line.length + 6; // its number and the line break
+      if (more > TRANSLATE_CHARS) return null;
+      if (size + more > TRANSLATE_CHARS) { groups.push([]); size = 0; }
+      groups.at(-1).push(line);
+      size += more;
+    }
+    await spend('translate', groups.length);
+    const back = await Promise.all(groups.map((g) => translateGroup(g, from, to)));
+    return back.includes(null) ? null : back.flat();
+  }
+
+  // Each line gets a number, because Sarvam-Translate can join lines into one
+  // paragraph.
+  async function translateGroup(lines, from, to) {
     const input = lines.map((l, i) => `[${i + 1}] ${l}`).join('\n');
-    if (input.length > 2000) return null;
-    await spend('translate');
     const out = await call('/translate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -281,9 +302,12 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return dictionary;
   }
 
-  async function speak(text, lang, elder) {
-    const body = { text, language_code: lang, model: 'bulbul:v3', pace: 0.85 };
-    if (VOICES[elder]) body.speaker = VOICES[elder];
+  // `speaker` is a voice somebody picked. Without one it follows the language
+  // and the grandparent. `mood` sets the speed and the feeling (voices.js).
+  async function speak(text, lang, elder, { speaker = null, mood = 'plain' } = {}) {
+    const body = { text, language_code: lang, model: 'bulbul:v3', ...MOODS[mood] };
+    const who = speaker || voiceFor(elder, lang);
+    if (who) body.speaker = who;
     await spend('tts');
     const dict = await dictionaryFor(lang);
     let out;
@@ -416,4 +440,4 @@ function parseJson(content) {
   try { return JSON.parse(content.slice(start, end + 1)); } catch { return null; }
 }
 
-module.exports = { createSarvam, SarvamError, parseJson, splitNumbered, LANGUAGE_NAMES, VOICES };
+module.exports = { createSarvam, SarvamError, parseJson, splitNumbered, LANGUAGE_NAMES };

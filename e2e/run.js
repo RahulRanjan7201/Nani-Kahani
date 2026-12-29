@@ -297,7 +297,7 @@ async function written(browser, lang, { base, fake }) {
   await A.getByRole('button', { name: t('Listen', 'सुनो'), exact: true }).click();
   await A.waitForTimeout(400);
   if (fake.calls.tts !== ttsBefore + 1) errors.push('Listen did not read the page');
-  if (fake.last.tts.speaker !== 'ishita') errors.push(`page read in voice ${fake.last.tts.speaker}`);
+  if (fake.last.tts.speaker !== (lang === 'hi' ? 'priya' : 'ishita')) errors.push(`page read in voice ${fake.last.tts.speaker}`);
   await snap(A, '25-written-page', lang);
   await A.locator('.lesson-close').click();
   await A.getByText(t('App story', 'ऐप की कहानी'), { exact: true }).waitFor();
@@ -744,6 +744,57 @@ async function cancelling(browser, lang, bare) {
   await dialog.getByRole('button', { name: t('Delete', 'हटाएँ'), exact: true }).click();
   await P.locator('.quilt').waitFor();
 
+  await ctx.close();
+  return errors;
+}
+
+// How long the story is and who reads it: chosen before, changed after, and
+// heard by the child in the same voice.
+async function choosing(browser, lang, { base, fake }) {
+  const { ctx, P, btn, errors } = await onePhone(browser, lang);
+  await P.goto(base + '/');
+  await P.locator('.home .btn-main').click();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  const pick = P.locator('#w-speaker');
+  await P.waitForFunction(() => document.querySelectorAll('#w-speaker option').length === 38);
+  await P.locator('.length-choices .choice').nth(1).click();
+  const hear = btn('Hear this voice', 'यह आवाज़ सुनें');
+  await hear.click();
+  await P.waitForTimeout(500);
+  if (fake.last.tts?.speaker !== (lang === 'hi' ? 'priya' : 'ishita')) errors.push(`the app chose ${fake.last.tts?.speaker}`);
+  await pick.selectOption('kabir');
+  await hear.click();
+  await P.waitForTimeout(500);
+  if (fake.last.tts.speaker !== 'kabir') errors.push('Hear this voice played another voice');
+  await snap(P, 'a0-choose', lang);
+  await btn('Write the story', 'कहानी लिखें').click();
+  const own = P.locator('#l-speaker');
+  await own.waitFor();
+  await P.waitForFunction(() => document.querySelector('#l-speaker').value === 'kabir');
+  await snap(P, 'a1-long-cover', lang);
+  await P.locator('.nav-next').click();
+  if (!/8/.test(await P.locator('.lesson h1.sr-only').textContent())) errors.push('a long story does not have 8 pages');
+  await btn('Listen', 'सुनो').first().click();
+  await P.waitForTimeout(500);
+  if (fake.last.tts.speaker !== 'kabir') errors.push(`the page was read by ${fake.last.tts.speaker}`);
+  await snap(P, 'a2-long-page', lang);
+  // Another voice, after the story is made.
+  await P.locator('.nav-back').click();
+  await own.selectOption('kavya');
+  await P.waitForTimeout(200);
+  await P.locator('.nav-next').click();
+  await btn('Listen', 'सुनो').first().click();
+  await P.waitForTimeout(500);
+  if (fake.last.tts.speaker !== 'kavya') errors.push(`after a change the page was read by ${fake.last.tts.speaker}`);
+  // Kept for the next story, and with this one.
+  await P.reload();
+  await P.locator('.patch-btn').first().click();
+  await P.waitForFunction(() => document.querySelector('#l-speaker')?.value === 'kavya');
+  await P.locator('.lesson-close').click();
+  await P.locator('.home .btn-main').click();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await P.waitForFunction(() => document.querySelector('#w-speaker')?.value === 'kabir');
+  if (!await P.locator('input[value="long"]').isChecked()) errors.push('the chosen length was forgotten');
   await ctx.close();
   return errors;
 }
@@ -1933,6 +1984,7 @@ async function small(browser, lang, { base }) {
       delight: [delight, () => ({ shares: createMemoryShares() })],
       videos: [videos, () => ({ shares: createMemoryShares() })],
       auto: [playsItself, () => ({ shares: createMemoryShares() })],
+      voices: [choosing, () => ({ shares: createMemoryShares() })],
       products: [products, () => ({ shares: createMemoryShares() })],
       saying: [saying, () => ({ shares: createMemoryShares() })],
       alive: [alive, () => ({ shares: createMemoryShares() })],
