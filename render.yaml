@@ -13,21 +13,21 @@ services:
         value: "1"
       # Whole-site limits per day (India time), to protect the Sarvam credits.
       - key: DAILY_STT_CALLS
-        value: "120"
+        value: "500"
       - key: DAILY_CHAT_CALLS
-        value: "200"
+        value: "500"
       - key: DAILY_TRANSLATE_CALLS
-        value: "60"
+        value: "500"
       - key: DAILY_TTS_CALLS
-        value: "200"
+        value: "500"
       - key: DAILY_CLONE_CALLS
-        value: "60"
+        value: "500"
       - key: DAILY_LETTERS_CALLS
-        value: "300"
+        value: "500"
       - key: DAILY_DETECT_CALLS
-        value: "150"
+        value: "500"
       - key: DAILY_LETTER_PHOTOS
-        value: "30"
+        value: "500"
       - key: SARVAM_API_KEY
         sync: false
       - key: MONGODB_URI

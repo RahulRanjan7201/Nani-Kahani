@@ -4,8 +4,8 @@
 // With MongoDB the counts survive restarts; without it they live in memory.
 
 // `sample` is the part of `stt` that spoken answers in the public sample may
-// use, so its visitors cannot take the calls real recordings need.
-const DEFAULTS = { stt: 120, sample: 30, chat: 200, translate: 60, tts: 200, clone: 60, letters: 300, detect: 150, photo: 30 };
+// use. Set it lower than `stt` to keep some back for real recordings.
+const DEFAULTS = { stt: 500, sample: 500, chat: 500, translate: 500, tts: 500, clone: 500, letters: 500, detect: 500, photo: 500 };
 const ENV_NAMES = { stt: 'DAILY_STT_CALLS', sample: 'DAILY_SAMPLE_ANSWERS', chat: 'DAILY_CHAT_CALLS', translate: 'DAILY_TRANSLATE_CALLS', tts: 'DAILY_TTS_CALLS', clone: 'DAILY_CLONE_CALLS', letters: 'DAILY_LETTERS_CALLS', detect: 'DAILY_DETECT_CALLS', photo: 'DAILY_LETTER_PHOTOS' };
 const IST_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;

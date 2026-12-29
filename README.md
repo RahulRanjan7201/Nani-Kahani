@@ -352,8 +352,8 @@ one or two letters are treated as noise, unless they are exactly an answer, like
 microphone, silence, no internet and a used-up limit each have their own short message. Tapping an
 answer always works, and a tap wins over a voice that comes late.
 What was wrong before: numbers in a sentence and Hinglish were not understood, a late voice could count
-as a second wrong try, and on an iPhone the microphone meter could stay at zero. The public sample has **Say it** too, with its own limit of 30
-calls a day (`DAILY_SAMPLE_ANSWERS`), so its visitors cannot use up the calls real recordings need.
+as a second wrong try, and on an iPhone the microphone meter could stay at zero. The public sample has **Say it** too, with its own limit of 500
+calls a day (`DAILY_SAMPLE_ANSWERS`), the same as for all speech to text. Set it lower to keep some calls back for real recordings.
 
 ### A hello for the coming festival
 - For two seconds, the opening screen shows a moving cartoon for the next festival within three weeks. There are
@@ -537,11 +537,11 @@ story is.
 - A lesson has up to 12 pages, 5 words and 3 questions; text is cut to set lengths.
 - Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls, and 80 for
   English letters. Photos of letters: 8 a day for each visitor, 3 MB each.
-- Whole site, per day (midnight in India): 120 speech-to-text (30 of them for the sample's
-  spoken answers), 200 chat, 60 translate,
-  200 text-to-speech and 60 voice cloning calls (one per page). Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
-  `DAILY_TRANSLATE_CALLS`, `DAILY_TTS_CALLS` and `DAILY_CLONE_CALLS`. Also 300 transliterations (`DAILY_LETTERS_CALLS`),
-  150 language checks (`DAILY_DETECT_CALLS`) and 30 photos of letters (`DAILY_LETTER_PHOTOS`). Only counts are stored: in MongoDB if
+- Whole site, per day (midnight in India): 500 speech-to-text (the sample's
+  spoken answers count too), 500 chat, 500 translate,
+  500 text-to-speech and 500 voice cloning calls (one per page). Change them with `DAILY_STT_CALLS`, `DAILY_CHAT_CALLS`,
+  `DAILY_TRANSLATE_CALLS`, `DAILY_TTS_CALLS` and `DAILY_CLONE_CALLS`. Also 500 transliterations (`DAILY_LETTERS_CALLS`),
+  500 language checks (`DAILY_DETECT_CALLS`) and 500 photos of letters (`DAILY_LETTER_PHOTOS`). Only counts are stored: in MongoDB if
   it is set, otherwise in memory, where a restart sets them back to zero.
 - With `TRUST_PROXY=1` the visitor's address comes from `X-Forwarded-For`, which a
   visitor may be able to fake. The daily limits hold either way.
@@ -596,15 +596,15 @@ Put them in `.env` on your computer, or in the settings of your host. **Never co
 | `TRUST_PROXY` | Online only | off | `1` behind a proxy such as Render, to tell visitors apart |
 | `PORT` | No | `3000` | The port to listen on. Render sets it |
 | `SARVAM_BASE_URL` | No | `https://api.sarvam.ai` | Points the app at a pretend Sarvam server |
-| `DAILY_STT_CALLS` | No | `120` | Speech to text, whole site, per day |
-| `DAILY_SAMPLE_ANSWERS` | No | `30` | The part of those for spoken answers in the sample |
-| `DAILY_CHAT_CALLS` | No | `200` | Writing and checking stories |
-| `DAILY_TRANSLATE_CALLS` | No | `60` | Translation |
-| `DAILY_TTS_CALLS` | No | `200` | Reading aloud |
-| `DAILY_CLONE_CALLS` | No | `60` | Voice copy, one per page |
-| `DAILY_LETTERS_CALLS` | No | `300` | English letters, one per page or word |
-| `DAILY_DETECT_CALLS` | No | `150` | Finding the language of an idea |
-| `DAILY_LETTER_PHOTOS` | No | `30` | Photos of letters |
+| `DAILY_STT_CALLS` | No | `500` | Speech to text, whole site, per day |
+| `DAILY_SAMPLE_ANSWERS` | No | `500` | The part of those for spoken answers in the sample |
+| `DAILY_CHAT_CALLS` | No | `500` | Writing and checking stories |
+| `DAILY_TRANSLATE_CALLS` | No | `500` | Translation |
+| `DAILY_TTS_CALLS` | No | `500` | Reading aloud |
+| `DAILY_CLONE_CALLS` | No | `500` | Voice copy, one per page |
+| `DAILY_LETTERS_CALLS` | No | `500` | English letters, one per page or word |
+| `DAILY_DETECT_CALLS` | No | `500` | Finding the language of an idea |
+| `DAILY_LETTER_PHOTOS` | No | `500` | Photos of letters |
 
 The daily limits protect your credits. `0` turns a step off, and the day changes at midnight
 in India.
