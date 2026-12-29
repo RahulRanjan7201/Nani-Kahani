@@ -8,7 +8,7 @@ import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
 import { chime, sparkle, placeSound, hush, confetti } from './play.js';
-import { createStage } from './stage.js';
+import { createStage, lively } from './stage.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
@@ -301,7 +301,7 @@ async function showHome() {
       el('ul', { class: 'quilt', role: 'list' },
         stories.length ? [...stories.map(patchFor), ...fillers(stories.length)] : el('li', { class: 'patch patch-empty' },
           el('button', { type: 'button', class: 'patch-btn', onclick: showRecord },
-            el('span', { class: 'patch-pic empty-scene' }, picture('moonlit_roof')),
+            lively(el('span', { class: 'patch-pic empty-scene' }, picture('moonlit_roof'))),
             el('span', { class: 'patch-title', text: t('home.empty') }),
             el('span', { class: 'patch-status', text: t('home.emptyHint') })))),
       el('p', { class: 'visitors', hidden: true })));
@@ -726,7 +726,7 @@ function openLesson(story, mode, opts = {}) {
   function stage(name, play) {
     const s = createStage(name, play, {
       label: t('play.tap'), speaking,
-      onTap: ({ sound }) => { if (!player) placeSound(sound); sparkle(s.node, 12); },
+      onTap: ({ sound }, point) => { if (!player) placeSound(sound); sparkle(s.node, 12, point); },
     });
     paintStage = () => { if (s.node.isConnected) s.paint(); else return false; };
     audioSubs.add(onVoice);
@@ -917,7 +917,7 @@ function openLesson(story, mode, opts = {}) {
     // A tap anywhere on the card says the word too. "Hear it" is the button
     // for keyboards and screen readers.
     put(body, el('p', { class: 'eyebrow', text: t('lesson.newWord') }),
-      el('div', { class: 'word-patch', onclick: (e) => { const card = e.currentTarget; card.classList.remove('hey'); void card.offsetWidth; card.classList.add('hey'); if (!hear.disabled) hear.click(); } }, pic ? el('div', { class: 'word-pic' }, picture(pic)) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
+      el('div', { class: 'word-patch', onclick: (e) => { const card = e.currentTarget; card.classList.remove('hey'); void card.offsetWidth; card.classList.add('hey'); if (!hear.disabled) hear.click(); } }, pic ? lively(el('div', { class: 'word-pic' }, picture(pic))) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
         w.meaning ? el('p', { class: 'word-meaning', lang: tag(story.childLang), text: w.meaning }) : null),
       hear, voiceNote());
   }
@@ -1313,6 +1313,7 @@ function showGift(story, id, sample = null) {
   const root = screen('gift', { nav: false, rerender: () => showGift(story, id, sample) });
   if (sample?.fromHome) closeButton(showHome);
   const patch = giftPatch(coverOf(story.lesson));
+  patch.append(...[0, 1, 2, 3, 4].map((i) => el('span', { class: `gift-star gift-star-${i}`, 'aria-hidden': 'true' }, icon('star'))));
   const open = el('button', { type: 'button', class: 'btn btn-main btn-open' }, el('span', { class: 'btn-label', text: t('gift.open') }));
   open.addEventListener('click', () => {
     open.disabled = true;

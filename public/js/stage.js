@@ -79,6 +79,25 @@ const AIR = {
 };
 const BADGE = `<g class="tap-star"><circle cx="207" cy="207" r="19" fill="#fffaf0" stroke="#1d3557" stroke-width="2.400"/><g transform="translate(207 207)" fill="#f2a900" stroke="#1d3557" stroke-width="1.600" stroke-linejoin="round"><path d="M0 -12 L3.500 -4.600 L11.600 -3.600 L5.600 2 L7.200 10 L0 6 L-7.200 10 L-5.600 2 L-11.600 -3.600 L-3.500 -4.600 Z"/></g></g>`;
 
+// ---- a surprise for each tap, a different one every time ----
+const heart = '<path d="M0 8 Q-15 -3 -10 -10 Q-5 -15 0 -8 Q5 -15 10 -10 Q15 -3 0 8 Z"/>';
+const rising = (body) => [[40, 0], [76, 2], [112, 1], [148, 3], [184, 0], [58, 3], [130, 4], [204, 2]].map(([x, d], i) => `<g transform="translate(${x} 232)"><g class="wow-rise wow-${d}">${body(i)}</g></g>`).join('');
+export const WOW = {
+  rainbow: () => ['#e64d5a', '#f2992b', '#ffd25e', '#5fb760', '#4f97cf', '#9b6fc4'].map((c, i) => `<path class="wow-arc wow-${i}" pathLength="100" d="M${14 + i * 8} 190 A${106 - i * 8} ${112 - i * 8} 0 0 1 ${226 - i * 8} 190" fill="none" stroke="${c}" stroke-width="8.500"/>`).join(''),
+  bubbles: () => rising((i) => `<circle r="${9 + (i % 3) * 4}" fill="#dff3fb" fill-opacity=".35" stroke="#fff" stroke-width="2"/><path d="M-4 -5 q3 -4 7 -3" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/>`),
+  hearts: () => rising((i) => `<g fill="${['#e5739b', '#ff8fab', '#ffd25e'][i % 3]}" stroke="#fff" stroke-width="1.200">${heart}</g>`),
+  fireworks: () => [[64, 62, '#ffd76a'], [176, 54, '#ff8fab'], [120, 100, '#8fe0d0']].map(([x, y, c], k) => `<g transform="translate(${x} ${y})"><g class="wow-boom wow-${k * 2}" stroke="${c}" stroke-width="4" stroke-linecap="round">${Array.from({ length: 12 }, (_, i) => `<path transform="rotate(${i * 30})" d="M0 -14 V${i % 2 ? -34 : -44}"/>`).join('')}</g></g>`).join(''),
+  comet: () => '<g class="wow-comet"><path d="M0 0 L-70 -26 L-62 -34 Z" fill="#fff6c8" opacity=".7"/><g fill="#ffe27a" stroke="#fff" stroke-width="1.500"><path d="M0 -12 L3.500 -4.600 L11.600 -3.600 L5.600 2 L7.200 10 L0 6 L-7.200 10 L-5.600 2 L-11.600 -3.600 L-3.500 -4.600 Z"/></g></g>',
+};
+export const SURPRISES = { day: ['rainbow', 'bubbles', 'hearts'], water: ['rainbow', 'bubbles', 'hearts'], wet: ['rainbow', 'bubbles', 'hearts'], dark: ['fireworks', 'comet', 'hearts'], inside: ['hearts', 'bubbles'] };
+
+// Any other picture that comes alive for a moment: no visitors, no tap.
+export function lively(node, ms = HELLO) {
+  node.classList.add('stage', 'cam-closer', 'live');
+  setTimeout(() => node.classList.remove('live'), ms);
+  return node;
+}
+
 // Moves for a moment by itself, for longer after a tap, and for as long as a
 // voice is reading. Then it rests, so nothing keeps moving next to the words.
 export const HELLO = 4800;
@@ -86,7 +105,9 @@ const TAPPED = 9000;
 
 export function createStage(name, play, { label, speaking, onTap }) {
   const chosen = direct(name, play);
-  const extra = (AIR[chosen.air]?.() || '') + (MOVES[chosen.move]?.() || '') + BADGE;
+  const wows = SURPRISES[(HOUSE[name] || HOUSE.home)[0]];
+  let taps = 0;
+  const extra = (AIR[chosen.air]?.() || '') + (MOVES[chosen.move]?.() || '') + wows.map((w) => `<g class="wow wow-${w}">${WOW[w]()}</g>`).join('') + BADGE;
   const node = el('button', { type: 'button', class: `big-pic stage cam-${chosen.camera}`, 'aria-label': label }, picture(name, extra));
   Object.assign(node.dataset, chosen);
   let until = 0;
@@ -98,12 +119,15 @@ export function createStage(name, play, { label, speaking, onTap }) {
     timer = setTimeout(paint, until - Date.now() + 20);
     paint();
   };
-  node.addEventListener('click', () => {
+  node.addEventListener('click', (e) => {
     wake(TAPPED);
     node.classList.remove('hey');
+    node.querySelector('.wow.on')?.classList.remove('on');
     void node.offsetWidth; // so the little jump starts again
     node.classList.add('hey');
-    onTap(chosen);
+    node.querySelector(`.wow-${wows[taps++ % wows.length]}`).classList.add('on');
+    // Where the finger was; the middle for a keyboard.
+    onTap(chosen, e.detail ? { x: e.clientX, y: e.clientY } : null);
   });
   wake(HELLO);
   return { node, paint };

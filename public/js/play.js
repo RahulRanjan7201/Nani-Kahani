@@ -115,15 +115,15 @@ export function confetti(count = 26) {
   setTimeout(() => sky.remove(), 4400);
 }
 
-// Stars that fly out of `from` and fade away.
-export function sparkle(from, count = 10) {
+// Stars that fly out of `from`, or from under the finger, and fade away.
+export function sparkle(from, count = 10, point = null) {
   if (!from?.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const r = from.getBoundingClientRect();
   const sky = el('div', { class: 'sparkles', 'aria-hidden': 'true' });
   for (let i = 0; i < count; i++) {
     const s = el('span', { class: `sparkle sparkle-${i % 3}` }, icon('star'));
-    s.style.left = `${r.left + r.width / 2 - 12}px`;
-    s.style.top = `${r.top + r.height / 2 - 12}px`;
+    s.style.left = `${(point ? point.x : r.left + r.width / 2) - 12}px`;
+    s.style.top = `${(point ? point.y : r.top + r.height / 2) - 12}px`;
     sky.append(s);
     const turn = (i / count) * 2 * Math.PI;
     const far = Math.min(r.width / 2, 130) + 30 + (i % 3) * 16;

@@ -124,6 +124,7 @@ test('the phone knows every effect, and every picture gets one that suits it', a
       assert.ok(move.includes(d.move) && air.includes(d.air), `${name} ${m} ${a}`);
     }
   }
+  for (const kind of Object.keys(s.SUITS)) for (const w of s.SURPRISES[kind]) assert.ok(s.WOW[w], w);
   assert.equal(s.direct('moonlit_roof', { move: 'parrot' }).move, 'lantern');
   assert.equal(s.direct('parrot', { move: 'parrot' }).move, 'butterfly');
   const css = read('css/app.css');

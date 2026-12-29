@@ -1,5 +1,6 @@
 // "Make a story" on the child's side: three picture choices, no typing and no
 // reading needed. The stories stay on this device.
+import { lively } from './stage.js';
 import { picture, icon } from './art.js';
 import { t } from './i18n.js';
 import { el, button, announce } from './ui.js';
@@ -91,7 +92,7 @@ export function createMaker({ screen, messageScreen, openLesson, playAudio, focu
     const mineTurn = ++turn;
     const root = screen('maker-wait', { nav: false, lockLang: true });
     root.append(el('section', { class: 'message' },
-      el('div', { class: 'stitching', 'aria-hidden': 'true' }, KINDS.map((k) => el('span', { class: 'stitch-patch' }, picture(picks[k])))),
+      el('div', { class: 'stitching', 'aria-hidden': 'true' }, KINDS.map((k) => lively(el('span', { class: 'stitch-patch' }, picture(picks[k])), 45000))),
       el('h1', { text: t('maker.wait') }),
       el('p', { class: 'lead', role: 'status', text: t('maker.waitHelp') })));
     focusHeading();

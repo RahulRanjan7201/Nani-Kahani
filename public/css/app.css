@@ -548,7 +548,8 @@ dialog.sheet[open] { animation: sheet-up 240ms ease-out; }
 
 /* ---------- a page that comes alive (stage.js) ----------
    Everything below is still until the picture is .live. */
-.stage { display: block; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+.stage { display: block; padding: 0; border: 0; border-radius: 10px; }
+button.stage { background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .a-blink { opacity: 0; }
 .stage [class^="a-"], .stage .mv, .stage .mv g, .stage .air, .stage .cam, .stage .tap-star { transform-box: fill-box; transform-origin: center; animation: 4s ease-in-out infinite paused; }
 .stage.live [class^="a-"], .stage.live .mv, .stage.live .mv g, .stage.live .air, .stage.live .cam, .stage.live .tap-star { animation-play-state: running; }
@@ -634,8 +635,49 @@ dialog.sheet[open] { animation: sheet-up 240ms ease-out; }
 .stage .air-4 { animation-delay: -.6s; }
 .stage .tap-star { animation-name: pulse; animation-duration: 1.6s; }
 
+/* A surprise after each tap. Each plays once and is gone. */
+.wow { display: none; }
+/* A hidden drawing would still run, and be over before its turn. */
+.wow:not(.on) * { animation: none !important; }
+.wow.on { display: inline; }
+@keyframes arc { from { stroke-dashoffset: 100; opacity: .9; } 35%, 75% { stroke-dashoffset: 0; opacity: .7; } to { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes wow-rise { from { transform: translateY(30px) scale(.4); opacity: 0; } 20% { opacity: 1; } 60% { transform: translate(12px, -130px) scale(1.1); opacity: 1; } to { transform: translate(-6px, -240px) scale(1.3); opacity: 0; } }
+@keyframes boom { from { transform: scale(.1); opacity: 0; } 30% { opacity: 1; } 70% { transform: scale(1.1); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+@keyframes comet { from { transform: translate(-20px, 20px); } to { transform: translate(330px, 150px); } }
+.wow-arc { stroke-dasharray: 100; animation: arc 3.4s ease-out both; }
+.wow-rise { animation: wow-rise 2.8s ease-out both; }
+.wow-boom { animation: boom 1.3s ease-out both; }
+.wow-comet > path, .wow-comet > g { animation: comet 1.8s ease-in both; }
+.wow-1 { animation-delay: 90ms; }
+.wow-2 { animation-delay: 300ms; }
+.wow-3 { animation-delay: 480ms; }
+.wow-4 { animation-delay: 660ms; }
+.wow-5 { animation-delay: 400ms; }
+
+/* The rest of the lesson joins in. */
+@keyframes gift-star { 0%, 100% { transform: scale(.2) rotate(-30deg); opacity: 0; } 50% { transform: scale(1.1) rotate(15deg); opacity: 1; } }
+.gift-star { position: absolute; width: 30px; height: 30px; pointer-events: none; opacity: 0; animation: gift-star 2.2s ease-in-out 2; }
+.gift-star .icon { width: 30px; height: 30px; color: var(--ink); fill: var(--marigold); }
+.gift-star-0 { left: -14px; top: 12%; }
+.gift-star-1 { right: -14px; top: 4%; animation-delay: .4s; }
+.gift-star-2 { left: -10px; bottom: 14%; animation-delay: .6s; }
+.gift-star-3 { right: -12px; bottom: 24%; animation-delay: .2s; }
+.gift-star-4 { left: 46%; top: -16px; animation-delay: .5s; }
+@keyframes title-in { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.lesson-title, .word { animation: title-in 520ms cubic-bezier(.2, .9, .3, 1.3) 160ms both; }
+@keyframes slide-in { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+.answers:not(:has(:disabled)) .answer:not(.hooray) { animation: slide-in 300ms ease-out both; }
+.answer:nth-child(2) { animation-delay: 90ms; }
+.answer:nth-child(3) { animation-delay: 180ms; }
+@keyframes sew-in { from { transform: scale(.3) rotate(14deg); opacity: 0; } to { transform: none; opacity: .9; } }
+.mq:not(.mq-new) { animation: sew-in 420ms cubic-bezier(.2, .9, .3, 1.2) both; }
+.mq-1, .mq-3 { animation-delay: 80ms; }
+.mq-2, .mq-5 { animation-delay: 160ms; }
+.mq-6, .mq-7 { animation-delay: 260ms; }
+.mq-8 { animation-delay: 360ms; }
+
 @media (prefers-reduced-motion: reduce) {
-  .stage .mv, .stage .air { display: none; }
+  .stage .mv, .stage .air, .stage .wow, .gift-star { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 

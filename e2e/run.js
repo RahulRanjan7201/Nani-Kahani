@@ -1244,6 +1244,16 @@ async function alive(browser, lang, { base }) {
   if (!await P.locator('.sparkle').count()) errors.push('no sparkles from the picture');
   await P.waitForTimeout(700);
   await snap(P, '86-magic', lang);
+  // Every tap brings another surprise, and only one at a time.
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    await stage.click();
+    await P.waitForTimeout(900);
+    const on = await stage.evaluate((x) => [...x.querySelectorAll('.wow')].filter((w) => getComputedStyle(w).display !== 'none').map((w) => ({ name: w.getAttribute('class'), shown: [...w.querySelectorAll('[class^="wow-"]')].some((y) => Number(getComputedStyle(y).opacity) > 0.5) })));
+    if (on.length !== 1 || !on[0].shown) errors.push(`tap ${i + 1} shows no single surprise: ${JSON.stringify(on)}`);
+    seen.push(on[0]?.name);
+  }
+  if (new Set(seen).size < 2) errors.push(`the taps repeat one surprise: ${seen}`);
   // The second page asked for nonsense: it gets what suits the picture.
   await next();
   const second = await stage.evaluate((x) => ({ ...x.dataset }));
@@ -1262,7 +1272,7 @@ async function alive(browser, lang, { base }) {
   await next();
   await stage.click();
   if (await running()) errors.push('movement with reduced motion');
-  if (await P.locator('.stage .mv, .stage .air').first().isVisible().catch(() => false)) errors.push('visitors with reduced motion');
+  if (await P.locator('.stage .mv, .stage .air, .stage .wow').first().isVisible().catch(() => false)) errors.push('visitors with reduced motion');
   if (outside.length) errors.push(`asked another site: ${outside[0]}`);
   await ctx.close();
   return errors;
