@@ -15,7 +15,7 @@ The screenshots show the built-in sample story.
 
 [![Watch the 2-minute demo video](docs/screenshots/video.png)](docs/nani-kahani-demo.mp4)
 
-The video was recorded on the live site. Its app-written story replays a real test from
+The video was recorded on the live site on 29 December 2026. Its app-written story replays a real test from
 28 December 2026 with the waits shortened. The grandparent's voice in it is a Sarvam
 computer voice: no real person's voice was copied.
 
