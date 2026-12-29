@@ -69,11 +69,13 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     const ready = body.ready === true;
     if (body.letter !== undefined && typeof body.letter !== 'boolean') throw new HttpError(400, 'bad_request');
     const letter = body.letter === true;
+    if (body.told !== undefined && typeof body.told !== 'boolean') throw new HttpError(400, 'bad_request');
+    const told = body.told === true;
     // The computer voice the adult picked, or none to choose by language.
     const speaker = body.speaker === undefined ? null : SPEAKERS.includes(body.speaker) ? body.speaker : false;
     if (speaker === false) throw new HttpError(400, 'bad_request');
     // Only stories this server made and checked, unchanged, can be sent.
-    if (!sealer.checkSeal(body.seal, { lesson, translation, storyLang, childLang, written, ready, voice, letter })) throw new HttpError(403, 'not_approved');
+    if (!sealer.checkSeal(body.seal, { lesson, translation, storyLang, childLang, written, ready, voice, letter, told })) throw new HttpError(403, 'not_approved');
     let audio = { pieces: [] };
     if (written) {
       if (body.recording !== undefined && !(Array.isArray(body.recording) && body.recording.length === 0)) throw new HttpError(400, 'bad_audio');
@@ -100,7 +102,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     const expiresAt = new Date(createdAt.getTime() + SHARE_DAYS * 24 * 60 * 60 * 1000);
     await store(() => shares.insert({
       _id: id, ownerHash: hashKey(ownerKey), createdAt, expiresAt,
-      lesson, translation, voice, storyLang, childLang, elder, nickname, written, ready, letter, makeStory, copy, speaker,
+      lesson, translation, voice, storyLang, childLang, elder, nickname, written, ready, letter, told, makeStory, copy, speaker,
       recording: audio.pieces.map((p) => ({ mime: p.mime, buf: p.buf })),
       result: null,
     }));
@@ -114,7 +116,7 @@ function addShareRoutes({ route, shares, sealer, readJson, limit, now, HttpError
     return {
       copy: (doc.copy || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
       lesson: doc.lesson, translation: doc.translation, voice: doc.voice || null, storyLang: doc.storyLang, childLang: doc.childLang,
-      elder: doc.elder, nickname: doc.nickname, written: doc.written === true, ready: doc.ready === true, letter: doc.letter === true, speaker: doc.speaker || null, passes: sealer.passes(doc), makeStory: doc.makeStory !== false, expiresAt: doc.expiresAt.toISOString(),
+      elder: doc.elder, nickname: doc.nickname, written: doc.written === true, ready: doc.ready === true, letter: doc.letter === true, told: doc.told === true, speaker: doc.speaker || null, passes: sealer.passes(doc), makeStory: doc.makeStory !== false, expiresAt: doc.expiresAt.toISOString(),
       recording: (doc.recording || []).map((p) => ({ mime: p.mime, data: Buffer.from(p.buf).toString('base64') })),
     };
   }, PRIVATE);

@@ -149,11 +149,15 @@ language the child reads, then tap **Save**.
 
 1. **Tell a story.** Tap **Tell a story**, then the round **Start** button. Allow the
    microphone, talk for 5 seconds to 2 minutes, and tap **Finish story**.
-2. **Or let the app write one.** Tap **Write a story for me**, pick an idea or type your
-   own, choose the language and tap **Write the story**.
-3. **Add your voice, if you want to.** This is only for stories the app writes. Tap
-   **Add my voice**, tick the box, tap **Start recording** and read the sentence aloud.
-   Then keep **Read it in a copy of my voice** ticked. Use only your own voice.
+   Then pick how the child hears it: your own recording, or the same story in another
+   language, read by an AI copy of your voice or by the computer. Tap **Make the story**.
+2. **Or let the app write one.** Tap **Write a story for me**, pick one of eight
+   topics and an idea, or type your own. Choose the language, the length (up to 12 pages)
+   and who reads it, then tap **Write the story**.
+3. **Add your voice, if you want to.** Tap **Add my voice**, tick the box, pick one of
+   eleven languages, tap **Start recording** and read the sentence aloud. Each grandparent
+   on the phone can save one. Then pick **AI copy of Nani's voice** under
+   **Who reads the story?** Use only your own voice.
 4. **Send it.** Tap **Send to child**. If the story uses a copy of your voice, listen to
    all of it first. Read the message, tap **Send**, then **Send on WhatsApp**,
    **Share another way** (your phone's own share menu) or **Copy link**. The link works
@@ -173,8 +177,10 @@ voice, open **Family** and tap **Delete my voice sample**.
 1. Open the link and tap **Open**. The story plays and turns its own pages.
 2. Tap the picture to pause or play. Swipe left for the next page and right for the one before,
    or use **Next** and **Back**.
-3. After the five words, answer three questions for stars.
-4. Tap **Tell Nani** to send your stars, then **Call Nani**. The first time, a grown-up
+3. Some pages ask the child to **Join in**, like waving to the moon.
+4. After the five words, answer three questions for stars. Each one is read aloud, and **Skip** goes past them.
+5. **More stories** on the last page opens the story shelf.
+6. Tap **Tell Nani** to send your stars, then **Call Nani**. The first time, a grown-up
    types the phone number. It stays on that phone.
 
 **On a phone**, open **Family** and use **Put Nani-Kahani on your phone** to get an app icon.
@@ -259,6 +265,12 @@ This is off until the grandparent turns it on, with **Add my voice**.
 - **Consent is the sample.** They read aloud "I agree that this app may read stories in
   a copy of my voice…". The server turns that recording into text and refuses it if the
   sentence is not in it, so an ordinary clip of somebody is not enough.
+- **Eleven languages to read in.** Pick Hindi, English, Bengali, Gujarati, Kannada, Malayalam,
+  Marathi, Odia, Punjabi, Tamil or Telugu, and the sentence appears in that language, with
+  its meaning in the menu's language below. The sentences are in `public/consent.json`.
+- **One sample, all eleven.** Sarvam's copy can speak another language than the sample, so a
+  sample read in Tamil can read a Hindi story. A Maithili story is read in Hindi. In **Family**,
+  **Hear my copy** says a short hello in any of the eleven.
 - **Only approved stories.** The copy reads only pages that passed the safety checks
   above, unchanged. It cannot be made to say typed text. Stories a child makes keep
   the computer voice.
@@ -267,6 +279,14 @@ This is off until the grandparent turns it on, with **Add my voice**.
 - **Always labelled**, on the gift, the title and every page.
 - **Easy to undo.** **Family** has "Delete my voice sample". Stories already sent are
   deleted after 7 days, or at once with **Stop sharing**.
+
+### Told in one language, heard in another
+A grandparent can speak English and the child can hear Hindi, or any other of the app's
+languages. The app tells the same story again from the recording's words, with the same safety
+checks as every story. Every screen then says "Told by Nani", and whether an AI copy or the
+computer voice reads it. The recording is not sent. It stays on the grandparent's phone.
+The longest stories are written in two halves, because one answer from the model is too short
+for 12 pages, and the whole story is checked together.
 
 ### The whole story with one tap
 Every story has one big **Play whole story** button on its first page: the sample, a sent story, a
@@ -291,7 +311,7 @@ page turns it off for good on that phone. Story videos use it too. A grandparent
 ### Short or long, and who reads it
 
 Under **Write a story for me** a grandparent picks a **short** story (3 to 5 pages) or a **long** one
-(up to 8), and **who reads it aloud**. They can choose any of Bulbul's 37 voices and tap **Hear this
+(up to 12), and **who reads it aloud**. They can choose any of Bulbul's 37 voices and tap **Hear this
 voice** first, or let the app choose. Before the story is sent, they can still pick another voice on its first screen,
 also for a story from a letter. The child hears the voice that was picked.
 
@@ -469,8 +489,11 @@ story is.
   English only.
 - Menus are in Hindi, English, Bengali, Marathi, Tamil and Telugu. The last four were
   translated by AI on 29 December 2026, and no native speaker has checked them. In those
-  four, a voice copy cannot be added (the consent check works in Hindi and English), and
-  the pictures in the child's story maker do not say their names.
+  four, the pictures in the child's story maker do not say their names.
+- The nine consent sentences that are not Hindi or English were written by AI too, and no
+  native speaker has checked them. The check has been tried only with pretend replies in them.
+- The 12-page story, the story told in another language and the questions read aloud were
+  tested with a pretend Sarvam server, not yet with the real one.
 - The pictures are fixed drawings made for this app. The model picks one for each page
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
@@ -504,7 +527,7 @@ story is.
 - Recording: up to 2 minutes and 3 MB, sent as pieces of about 25 seconds
   (Sarvam speech-to-text takes clips under 30 seconds). Audio types: WebM, Ogg,
   MP4/M4A, MP3, WAV, AAC, checked by their first bytes.
-- A lesson has up to 6 pages, 5 words and 3 questions; text is cut to set lengths.
+- A lesson has up to 12 pages, 5 words and 3 questions; text is cut to set lengths.
 - Requests per IP in 10 minutes: 40 Sarvam calls, 120 other API calls, and 80 for
   English letters. Photos of letters: 8 a day for each visitor, 3 MB each.
 - Whole site, per day (midnight in India): 120 speech-to-text (30 of them for the sample's
@@ -518,7 +541,7 @@ story is.
 - Stories from a child's choices, per day: 3 per device, 6 per link and 12 per visitor.
   The device limit is kept in the browser, so clearing it starts again; the others
   are on the server.
-- Voice copy, per visitor and day: 10 samples checked and 6 stories read. A sample is 5 to
+- Voice copy, per visitor and day: 10 samples checked, 6 stories read and 11 hellos. A sample is 5 to
   15 seconds.
 - A spoken answer: one piece, up to 1 MB.
 

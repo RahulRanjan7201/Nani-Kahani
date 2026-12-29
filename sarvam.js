@@ -18,11 +18,14 @@ const LANGUAGE_NAMES = {
 const LENGTHS = {
   short: { pages: '3 to 5 pages', tokens: 2700 },
   long: { pages: '7 or 8 pages', tokens: 4096, timeoutMs: 75000 },
+  // Too much for one answer, so it is written in two halves.
+  longest: { pages: '6 pages', tokens: 4096, timeoutMs: 75000, half: 6 },
 };
 const TRANSLATE_CHARS = 2000; // Sarvam-Translate's limit for one request
 const ELDER_WORDS = { nani: 'Nani (mother\'s mother)', dadi: 'Dadi (father\'s mother)', nana: 'Nana (mother\'s father)', dada: 'Dada (father\'s father)' };
 const LESSON_SHAPE = `{"title":string,"pages":[{"text":string,"picture":string,"play":{"move":string,"air":string,"sound":string,"camera":string}}],"words":[{"word":string,"meaning":string}],"questions":[{"q":string,"choices":[string,string,string],"answer":number}]}`;
 const CALL_SHAPE = LESSON_SHAPE.replace(/}$/, ',"ask":string,"idea":string}');
+const HALF_SHAPE = `${LESSON_SHAPE.split(',"words"')[0]}}`;
 const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' };
 
 // Sarvam's docs say to try again only after these, and never after 402.
@@ -131,26 +134,48 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
 
   // Each of these asks the model once and returns whatever JSON came back.
   // guardrails.js decides if it may be shown.
-  function makeLesson({ transcript, storyLang, childLang, elder, length }) {
+  function makeLesson({ transcript, storyLang, childLang, elder, length, told }) {
     return askForLesson([
       `You turn a grandparent's spoken story into a short lesson for a child aged 4 to 8.`,
       ...lessonRules(storyLang, childLang, CALL_SHAPE, length),
       ...callRules(storyLang),
+      ...(told ? [`They may have spoken another language. Tell the same story in ${LANGUAGE_NAMES[storyLang] || 'Hindi'}.`] : []),
       `Keep the grandparent's own details if the rules allow them. The storyteller is the child's ${elder}.`,
     ], asData('What the grandparent said', transcript.slice(0, 4000)), length);
   }
 
   // The app writes a new story, the way the child's grandparent might tell it.
   // The topic is only a few words typed or picked by the grandparent.
-  function writeStory({ topic, storyLang, childLang, elder, length }) {
+  async function writeStory({ topic, storyLang, childLang, elder, length }) {
     const who = ELDER_WORDS[elder] || ELDER_WORDS.nani;
-    return askForLesson([
-      `Write a new, original ${length === 'long' ? '' : 'short '}story for a child aged 4 to 8, told the way a loving ${who} tells a bedtime story:`,
+    const start = [
+      `Write a new, original ${length === 'short' || !length ? 'short ' : ''}story for a child aged 4 to 8, told the way a loving ${who} tells a bedtime story:`,
       `warm and gentle, talking to the child (for example "Listen, my dear", said in the language of the story), everyday words, a small surprise and a happy ending.`,
+    ];
+    const about = asData('Topic of the story', topic.slice(0, 80));
+    if (length === 'longest') {
+      const { half } = LENGTHS.longest;
+      const first = await askForLesson([...start,
+        'Write only the first half now. Start the adventure and stop at a kind, exciting moment. Do not end the story.',
+        ...lessonRules(storyLang, childLang, HALF_SHAPE, length, false),
+      ], about, length);
+      if (!Array.isArray(first?.pages) || !first.pages.length) return null;
+      const pages = first.pages.slice(0, half);
+      const second = await askForLesson([
+        'You are writing a story for a child aged 4 to 8 in two halves. The first half is below. Write the second half, in the same voice.',
+        'Go on exactly where it stopped, with the same characters. Something new happens on every page, then a small surprise and a happy ending. "pages" has only the new pages. "title" is the same title.',
+        ...lessonRules(storyLang, childLang, CALL_SHAPE, length),
+        ...callRules(storyLang),
+      ], `${about}\n${asData('First half of the story', JSON.stringify({ title: first.title, pages: pages.map((p) => String(p?.text).slice(0, 300)) }))}`, length);
+      if (!Array.isArray(second?.pages) || !second.pages.length) return null;
+      return { ...second, title: first.title, pages: [...pages, ...second.pages.slice(0, half)] };
+    }
+    return askForLesson([
+      ...start,
       ...(length === 'long' ? ['Give it a beginning, two or three small adventures that follow from each other, and an ending. Something new happens on every page.'] : []),
       ...lessonRules(storyLang, childLang, CALL_SHAPE, length),
       ...callRules(storyLang),
-    ], asData('Topic of the story', topic.slice(0, 80)), length);
+    ], about, length);
   }
 
   // A story from a child's picture choices. `scene` is our own text.
@@ -181,19 +206,21 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     return readVerdict(content);
   }
 
-  function lessonRules(storyLang, childLang, shape = LESSON_SHAPE, length = 'short') {
+  function lessonRules(storyLang, childLang, shape = LESSON_SHAPE, length = 'short', quiz = true) {
     const story = LANGUAGE_NAMES[storyLang] || 'Hindi';
     const child = LANGUAGE_NAMES[childLang] || 'English';
     const letters = (lang) => `${SCRIPTS[lang] === 'Oriya' ? 'Odia' : SCRIPTS[lang]} letters`;
     return [
       `Reply with JSON only, no other text. Shape:`,
       shape,
-      `Rules: ${LENGTHS[length].pages}, each 1 or 2 short sentences in ${story}, simple words, kind tone.`,
+      `Rules: ${LENGTHS[length].pages}, each ${length === 'longest' ? '2' : '1 or 2'} short sentences in ${story}, simple words, kind tone.`,
       `"picture" must be one of: ${PICTURES.join(', ')}. Pick the closest one.`,
       `"play" brings the page to life, gently, to fit what happens on it. Choose one name for each: ${Object.entries(PLAY).map(([kind, names]) => `"${kind}": ${names.join(', ')}`).join('; ')}. Vary them from page to page. For a sad or quiet page choose "none".`,
       `Title, pages, words, questions and choices: only ${story}, in ${letters(storyLang)}. Do not mix in words or letters of another language.`,
-      `5 words from the story in ${story}; "meaning" is a very short meaning in ${child}, in ${letters(childLang)}.`,
-      `3 questions in ${story} about the story, 3 short choices each, "answer" is the index (0, 1 or 2) of the right choice.`,
+      ...(quiz ? [
+        `5 words from the story in ${story}; "meaning" is a very short meaning in ${child}, in ${letters(childLang)}.`,
+        `3 questions in ${story} about the story, 3 short choices each, "answer" is the index (0, 1 or 2) of the right choice.`,
+      ] : []),
       ...STORY_RULES,
     ];
   }

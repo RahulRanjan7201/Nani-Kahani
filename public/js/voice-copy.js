@@ -2,7 +2,7 @@
 // recording is the sample for an AI copy of their voice. The sample stays on
 // this phone (store.js). The server refuses it if the sentence was not said.
 import { icon } from './art.js';
-import { t, getLang, formatDate } from './i18n.js';
+import { t, tag, storyCode, languageName, LANGUAGE_CODES, elderName, formatDate } from './i18n.js';
 import { el, button, announce, confirmDialog } from './ui.js';
 import * as store from './store.js';
 import * as api from './api.js';
@@ -34,18 +34,29 @@ async function toWav(blob) {
   return new Blob([out.buffer], { type: 'audio/wav' });
 }
 
-// The consent sentence and its check exist in these menus only. In another menu
-// a voice cannot be added, but one that is there can be used and deleted.
-export const canAgree = () => ['hi', 'en'].includes(getLang());
+// The sentence to read, for each language a copy can speak. The server checks
+// against the same file. Maithili is not one of Sarvam's languages.
+const CODES = LANGUAGE_CODES.filter((c) => c !== 'mai-IN');
+let consent = null;
+const loadConsent = () => {
+  consent = consent || fetch('/consent.json').then((r) => { if (!r.ok) throw new Error('missing'); return r.json(); });
+  consent.catch(() => { consent = null; });
+  return consent;
+};
+const languagePicker = (id, value) => el('select', { id }, ...CODES.map((c) => el('option', { value: c, selected: c === value, text: languageName(c) })));
+const names = () => el('p', { class: 'copy-langs' }, ...CODES.flatMap((c, i) => [i ? ' · ' : '', el('span', { lang: tag(c), text: languageName(c) })]));
 
 export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio, errorText, getElder }) {
-  const load = () => store.getVoice().catch(() => null);
-  // The sample, if it belongs to whoever is telling the stories now.
-  const ready = async () => { const v = await load(); return v && v.elder === getElder() ? v : null; };
+  // The samples on this phone, the one of whoever is telling the stories first.
+  const all = async () => (await store.allVoices().catch(() => [])).sort((a, b) => (b.elder === getElder()) - (a.elder === getElder()));
+  // Greetings already made, so that each is paid for once.
+  const hellos = new Map();
 
-  function setup(back) {
+  function setup(back, chosen = CODES.includes(storyCode()) ? storyCode() : 'hi-IN') {
     if (!canRecord()) return messageScreen({ name: 'voice', iconName: 'mic', title: 'record.unsupported', help: 'record.unsupportedHelp', actionLabel: 'lesson.back', action: back });
-    const again = () => setup(back);
+    const again = () => setup(back, pick.value);
+    const pick = languagePicker('v-lang', chosen);
+    let sentences = null;
     const drop = () => { if (rec) rec.cancel(); rec = null; back(); };
     // Back keeps a recording that is running or being checked.
     screen('voice', { nav: false, rerender: again, back: () => { if (!rec && !cancel.disabled) drop(); } });
@@ -55,7 +66,21 @@ export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio
     const cancel = button(t('record.cancel'), { kind: 'quiet', onclick: drop });
     let rec = null;
     go.disabled = true;
-    agree.addEventListener('change', () => { go.disabled = !agree.checked; });
+    const canGo = () => { go.disabled = !agree.checked || !sentences; };
+    agree.addEventListener('change', canGo);
+    const sentence = el('p', { class: 'copy-sentence' });
+    const means = el('p', { class: 'hint copy-means', hidden: true });
+    const showSentence = () => {
+      if (!sentences) return;
+      sentence.textContent = sentences[pick.value].read;
+      sentence.lang = tag(pick.value);
+      // Nobody should agree to words they cannot follow.
+      const own = sentences[storyCode()];
+      means.hidden = !own || pick.value === storyCode();
+      means.textContent = means.hidden ? '' : `${t('copy.means')}: ${own.read}`;
+    };
+    pick.addEventListener('change', showSentence);
+    loadConsent().then((all) => { sentences = all; showSentence(); if (!rec) canGo(); }).catch(() => { status.textContent = t(errorText('offline')[0]); });
 
     async function stop() {
       if (!rec) return;
@@ -68,7 +93,7 @@ export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio
       try {
         if (out.ms < MIN_MS || !out.pieces.length) throw Object.assign(new Error('short'), { code: 'no_consent' });
         const blob = await toWav(out.pieces[0].blob);
-        const { pass } = await api.checkVoice(blob);
+        const { pass } = await api.checkVoice(blob, pick.value);
         await store.putVoice({ blob, pass, elder: getElder(), createdAt: Date.now() });
       } catch (err) {
         const [title, help, iconName] = err.code === 'no_consent' ? ['copy.notHeard', 'copy.notHeardHelp', 'mic'] : errorText(err.code);
@@ -88,6 +113,7 @@ export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio
       if (!go.isConnected) { rec.cancel(); rec = null; return; }
       go.disabled = false;
       agree.disabled = true;
+      pick.disabled = true;
       document.getElementById('lang-switch').hidden = true;
       go.replaceChildren(icon('stop'), el('span', { class: 'btn-label', text: t('copy.done') }));
     });
@@ -96,25 +122,50 @@ export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio
       el('h1', { text: t('copy.title') }),
       el('p', { class: 'lead', text: t('copy.intro') }),
       el('ul', { class: 'copy-points' }, ['copy.point1', 'copy.point2', 'copy.point3', 'copy.point4'].map((k) => el('li', { text: t(k) }))),
+      el('div', { class: 'copy-speaks' }, el('p', { class: 'hint', text: t('copy.speaks') }), names()),
       el('label', { class: 'choice choice-check' }, agree, el('span', { text: t('copy.agree') })),
-      el('div', { class: 'copy-read' }, el('p', { class: 'hint', text: t('copy.read') }), el('p', { class: 'copy-sentence', text: t('copy.sentence') })),
+      el('div', { class: 'field' }, el('label', { for: 'v-lang', text: t('copy.readIn') }), pick),
+      el('div', { class: 'copy-read' }, el('p', { class: 'hint', text: t('copy.read') }), sentence, means),
       status, el('div', { class: 'stack' }, go, cancel)));
     focusHeading();
   }
 
-  // The part of Family about the sample.
+  // The copy says hello in any of its languages.
+  function helloPart(v) {
+    const id = `v-hello-${v.elder}`;
+    const pick = languagePicker(id, CODES.includes(storyCode()) ? storyCode() : 'hi-IN');
+    const hear = button(t('copy.try'), { kind: 'soft', iconName: 'speaker', cls: 'btn-try-copy' });
+    hear.addEventListener('click', async () => {
+      if (hear.getAttribute('aria-busy') === 'true') return;
+      hear.setAttribute('aria-busy', 'true');
+      const lang = pick.value;
+      const key = `${v.pass} ${lang}`;
+      try {
+        if (!hellos.has(key)) hellos.set(key, await api.tryCopy(v, lang));
+        if (hear.isConnected && pick.value === lang) playAudio([hellos.get(key)], 'copy-hello');
+      } catch (err) {
+        if (hear.isConnected) announce(t(errorText(err.code)[0]));
+      } finally { hear.removeAttribute('aria-busy'); }
+    });
+    return el('div', { class: 'copy-hello' }, el('label', { for: id, text: t('copy.tryIn') }), pick, hear, el('p', { class: 'hint', text: t('copy.tryNote') }));
+  }
+
+  // The part of Family about the samples: one for each grandparent who agreed.
   async function familyPart(back) {
-    const v = await load();
-    if (!v && !canAgree()) return null;
+    const voices = await all();
+    const mine = voices.some((v) => v.elder === getElder());
     const box = el('div', { class: 'field family-install family-voice' }, el('h2', { text: t('copy.title') }));
-    if (!v) box.append(el('p', { class: 'hint', text: t('copy.intro') }), button(t('copy.add'), { kind: 'soft', iconName: 'mic', onclick: () => setup(back) }));
-    else {
-      box.append(el('p', { class: 'hint', text: `${t('copy.have')} (${t(`elder.${v.elder}`)}, ${formatDate(v.createdAt)})` }),
+    if (!mine) box.append(el('p', { class: 'hint', text: t('copy.intro') }), button(t('copy.add'), { kind: 'soft', iconName: 'mic', onclick: () => setup(back) }));
+    for (const v of voices) {
+      const one = el('section', { class: 'saved-voice', 'aria-label': t('how.copy', { elder: elderName(v.elder) }) });
+      box.append(one);
+      one.append(el('h3', { text: t('how.copy', { elder: elderName(v.elder) }) }), el('p', { class: 'hint', text: `${t('copy.have')} (${formatDate(v.createdAt)})` }),
         button(t('copy.hear'), { kind: 'soft', iconName: 'play', onclick: () => playAudio([{ blob: v.blob }], 'sample') }),
-        canAgree() ? button(t('copy.again'), { kind: 'soft', iconName: 'mic', onclick: () => setup(back) }) : '',
+        v.elder === getElder() ? button(t('copy.again'), { kind: 'soft', iconName: 'mic', onclick: () => setup(back) }) : '',
+        helloPart(v),
         button(t('copy.delete'), { kind: 'quiet', iconName: 'trash', onclick: async () => {
           if (!await confirmDialog({ title: t('copy.delete'), text: t('copy.deleteText'), yes: t('story.deleteYes'), no: t('send.cancel') })) return;
-          await store.deleteVoice();
+          await store.deleteVoice(v.elder);
           back();
           announce(t('copy.deleted'));
         } }));
@@ -122,5 +173,5 @@ export function createVoiceCopy({ screen, messageScreen, focusHeading, playAudio
     return box;
   }
 
-  return { ready, setup, familyPart };
+  return { all, setup, familyPart };
 }

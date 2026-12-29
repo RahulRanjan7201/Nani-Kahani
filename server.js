@@ -27,7 +27,7 @@ const CHILD_DAILY = { visitor: 12, share: 6 };
 // New visitors counted from one internet connection in a day.
 const VISITS_DAILY = 20;
 // Copies of a voice, per visitor and day: samples checked, stories read.
-const COPY_DAILY = { check: 10, story: 6 };
+const COPY_DAILY = { check: 10, story: 6, hello: 11 };
 // Photos of letters read, per visitor and day.
 const PHOTOS_DAILY = 8;
 // Voices tried out while choosing one, per visitor and day.
@@ -155,7 +155,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   // Every AI-made story goes through here: written, checked twice, translated,
   // then signed, so later requests can prove the server approved it.
   const log = (reason) => console.warn('story blocked:', reason);
-  async function approve(write, { storyLang, childLang, written, letter = false }) {
+  async function approve(write, { storyLang, childLang, written, letter = false, told = false }) {
     // The model writes in Hindi where Maithili is wanted (see lesson.js).
     const viaHindi = (l) => (l === 'mai-IN' ? 'hi-IN' : l);
     const model = { storyLang: viaHindi(storyLang), childLang: viaHindi(childLang) };
@@ -181,7 +181,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
         return m;
       };
       const [translation, maithili] = await Promise.all([translate(), storyLang === 'mai-IN' ? toMaithili() : null]);
-      story = { lesson: made.lesson, translation, storyLang: from, childLang, written, ready: false, ...(letter ? { letter } : {}) };
+      story = { lesson: made.lesson, translation, storyLang: from, childLang, written, ready: false, ...(letter ? { letter } : {}), ...(told ? { told } : {}) };
       if (childLang === 'mai-IN' && translation) story.lesson = { ...made.lesson, words: translation.words };
       if (maithili) {
         const { pages, words, ask } = made.lesson;
@@ -191,7 +191,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
         story.instead = true; // still a good story, but in Hindi
         if (childLang === 'hi-IN') story.translation = null;
       }
-    } else if (written && !letter) {
+    } else if (written && !letter && !told) {
       story = { ...readyStory(storyLang, childLang), written: true, ready: true };
     } else {
       if (made.error) throw made.error;
@@ -217,7 +217,11 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     // From a letter there is no recording, so the computer voice reads it.
     if (body.letter !== undefined && typeof body.letter !== 'boolean') throw new HttpError(400, 'bad_request');
     const letter = body.letter === true;
-    return approve((model) => sarvam.makeLesson({ ...ask, ...model }), { storyLang, childLang, written: letter, letter });
+    // Told aloud, but wanted in another language: the recording is not sent
+    // along, and a copy of their voice or the computer voice reads it.
+    if (body.told !== undefined && typeof body.told !== 'boolean') throw new HttpError(400, 'bad_request');
+    const told = body.told === true && !letter;
+    return approve((model) => sarvam.makeLesson({ ...ask, ...model, told }), { storyLang, childLang, written: letter || told, letter, told });
   });
 
   // A photo of a grandparent's letter becomes text. They read and correct it
@@ -257,7 +261,7 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     const childLang = pick(LANGUAGES, body.childLang);
     const storyLang = pick(LANGUAGES, body.storyLang);
     const nickname = cleanNickname(body.nickname);
-    const length = body.length === undefined ? 'short' : pick(['short', 'long'], body.length);
+    const length = body.length === undefined ? 'short' : pick(['short', 'long', 'longest'], body.length);
     if (!topic || !elder || !childLang || !storyLang || !length || nickname === null) throw new HttpError(400, 'bad_request');
     if (checkTopic(topic)) { log('topic'); throw new HttpError(422, 'unsafe_topic'); }
     const ask = { topic: hideName(topic, nickname), storyLang, childLang, elder, length };
@@ -357,7 +361,8 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
   // A copy of a grandparent's voice. First they read a consent sentence aloud:
   // the recording is the sample, and it only counts if that sentence is heard.
   // So a clip of somebody who never agreed is refused. Nothing is stored here.
-  const consentSentences = ['en', 'hi'].map((l) => JSON.parse(fs.readFileSync(path.join(PUBLIC, 'i18n', `${l}.json`), 'utf8'))['copy.sentence']);
+  // There is one sentence for each language, and the browser shows the same file.
+  const consent = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'consent.json'), 'utf8'));
   const sampleFrom = (input) => {
     const audio = cleanAudio(input, MAX_SAMPLE_BYTES);
     if (audio.error) throw new HttpError(audio.error === 'audio_too_big' ? 413 : 400, audio.error);
@@ -369,11 +374,29 @@ function createApp({ sarvam, shares = null, now = () => Date.now(), trustProxy =
     limit(req, 'sarvam');
     const body = await readJson(req, BODY_LIMITS.audio);
     if (!isPlainObject(body) || body.consent !== true) throw new HttpError(400, 'bad_request');
+    const lang = pick(VOICE_LANGUAGES, body.lang);
+    if (!lang) throw new HttpError(400, 'bad_request');
     const sample = sampleFrom(body.sample);
     if (!allow(`voice-check:${clientIp(req)}`, COPY_DAILY.check, DAY_MS)) throw new HttpError(429, 'daily_limit');
-    const { transcript } = await sarvam.transcribe([sample]);
-    if (!transcript || !heardConsent(transcript, consentSentences)) throw new HttpError(422, 'no_consent');
+    const { transcript } = await sarvam.transcribe([sample], { lang });
+    if (!transcript || !heardConsent(transcript, consent[lang])) throw new HttpError(422, 'no_consent');
     return { pass: sealer.voicePass(sample.buf) };
+  });
+
+  // Hear the copy in any of its languages. Like try-voice, it only ever says
+  // our own short greeting.
+  route('POST', /^\/api\/try-copy$/, async (req) => {
+    limit(req, 'sarvam');
+    const body = await readJson(req, BODY_LIMITS.audio);
+    if (!isPlainObject(body)) throw new HttpError(400, 'bad_request');
+    const lang = pick(VOICE_LANGUAGES, body.lang);
+    if (!lang) throw new HttpError(400, 'bad_request');
+    const sample = sampleFrom(body.sample);
+    if (!sealer.checkVoice(body.voicePass, sample.buf)) throw new HttpError(403, 'no_consent');
+    if (!allow(`try-copy:${clientIp(req)}`, COPY_DAILY.hello, DAY_MS)) throw new HttpError(429, 'daily_limit');
+    const made = cleanAudio((await sarvam.speakInCopy([HELLO[lang]], lang, sample)).map((data) => ({ mime: 'audio/mpeg', data })));
+    if (made.error) throw new HttpError(502, 'sarvam_failed');
+    return { mime: made.pieces[0].mime, audio: made.pieces[0].buf.toString('base64') };
   });
 
   route('POST', /^\/api\/voice-copy$/, async (req) => {

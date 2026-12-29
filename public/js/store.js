@@ -10,7 +10,7 @@ function open() {
       const req = indexedDB.open(DB_NAME, 3);
       req.onupgradeneeded = () => {
         // 'made': stories a child made here, kept apart from the family quilt.
-        // 'voice': the one sample of the grandparent's voice, with their consent.
+        // 'voice': one sample for each grandparent who agreed, with their consent.
         for (const name of ['stories', 'made', 'voice']) {
           if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' });
         }
@@ -42,9 +42,18 @@ const newestFirst = (list) => (list || []).sort((a, b) => b.createdAt - a.create
 export const allStories = async () => newestFirst(await tx('readonly', (s) => s.getAll()));
 export const allMade = async () => newestFirst(await tx('readonly', (s) => s.getAll(), 'made'));
 export const putMade = (story) => tx('readwrite', (s) => s.put(story), 'made');
-export const getVoice = () => tx('readonly', (s) => s.get('mine'), 'voice');
-export const putVoice = (v) => tx('readwrite', (s) => s.put({ ...v, id: 'mine' }), 'voice');
-export const deleteVoice = () => tx('readwrite', (s) => s.delete('mine'), 'voice');
+// Older phones have one sample, saved as 'mine'. It is replaced by a newer one
+// from the same person.
+export const allVoices = async () => newestFirst(await tx('readonly', (s) => s.getAll(), 'voice')).filter((v, i, all) => all.findIndex((x) => x.elder === v.elder) === i);
+export async function deleteVoice(elder) {
+  const all = await tx('readonly', (s) => s.getAll(), 'voice');
+  await tx('readwrite', (s) => { all.filter((v) => v.elder === elder).forEach((v) => s.delete(v.id)); }, 'voice');
+}
+export async function putVoice(v) {
+  await tx('readwrite', (s) => s.put({ ...v, id: v.elder }), 'voice');
+  const old = await tx('readonly', (s) => s.get('mine'), 'voice');
+  if (old?.elder === v.elder) await tx('readwrite', (s) => s.delete('mine'), 'voice');
+}
 export const getStory = (id) => tx('readonly', (s) => s.get(id));
 export const putStory = (story) => tx('readwrite', (s) => s.put(story));
 export const deleteStory = (id) => tx('readwrite', (s) => s.delete(id));

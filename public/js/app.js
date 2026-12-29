@@ -8,7 +8,8 @@ import { whichAnswer } from './heard.js';
 import { silence } from './voice.js';
 import { awake } from './awake.js';
 import { createMaker } from './maker.js';
-import { createVoiceCopy, canAgree } from './voice-copy.js';
+import { createVoiceCopy } from './voice-copy.js';
+import { TOPICS, joinInFor, askAloud } from './topics.js';
 import { createLetter } from './letter.js';
 import { showReel } from './videos.js';
 import { chime, sparkle, flyStar, placeSound, hush, confetti, music } from './play.js';
@@ -256,7 +257,7 @@ function openDraft(draft) {
     title: t('draft.title'),
     build(body, d) {
       body.append(el('p', { class: 'sheet-text', text: t('draft.text') }), el('div', { class: 'stack' },
-        button(t('draft.make'), { kind: 'main', iconName: 'mic', onclick: () => { d.close(); makeLesson({ ...draft }); } }),
+        button(t('draft.make'), { kind: 'main', iconName: 'mic', onclick: () => { d.close(); showHow({ ...draft }); } }),
         button(t('draft.delete'), { kind: 'soft', iconName: 'trash', onclick: async () => {
           d.close();
           if (!await confirmDialog({ title: t('record.dropTitle'), text: t('draft.deleteText'), yes: t('record.drop'), no: t('draft.keep'), safe: true })) return;
@@ -443,6 +444,7 @@ function showFamily() {
     const uiLang = menus().includes(data.get('uiLang')) ? data.get('uiLang') : getLang();
     const tips = data.get('tips') !== null;
     if (tips && store.getSettings().tips === false) resetTours();
+    const before = state.settings.elder;
     state.settings = store.saveSettings({
       tips,
       elder: ELDERS.includes(data.get('elder')) ? data.get('elder') : 'nani',
@@ -451,7 +453,8 @@ function showFamily() {
       makeStory: data.get('makeStory') !== null,
       region: REGIONS.includes(data.get('region')) ? data.get('region') : null,
     });
-    if (uiLang !== getLang()) { await useLanguage(uiLang); showFamily(); }
+    // The voice part below belongs to whoever tells the stories now.
+    if (uiLang !== getLang()) { await useLanguage(uiLang); showFamily(); } else if (state.settings.elder !== before) showFamily();
     announce(t('family.saved'));
   });
   root.append(form);
@@ -543,13 +546,55 @@ function showRecord({ idea } = {}) {
     if (!out.pieces.length || out.ms < 5000) {
       return messageScreen({ name: 'record', iconName: 'mic', title: 'record.tooShort', help: 'record.tooShortHelp', actionLabel: 'action.recordAgain', action: showRecord, secondLabel: 'action.home', second: showHome });
     }
-    makeLesson({ id: crypto.randomUUID(), createdAt: Date.now(), recording: out.pieces });
+    showHow({ id: crypto.randomUUID(), createdAt: Date.now(), recording: out.pieces });
   }
 
   root.append(el('section', { class: 'record' },
     el('h1', { text: t('record.title') }), ideas, el('div', { class: 'rec-stage' }, big, timer, stitches), status, write, fromLetter, cancel));
   focusHeading();
   autoTour('record');
+}
+
+// Who reads a story: the computer voice, or an AI copy of a grandparent who
+// saved theirs on this phone. `only`: just the person who told the story.
+function readerPicker({ only = null, onPick = () => {} } = {}) {
+  const set = el('fieldset', { class: 'choices reader-choices' }, el('legend', { text: t('how.reader') }));
+  let voices = [];
+  const row = (value, text, checked) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'reader', value, checked }), el('span', { text }));
+  const value = () => voices.find((v) => v.elder === set.querySelector('input:checked')?.value) || null;
+  set.addEventListener('change', () => onPick(value()));
+  const ready = loadConfig().then(() => (state.copying ? voiceCopy.all() : [])).then((list) => {
+    voices = only ? list.filter((v) => v.elder === only) : list;
+    const mine = voices.some((v) => v.elder === state.settings.elder);
+    set.append(...voices.map((v) => row(v.elder, t('how.copy', { elder: elderName(v.elder) }), mine && v.elder === state.settings.elder)), row('', t('how.computer'), !mine));
+    onPick(value());
+    return voices;
+  });
+  return { node: set, value, ready };
+}
+
+// After recording: the child hears the recording itself, or the same story in
+// another language. The recording is saved first, so nothing here can lose it.
+async function showHow(job) {
+  const s = state.settings;
+  // The recording waits on the quilt while they choose.
+  const saved = await store.putStory({ id: job.id, createdAt: job.createdAt, draft: true, recording: job.recording, transcript: job.transcript || null, storyLang: job.storyLang || null }).then(() => true, () => false);
+  const root = screen('how', { nav: false, rerender: () => showHow(job), back: () => (saved ? showHome() : announce(t('draft.notKept'))) });
+  const lang = el('select', { id: 'h-lang' }, el('option', { value: '', text: t('how.asTold') }), ...LANGUAGE_CODES.map((c) => el('option', { value: c, selected: c === job.into, text: languageName(c) })));
+  const none = el('p', { class: 'hint', hidden: true, text: t('how.noCopy') });
+  const readers = readerPicker({ only: s.elder });
+  readers.ready.then((voices) => { none.hidden = !state.copying || voices.length > 0; });
+  const other = el('div', { class: 'field' }, el('p', { class: 'hint', text: t('how.note') }), readers.node, none);
+  const paint = () => { other.hidden = !lang.value; };
+  lang.addEventListener('change', paint);
+  paint();
+  root.append(el('section', { class: 'family how' },
+    el('h1', { text: t('how.title') }),
+    el('div', { class: 'field' }, el('label', { for: 'h-lang', text: t('how.lang') }), lang), other,
+    el('div', { class: 'stack' },
+      button(t('how.go'), { kind: 'main', iconName: 'star', cls: 'btn-wide btn-how', onclick: () => makeLesson({ ...job, into: lang.value || null, voice: lang.value ? readers.value() : null }) }),
+      saved ? button(t('draft.keep'), { kind: 'quiet', onclick: showHome }) : '')));
+  focusHeading();
 }
 
 // ---------- the app writes a story ----------
@@ -569,20 +614,33 @@ function letterLabel(elder) {
   return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t('letter.label', { elder: elderName(elder) }) }));
 }
 
+// Told aloud, and read in another language by the computer or by the copy.
+function toldLabel(story) {
+  return el('p', { class: 'written-label' }, icon('mic'), el('span', { text: toldText(story) }));
+}
+const toldText = (story) => t(story.copy ? 'told.copy' : 'told.label', { elder: elderName(story.elder) });
+// Who told or wrote a story without a recording, and whose voice reads it.
+const storyLabel = (story) => (story.told ? toldLabel(story) : story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : writtenLabel(story.ready));
+
 function writtenLabel(ready = false) {
   return el('p', { class: 'written-label' }, icon('pen'), el('span', { text: t(ready ? 'ready.label' : 'written.label') }));
 }
-
-const WRITE_IDEAS = [['bird', 'write.idea1'], ['diya', 'write.idea2'], ['kite', 'write.idea3']];
 
 function showWrite() {
   const root = screen('write', { nav: false, rerender: showWrite });
   const form = el('form', { class: 'family write', novalidate: true });
   const err = el('p', { id: 'w-error', class: 'send-error', role: 'alert' });
-  const ideaSet = el('fieldset', { class: 'choices idea-choices' }, el('legend', { text: t('write.ideas') }),
-    ...WRITE_IDEAS.map(([pic, key], i) => el('label', { class: 'choice idea-choice' },
-      el('input', { type: 'radio', name: 'idea', value: String(i), checked: i === 0 }),
+  // First a topic, then one of its three ideas.
+  const topicSet = el('fieldset', { class: 'choices topic-choices' }, el('legend', { text: t('write.topics') }),
+    ...Object.keys(TOPICS).map((id, i) => el('label', { class: 'choice topic-choice' },
+      el('input', { type: 'radio', name: 'topic', value: id, checked: i === 0 }), el('span', { text: t(`topic.${id}`) }))));
+  const ideaSet = el('fieldset', { class: 'choices idea-choices' });
+  const showIdeas = (id) => ideaSet.replaceChildren(el('legend', { text: t('write.ideas') }),
+    ...TOPICS[id].map(([pic, key], i) => el('label', { class: 'choice idea-choice' },
+      el('input', { type: 'radio', name: 'idea', value: key, checked: i === 0 }),
       el('span', { class: 'idea-pic' }, picture(pic)), el('span', { text: t(key) }))));
+  showIdeas(Object.keys(TOPICS)[0]);
+  topicSet.addEventListener('change', (e) => { showIdeas(e.target.value); own.value = ''; err.textContent = ''; });
   const own = el('input', { id: 'w-own', name: 'own', type: 'text', maxlength: '80', autocomplete: 'off', 'aria-describedby': 'w-own-hint w-error' });
   const lang = el('select', { id: 'w-lang', name: 'storyLang' },
     ...LANGUAGE_CODES.map((c) => el('option', { value: c, selected: c === storyCode(), text: languageName(c) })));
@@ -609,26 +667,23 @@ function showWrite() {
   own.addEventListener('change', findLanguage);
   const { length } = state.settings;
   const lengthSet = el('fieldset', { class: 'choices length-choices' }, el('legend', { text: t('length.label') }),
-    ...['short', 'long'].map((v) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'length', value: v, checked: v === (length === 'long' ? 'long' : 'short') }), el('span', { text: t(`length.${v}`) }))));
+    ...['short', 'long', 'longest'].map((v) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'length', value: v, checked: v === (['long', 'longest'].includes(length) ? length : 'short') }), el('span', { text: t(`length.${v}`) }))));
   const reads = voicePicker({ id: 'w-speaker', value: state.settings.speaker, hear: hearVoice(() => (lang.value === 'mai-IN' ? 'hi-IN' : lang.value), () => state.settings.elder) });
-  // A copy of the grandparent's voice, if they agreed to one (voice-copy.js).
-  let voice = null;
-  // Their own copy reads instead of a computer voice, so there is none to pick.
-  const showReads = () => { reads.node.hidden = Boolean(voice && useCopy.checked); };
-  const useCopy = el('input', { type: 'checkbox', name: 'copy', checked: true, 'aria-describedby': 'w-copy-hint' });
-  const copyBox = el('div', { class: 'field', hidden: true });
-  loadConfig().then(() => (state.copying ? voiceCopy.ready() : undefined)).then((v) => {
-    if (v === undefined || (!v && !canAgree())) return;
-    voice = v;
-    useCopy.addEventListener('change', showReads);
-    showReads();
-    copyBox.append(...(v ? [el('label', { class: 'choice choice-check' }, useCopy, el('span', { text: t('copy.use') })), el('p', { id: 'w-copy-hint', class: 'hint', text: t('copy.useHint', { elder: elderName(state.settings.elder) }) })]
-      : [button(t('copy.add'), { kind: 'soft', iconName: 'mic', cls: 'btn-wide btn-add-voice', onclick: () => voiceCopy.setup(showWrite) }), el('p', { class: 'hint', text: t('copy.title') })]));
+  // A saved copy of a grandparent's voice (voice-copy.js) can read instead of
+  // a computer voice. Then there is no computer voice to pick.
+  const copyHint = el('p', { class: 'hint', hidden: true });
+  const readers = readerPicker({ onPick: (v) => { reads.node.hidden = Boolean(v); copyHint.hidden = !v; copyHint.textContent = v ? t('copy.useHint', { elder: elderName(v.elder) }) : ''; } });
+  const copyBox = el('div', { class: 'field', hidden: true }, readers.node, copyHint);
+  readers.ready.then((voices) => {
+    if (!state.copying) return;
+    readers.node.hidden = !voices.length;
+    if (!voices.some((v) => v.elder === state.settings.elder)) copyBox.append(button(t('copy.add'), { kind: 'soft', iconName: 'mic', cls: 'btn-wide btn-add-voice', onclick: () => voiceCopy.setup(showWrite) }), el('p', { class: 'hint', text: t('copy.title') }));
     copyBox.hidden = false;
   });
   form.append(
     el('h1', { text: t('write.title') }),
     el('p', { class: 'lead', text: t('write.intro') }),
+    topicSet,
     ideaSet,
     el('div', { class: 'field' }, el('label', { for: 'w-own', text: t('write.own') }), own, el('p', { id: 'w-own-hint', class: 'hint', text: t('write.ownHint') })),
     el('div', { class: 'field' }, el('label', { for: 'w-lang', text: t('write.lang') }), lang, langNote),
@@ -643,7 +698,7 @@ function showWrite() {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const idea = form.querySelector('input[name="idea"]:checked');
-    const topic = own.value.trim() || (idea ? t(WRITE_IDEAS[Number(idea.value)][1]) : '');
+    const topic = own.value.trim() || (idea ? t(idea.value) : '');
     if (!topic) { err.textContent = t('write.need'); own.focus(); return; }
     const go = form.querySelector('.btn-main');
     if (go.disabled) return;
@@ -653,7 +708,7 @@ function showWrite() {
     // Remembered for the next story.
     state.settings = store.saveSettings({ length: form.querySelector('input[name="length"]:checked').value, speaker: reads.value() });
     stopAudio();
-    makeLesson({ voice: voice && useCopy.checked ? voice : null, length: state.settings.length, topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
+    makeLesson({ voice: readers.value(), length: state.settings.length, topic: topic.slice(0, 80), storyLang: LANGUAGE_CODES.includes(lang.value) ? lang.value : 'hi-IN' });
   });
   root.append(form);
   focusHeading();
@@ -678,10 +733,11 @@ function addStitch(line, level) {
 // ---------- making the lesson: real steps only ----------
 
 async function makeLesson(job) {
-  const s = state.settings;
-  const steps = job.letter ? [t('make.step2')] : job.topic ? [t('make.write'), ...(job.voice ? [t('copy.step')] : [])] : [t('make.step1'), t('make.step2')];
+  // A story in somebody's copied voice is theirs.
+  const s = { ...state.settings, elder: job.voice?.elder || state.settings.elder };
+  const steps = job.letter ? [t('make.step2')] : job.topic ? [t('make.write'), ...(job.voice ? [t('copy.step')] : [])] : [t('make.step1'), t('make.step2'), ...(job.voice ? [t('copy.step')] : [])];
   // One gentle line for the step that is really running.
-  const lines = job.letter ? ['make.line2'] : job.topic ? ['make.lineWrite', 'copy.line'] : ['make.line1', 'make.line2'];
+  const lines = job.letter ? ['make.line2'] : job.topic ? ['make.lineWrite', 'copy.line'] : ['make.line1', 'make.line2', 'copy.line'];
   // The phone's Back must not lose the recording or the story being made.
   const stay = () => announce(t('make.wait'));
   const draw = (current) => {
@@ -735,15 +791,7 @@ async function makeLesson(job) {
     if (job.topic) {
       draw(0);
       const made = await api.writeStory({ topic: job.topic, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname, length: job.length });
-      let copy = null;
-      if (job.voice) {
-        draw(1);
-        const texts = made.voice ? made.voice.pages : made.lesson.pages.map((p) => p.text);
-        copy = await api.copyVoice(job.voice, texts, made.passes.pages, made.voice ? 'hi-IN' : made.storyLang).catch(() => null);
-      }
-      await save(made, { written: true, recording: [], copy });
-      if (job.voice && !copy) announce(t('copy.fail'));
-      return;
+      return await inCopy(made, 1, { written: true });
     }
     if (job.letter) {
       draw(0);
@@ -759,10 +807,24 @@ async function makeLesson(job) {
       await keepDraft(); // trying again will not pay for hearing it twice
     }
     draw(1);
-    const made = await api.makeLesson({ transcript: job.transcript, storyLang: job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname });
+    const made = await api.makeLesson({ transcript: job.transcript, storyLang: job.into || job.storyLang, childLang: s.childLang, elder: s.elder, nickname: s.nickname, ...(job.into ? { told: true } : {}) });
+    if (job.into) return await inCopy(made, 2, { written: true, told: true, original: job.recording });
     await save(made, { written: false, recording: job.recording });
   } catch (err) {
     fail(err);
+  }
+
+  // Read by the copy of their voice if that was picked. If the copy fails, the
+  // story is still there, in the computer voice.
+  async function inCopy(made, step, extra) {
+    let copy = null;
+    if (job.voice) {
+      draw(step);
+      const texts = made.voice ? made.voice.pages : made.lesson.pages.map((p) => p.text);
+      copy = await api.copyVoice(job.voice, texts, made.passes.pages, made.voice ? 'hi-IN' : made.storyLang).catch(() => null);
+    }
+    await save(made, { ...extra, recording: [], copy });
+    if (job.voice && !copy) announce(t('copy.fail'));
   }
 
   async function save(made, extra) {
@@ -921,7 +983,7 @@ function openLesson(story, mode, opts = {}) {
       if (!still()) return;
       const n = steps[at + 1];
       const p = playAudio([{ blob }], autoKind(), voiceEl,
-        () => { if (still()) { if (s.type === 'page' && n.type !== 'page') autoNext(500, storyOver); else autoNext(s.type === 'page' ? 700 : 1100); } },
+        () => { if (still()) { if (s.type === 'page' && n.type !== 'page') autoNext(500, storyOver); else autoNext(s.type !== 'page' ? 1100 : here.querySelector('.join-in:not(.did)') ? 4500 : 700); } },
         () => { pageSounds.delete(s.i); if (still()) autoFail('failed'); });
       if (s.type === 'word') ls.heard.add(s.i);
       if (!await p.promise) { if (p.blocked && still()) autoPause(); return; } // the phone wants a tap first
@@ -1015,9 +1077,9 @@ function openLesson(story, mode, opts = {}) {
       const play = autoButton('nav-auto', 'listen.play');
       if (step.type === 'page') play.append(el('span', { class: 'now-page', 'aria-hidden': 'true', text: `${step.i + 1} / ${L.pages.length}` }));
       nav.append(play);
-    } else if (mode === 'sample' && (step.type === 'word' || step.type === 'question')) {
+    } else if ((mode === 'sample' && step.type === 'word') || (mode !== 'grand' && step.type === 'question')) {
       const to = steps.findIndex((s, i) => i > ls.at && s.type !== step.type);
-      nav.append(button(t('sample.skip'), { kind: 'quiet', cls: 'nav-skip', 'aria-label': t(step.type === 'word' ? 'sample.skipWords' : 'sample.skipQuiz'), onclick: () => go(to - ls.at) }));
+      nav.append(button(t(mode === 'sample' ? 'sample.skip' : 'quiz.skip'), { kind: 'quiet', cls: 'nav-skip', 'aria-label': t(step.type === 'word' ? 'sample.skipWords' : 'sample.skipQuiz'), onclick: () => go(to - ls.at) }));
     }
     nav.append(next);
 
@@ -1049,7 +1111,7 @@ function openLesson(story, mode, opts = {}) {
       const now = p.at.includes(ls.at);
       const done = p.at.filter((i) => i <= ls.at).length / p.at.length;
       const to = p.id === 'quiz' && open > 0 ? p.at[open] : p.at[0];
-      const b = el('button', { type: 'button', class: 'section', 'aria-current': now ? 'step' : null, disabled: p.id === 'stars' && open >= 0 && mode !== 'sample', onclick: () => { if (!now) go(to - ls.at); } },
+      const b = el('button', { type: 'button', class: 'section', 'aria-current': now ? 'step' : null, disabled: p.id === 'stars' && open >= 0 && mode === 'grand', onclick: () => { if (!now) go(to - ls.at); } },
         icon(p.iconName), el('span', { class: 'section-name', text: t(`parts.${p.id}`) }),
         el('span', { class: 'section-bar', 'aria-hidden': 'true' }, el('span', { style: `width:${done * 100}%` })));
       return b;
@@ -1063,7 +1125,7 @@ function openLesson(story, mode, opts = {}) {
     const { type } = steps[n];
     // The story ends where its pages end. Next goes on, but quietly.
     if (auto.on && inStory(steps[ls.at].type) && !inStory(type) && !words) autoPause();
-    if (/^(page|word)/.test(player?.kind) || (player?.kind === 'story' && !inStory(type))) stopAudio(); // never the old page over the new one
+    if (/^(page|word|question)/.test(player?.kind) || (player?.kind === 'story' && !inStory(type))) stopAudio(); // never the old page over the new one
     ls.at = n;
     render();
     main.querySelector('.lesson')?.classList.add(d > 0 ? 'turn-next' : 'turn-back');
@@ -1082,7 +1144,7 @@ function openLesson(story, mode, opts = {}) {
 
   // Whose voice it is, with the same words as on the first page.
   function voiceSource() {
-    const text = real ? t('whole.nani', { elder: elder() }) : mode === 'made' ? null : story.copy ? t('copy.label', { elder: elder() })
+    const text = real ? t('whole.nani', { elder: elder() }) : mode === 'made' ? null : story.told ? toldText(story) : story.copy ? t('copy.label', { elder: elder() })
       : story.letter ? t('letter.label', { elder: elder() }) : story.written ? t(story.ready ? 'ready.label' : 'written.label') : t('sample.listen');
     return text && el('p', { class: 'hint voice-source', text });
   }
@@ -1123,7 +1185,7 @@ function openLesson(story, mode, opts = {}) {
     put(body, stage(coverOf(L), L.pages.find((p) => p.picture === coverOf(L))?.play),
       el('h1', { class: 'lesson-title', lang: tag(story.storyLang), text: L.title }),
       T && T.title !== L.title ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: T.title }) : null,
-      story.written && mode !== 'made' ? (story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : writtenLabel(story.ready)) : null,
+      story.written && mode !== 'made' ? storyLabel(story) : null,
       mode === 'made' && story.ready ? el('p', { class: 'lead', text: t('made.ready') }) : null,
       autoButton('btn-wide btn-whole', 'listen.whole', mode === 'grand' ? 'soft' : 'main'),
       real || (mode === 'sample' && !story.written) ? voiceSource() : null,
@@ -1138,6 +1200,8 @@ function openLesson(story, mode, opts = {}) {
     }
     if (mode === 'grand') {
       if (state.sharing) actions.append(sendButton(story));
+      // Their own words stay on this phone, and can still be heard here.
+      if (story.original?.length) actions.append(button(t('told.original'), { kind: 'soft', iconName: 'play', cls: 'btn-original', onclick: () => { autoPause(); playAudio(story.original, 'original'); } }));
       if (story.share) actions.append(button(t('share.stop'), { kind: 'quiet', iconName: 'unlink', onclick: () => stopSharing(story, render) }));
       // Before it is sent, another voice can still be picked.
       if (story.written && !story.copy && !story.share && state.making) actions.append(voicePicker({
@@ -1153,8 +1217,25 @@ function openLesson(story, mode, opts = {}) {
     put(body, stage(L.pages[i].picture, L.pages[i].play),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...spell(textBlock(L.pages[i].text, T && T.pages[i].text), lettersLine(L.pages[i].text, story.passes?.pages[i])),
+      joinIn(i),
       voiceSource(),
       story.written ? voiceNote() : null);
+  }
+
+  // Something to do with the body, on some pages. Our own words, chosen by the
+  // picture: nothing is asked of the model, and nothing is watched or heard.
+  function joinIn(i) {
+    const what = mode === 'grand' ? null : joinInFor(L.pages, i);
+    if (!what) return null;
+    const words = el('span', { text: t(`join.${what}`) });
+    const b = el('button', { type: 'button', class: 'join-in', onclick: () => {
+      b.classList.add('did');
+      words.textContent = t('join.done');
+      sparkle(b, 12);
+      if (!player) chime('star');
+      if (auto.on && !player) autoNext(1200);
+    } }, icon('hand'), el('b', { text: t('join.title') }), words);
+    return b;
   }
 
   // The sound of a page, fetched once: a copy of the grandparent's voice, a file
@@ -1207,6 +1288,17 @@ function openLesson(story, mode, opts = {}) {
       el('div', { class: 'word-patch', onclick: (e) => { const card = e.currentTarget; card.classList.remove('hey'); void card.offsetWidth; card.classList.add('hey'); if (!hear.disabled) hear.click(); } }, pic ? lively(el('div', { class: 'word-pic' }, picture(pic))) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }), lettersLine(w.word, story.passes?.words[i]),
         w.meaning ? el('p', { class: 'word-meaning', lang: tag(story.childLang), text: w.meaning }) : null),
       hear, voiceNote());
+  }
+
+  // The question and its answers, read aloud for a child who cannot read yet.
+  function questionSound(i) {
+    const key = `q${i}`;
+    if (!wordSounds.has(key)) {
+      const p = api.speak(askAloud(L.questions[i]), heardLang, story.elder, story.passes.questions[i], { speaker: story.speaker, mood: 'plain' }).then((r) => api.base64ToBlob(r.audio, 'audio/wav'));
+      p.catch(() => wordSounds.delete(key));
+      wordSounds.set(key, p);
+    }
+    return wordSounds.get(key);
   }
 
   function question(body, i, next) {
@@ -1263,10 +1355,34 @@ function openLesson(story, mode, opts = {}) {
     }
     paint();
     if (a.done) msg.textContent = a.right ? t('lesson.right') : t('lesson.reveal', { answer: q.choices[q.answer] });
+    // It waits here for the child, so it says so: aloud if the story was being
+    // read aloud, and with a small sign if nothing is tapped for a while.
+    let hear = null;
+    if (mode !== 'grand' && state.making && story.passes?.questions?.[i]) {
+      hear = button(t('quiz.hear'), { kind: 'soft', iconName: 'speaker', cls: 'btn-ask' });
+      hear.addEventListener('click', async () => {
+        if (hear.disabled) return;
+        hear.disabled = true;
+        try {
+          const blob = await questionSound(i);
+          if (hear.isConnected && !body.querySelector('.say.hearing')) playAudio([{ blob }], 'question');
+        } catch (err) { if (hear.isConnected && err.code !== 'daily_limit') announce(errorLine(err.code)); } finally { hear.disabled = false; }
+      });
+      if (auto.on && !a.done) setTimeout(() => { if (hear.isConnected && !a.done && !a.tries && !player) hear.click(); }, 500);
+    }
+    if (mode !== 'grand' && !a.done) {
+      const nudge = () => {
+        if (!list.isConnected || a.done) return;
+        if (player || msg.textContent) return setTimeout(nudge, 5000);
+        msg.textContent = t('quiz.tap');
+        list.classList.add('nudge');
+      };
+      setTimeout(nudge, 9000);
+    }
     put(body, el('div', { class: 'quiz-head' }, el('p', { class: 'eyebrow', text: t('lesson.question', { n: i + 1, total: L.questions.length }) }), stars),
       el('h1', { class: 'question', lang: tag(story.storyLang), text: q.q }),
       tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: tq.q }) : null,
-      list, msg);
+      hear, list, msg);
     // In the sample too, if there is a key: each try is a Sarvam call.
     if ((mode === 'child' || (mode === 'sample' && state.making)) && !ls.sayOff && !a.done && canRecord()) { const say = sayButton(q, tq, pick, msg); stopSaying = say.quit; body.append(say.b); }
   }
@@ -1390,6 +1506,8 @@ function openLesson(story, mode, opts = {}) {
     put(body, quilt, el('h1', { text: t('finish.title') }), total ? stars : null, !total ? null : el('p', { class: 'lead', text: ls.answers.some((a) => a.done) ? t('finish.stars', { n, total }) : t('finish.open') }));
     const actions = el('div', { class: 'stack' });
     if (mode === 'child') {
+      // First of all a way on, for a child who is alone with the phone.
+      body.append(el('div', { class: 'stack' }, button(t('shelf.more'), { kind: 'main', iconName: 'shelf', cls: 'btn-wide btn-more', onclick: openShelf })));
       body.append(callCard());
       const msg = el('p', { class: 'answer-msg', role: 'status', 'aria-live': 'polite' });
       if (ls.told) msg.textContent = t('finish.told', { elder: elder() });
@@ -1643,7 +1761,7 @@ async function openGift(id) {
   }
   const story = {
     lesson: data.lesson, translation: data.translation, voice: data.voice || null, storyLang: data.storyLang, childLang: data.childLang,
-    elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, speaker: data.speaker || null, letter: data.letter === true, passes: data.passes, makeStory: data.makeStory !== false,
+    elder: data.elder, nickname: data.nickname, written: data.written === true, ready: data.ready === true, speaker: data.speaker || null, letter: data.letter === true, told: data.told === true, passes: data.passes, makeStory: data.makeStory !== false,
     copy: data.copy?.length ? { pages: data.copy.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })) } : null,
     recording: data.recording.map((p) => ({ mime: p.mime, blob: api.base64ToBlob(p.data, p.mime) })),
   };
@@ -1725,8 +1843,8 @@ function showGift(story, id, sample = null) {
   root.append(el('section', { class: 'gift' },
     sample ? el('p', { class: 'patch-tag', text: t('sample.tag') }) : null,
     patch,
-    el('h1', { class: 'gift-title', text: t(story.written && !story.letter ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
-    story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : story.written ? writtenLabel(story.ready) : null,
+    el('h1', { class: 'gift-title', text: t(story.written && !story.letter && !story.told ? 'written.from' : 'gift.from', { elder: elderName(story.elder) }) }),
+    story.written ? storyLabel(story) : null,
     story.nickname ? el('p', { class: 'lead', text: t('gift.for', { name: story.nickname }) }) : null,
     open));
   focusHeading();
@@ -1788,7 +1906,7 @@ async function openShelf() {
       return {
         title, lang: story.storyLang, cover: coverOf(story.lesson),
         done: places[key]?.done === true, half: Boolean(placeOf(key, story)),
-        label: mode === 'made' ? madeLabel() : story.copy ? copyLabel(story.elder) : story.letter ? letterLabel(story.elder) : story.written ? writtenLabel(story.ready) : story.recording?.length ? null
+        label: mode === 'made' ? madeLabel() : story.written ? storyLabel(story) : story.recording?.length ? null
           : el('p', { class: 'written-label' }, icon('speaker'), el('span', { text: t('sample.listen') })),
         open: () => openLesson(story, mode, { ...opts, ...startSound(story, key, true), key, play: true, up: openShelf }),
         // Our own titles need no pass. Older stories have none, so no button.

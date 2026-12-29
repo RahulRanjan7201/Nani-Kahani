@@ -96,7 +96,8 @@ function startFakeSarvam(opts = {}) {
         const r = next('chatReply');
         if (r) return reply(r);
         const system = body.messages[0].content;
-        const lesson = pretendLesson(system.match(/short sentences in (\w+)/)[1], system.match(/short meaning in (\w+)/)[1], system.includes('"ask"'));
+        const lesson = pretendLesson(system.match(/short sentences in (\w+)/)[1], (system.match(/short meaning in (\w+)/) || [0, 'English'])[1], system.includes('"ask"'));
+        if (system.includes('6 pages')) { lesson.pages = Array.from({ length: 7 }, (_, i) => lesson.pages[i % 3]); if (system.includes('only the first half')) { delete lesson.words; delete lesson.questions; } }
         if (system.includes('7 or 8 pages')) lesson.pages = Array.from({ length: 8 }, (_, i) => { const p = lesson.pages[i % 3]; return { ...p, text: Array(state.wordy || 1).fill(p.text).join(' ') }; });
         return reply('```json\n' + JSON.stringify(lesson) + '\n```');
       }

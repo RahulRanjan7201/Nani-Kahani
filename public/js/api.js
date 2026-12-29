@@ -60,7 +60,11 @@ export const inLetters = (text, lang, pass) => request('POST', '/api/letters', {
 export const speak = (text, lang, elder, pass, how = {}) => request('POST', '/api/speak', { text, lang, elder: elder || undefined, pass, speaker: how.speaker || undefined, mood: how.mood });
 export const tryVoice = (lang, elder, speaker) => request('POST', '/api/try-voice', { lang, elder, speaker: speaker || undefined });
 
-export const checkVoice = async (blob) => request('POST', '/api/voice-check', { sample: await pieces([{ mime: 'audio/wav', blob }]), consent: true });
+export const checkVoice = async (blob, lang) => request('POST', '/api/voice-check', { sample: await pieces([{ mime: 'audio/wav', blob }]), lang, consent: true });
+export async function tryCopy(voice, lang) {
+  const out = await request('POST', '/api/try-copy', { sample: await pieces([{ mime: 'audio/wav', blob: voice.blob }]), voicePass: voice.pass, lang });
+  return { mime: out.mime, blob: base64ToBlob(out.audio, out.mime) };
+}
 export async function copyVoice(voice, texts, passes, lang) {
   const out = await request('POST', '/api/voice-copy', { sample: await pieces([{ mime: 'audio/wav', blob: voice.blob }]), voicePass: voice.pass, lang, pages: texts.map((text, i) => ({ text, pass: passes[i] })) });
   return { seal: out.seal, pages: out.pages.map((p) => ({ mime: p.mime, blob: base64ToBlob(p.data, p.mime) })) };
@@ -76,7 +80,7 @@ export async function soundFile(path) {
 export async function createShare(story, makeStory) {
   return request('POST', '/api/share', {
     lesson: story.lesson, translation: story.translation, storyLang: story.storyLang, childLang: story.childLang,
-    elder: story.elder, nickname: story.nickname, seal: story.seal, voice: story.voice || undefined, ready: story.ready === true, letter: story.letter === true, speaker: story.speaker || undefined, makeStory,
+    elder: story.elder, nickname: story.nickname, seal: story.seal, voice: story.voice || undefined, ready: story.ready === true, letter: story.letter === true, told: story.told === true, speaker: story.speaker || undefined, makeStory,
     ...(story.copy ? { copy: { pages: await pieces(story.copy.pages), seal: story.copy.seal } } : {}),
     ...(story.written ? { written: true } : { recording: await pieces(story.recording) }),
   });

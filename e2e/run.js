@@ -145,6 +145,7 @@ async function journey(browser, lang, { base, fake }) {
   await snap(A, '04-recording', lang);
   fake.state.delay = 1500;
   await A.getByRole('button', { name: t('Finish story', 'कहानी पूरी हुई') }).click();
+  await A.locator('.btn-how').click();
   await A.locator('.step-now').first().waitFor();
   await snap(A, '05-making', lang);
   await A.getByText(t('Your lesson is ready!', 'आपका पाठ तैयार है!')).waitFor({ timeout: 15000 });
@@ -250,6 +251,7 @@ async function journey(browser, lang, { base, fake }) {
   await A.getByRole('button', { name: t('Start recording', 'रिकॉर्डिंग शुरू करें') }).click();
   await A.waitForTimeout(5600);
   await A.getByRole('button', { name: t('Finish story', 'कहानी पूरी हुई') }).click();
+  await A.locator('.btn-how').click();
   await A.getByText(t('No internet', 'इंटरनेट नहीं है'), { exact: true }).first().waitFor();
   await snap(A, '21-offline', lang);
   await elder.setOffline(false);
@@ -380,6 +382,7 @@ async function safety(browser, lang, { base, fake }) {
   await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click();
   await A.waitForTimeout(5700);
   await btn('Finish story', 'कहानी पूरी हुई').click();
+  await A.locator('.btn-how').click();
   await A.getByText(t('Your recording is safe on this phone.', 'आपकी रिकॉर्डिंग इस फ़ोन पर सुरक्षित है।'), { exact: false }).waitFor();
   await snap(A, '42-recording-kept', lang);
   await btn('Go to quilt', 'रज़ाई पर जाएँ').click();
@@ -392,6 +395,7 @@ async function safety(browser, lang, { base, fake }) {
   fake.state.verdict = '{"safe": true}';
   const heard = fake.calls.stt;
   await A.locator('dialog[open] .btn-main').click();
+  await A.locator('.btn-how').click();
   await A.getByText(t('Your lesson is ready!', 'आपका पाठ तैयार है!')).waitFor();
   if (fake.calls.stt !== heard) errors.push('the kept recording was heard (and paid for) twice');
   await A.locator('.lesson-close').click();
@@ -791,6 +795,103 @@ async function cancelling(browser, lang, bare) {
   return errors;
 }
 
+// Told in one language and heard in another, voices of two grandparents, topics,
+// and a child who is never left without a way on.
+async function told(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
+  const consent = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/consent.json'), 'utf8'));
+  const dialog = P.locator('dialog[open]');
+  await P.goto(base + '/');
+  // Nani and Dada both save a voice on this phone.
+  const code = `${lang}-IN`;
+  for (const [en, hi] of [['Nani', 'नानी'], ['Dada', 'दादा']]) {
+    await P.locator('.bottombar [data-nav="family"]').click();
+    await P.getByText(t(en, hi), { exact: true }).click();
+    await btn('Save', 'सहेजें').click();
+    fake.state.transcript = consent[code].read;
+    await btn('Add my voice', 'मेरी आवाज़ जोड़ें').click();
+    await P.locator('input[name="agree"]').check();
+    await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click();
+    await btn('I have read it', 'पढ़ लिया').waitFor();
+    await P.waitForTimeout(5300);
+    await btn('I have read it', 'पढ़ लिया').click();
+    await btn('Got it', 'समझ गए').click();
+    await P.locator('.saved-voice').first().waitFor();
+  }
+  if (await P.locator('.saved-voice').count() !== 2) errors.push('two saved voices are not both in Family');
+  await snap(P, '110-two-voices', lang);
+
+  // Topics, both voices and the longest story on the write screen.
+  await P.locator('.bottombar [data-nav="home"]').click();
+  await P.locator('.home .btn-main').click();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await P.locator('.reader-choices .choice').nth(2).waitFor();
+  if (await P.locator('.topic-choice').count() !== 8) errors.push('not every topic is there');
+  await P.getByText(t('Funny', 'मज़ेदार'), { exact: true }).click();
+  await P.getByText(t('The umbrella that sneezed', 'छाता जिसे छींक आई')).click();
+  await P.getByText(t('Extra long', 'बहुत लंबी'), { exact: false }).click();
+  if (!await P.getByLabel(t('AI copy of Dada’s voice', 'दादा की आवाज़ की AI नकल')).isChecked()) errors.push('Dada tells, but his voice is not picked');
+  await P.getByText(t('AI copy of Nani’s voice', 'नानी की आवाज़ की AI नकल'), { exact: true }).click();
+  await snap(P, '111-topics', lang);
+  await btn('Write the story', 'कहानी लिखें').click();
+  await P.getByText(t('Written by the app · AI copy of Nani’s voice', 'ऐप ने लिखी · नानी की आवाज़ की AI नकल')).waitFor();
+  if (fake.calls.clone !== 12) errors.push(`${fake.calls.clone} voice calls for 12 pages`);
+  if (!fake.last.chat.messages[1].content.includes(t('umbrella', 'छाता'))) errors.push('another idea was sent');
+  await P.locator('.lesson-close').click();
+
+  // Dada tells a story in one language; the child hears another one.
+  const into = lang === 'en' ? 'hi-IN' : 'en-IN';
+  await P.locator('.home .btn-main').click();
+  await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click();
+  await P.waitForTimeout(5600);
+  await btn('Finish story', 'कहानी पूरी हुई').click();
+  await P.locator('.how').waitFor();
+  if (await P.locator('.reader-choices').isVisible()) errors.push('it asks who reads their own recording');
+  await P.locator('#h-lang').selectOption(into);
+  await P.locator('.how .reader-choices .choice').nth(1).waitFor();
+  if (await P.locator('.how .reader-choices .choice').count() !== 2) errors.push('another person’s voice is offered for Dada’s own story');
+  await snap(P, '112-how', lang);
+  await P.locator('.btn-how').click();
+  const label = t('Told by Dada · AI copy of Dada’s voice', 'दादा ने सुनाई · दादा की आवाज़ की AI नकल');
+  await P.getByText(label).waitFor();
+  if (await btn('Hear my own recording', 'मेरी अपनी रिकॉर्डिंग सुनें').count() !== 1) errors.push('their own recording is gone');
+  await snap(P, '113-told', lang);
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  await dialog.getByRole('button', { name: t('Hear the whole story', 'पूरी कहानी सुनें') }).click();
+  await dialog.getByRole('button', { name: t('Yes, go on', 'हाँ, आगे बढ़ें') }).and(P.locator(':enabled')).click({ timeout: 15000 });
+  await btn('Send without a name', 'बिना नाम के भेजें').click();
+  await dialog.getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  const link = await P.locator('#share-link').inputValue();
+
+  // The child: something to join in with, a question that is read aloud, a sign
+  // when nothing is tapped, a way past the quiz, and more stories at the end.
+  const child = await onePhone(browser, lang, { autoplay: true });
+  const B = child.P;
+  await B.goto(link);
+  await B.getByText(label).waitFor();
+  await B.locator('.btn-open').click();
+  await B.locator('.join-in').first().waitFor({ timeout: 20000 });
+  await snap(B, '114-join-in', lang);
+  await B.locator('.join-in').first().click();
+  await B.locator('.join-in.did').waitFor();
+  await B.locator('.btn-to-words').click({ timeout: 60000 });
+  const tts = fake.calls.tts;
+  await B.locator('.lesson-question').waitFor({ timeout: 60000 });
+  await B.locator('.answers.nudge').waitFor({ timeout: 25000 });
+  if (fake.last.tts.text.split('.').length < 3 || fake.calls.tts <= tts) errors.push(`the question was not read aloud: ${fake.last.tts.text}`);
+  await snap(B, '115-question', lang);
+  await B.locator('.nav-skip').click();
+  await B.locator('.lesson-finish').waitFor();
+  await snap(B, '116-finish', lang);
+  const order = await B.locator('.lesson-finish .btn-main').first().innerText();
+  if (order.trim() !== t('More stories', 'और कहानियाँ')) errors.push(`the first big button at the end is "${order}"`);
+  await B.locator('.btn-more').click();
+  await B.locator('.card').first().waitFor();
+  await child.ctx.close();
+  await ctx.close();
+  return [...errors, ...child.errors];
+}
+
 // How long the story is and who reads it: chosen before, changed after, and
 // heard by the child in the same voice.
 async function choosing(browser, lang, { base, fake }) {
@@ -1161,13 +1262,26 @@ async function languages(browser, lang, { base, fake }) {
 // sentence was heard, always labelled, and heard before it is sent.
 async function copying(browser, lang, { base, fake }) {
   const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
-  const sentence = JSON.parse(fs.readFileSync(path.join(__dirname, `../public/i18n/${lang}.json`), 'utf8'))['copy.sentence'];
+  const consent = JSON.parse(fs.readFileSync(path.join(__dirname, '../public/consent.json'), 'utf8'));
+  const readIn = lang === 'en' ? 'ta-IN' : 'bn-IN';
   await P.goto(base + '/');
   const write = async () => { await P.locator('.home .btn-main').click(); await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click(); await P.locator('.write').waitFor(); };
   await write();
   await btn('Add my voice', 'मेरी आवाज़ जोड़ें').click();
   await P.locator('.voice-setup').waitFor();
   await snap(P, '60-voice-setup', lang);
+  // Every language has its own words to read, with their meaning below.
+  const pick = P.locator('#v-lang');
+  const codes = await pick.locator('option').evaluateAll((all) => all.map((o) => o.value));
+  if (codes.sort().join() !== Object.keys(consent).sort().join()) errors.push(`languages to read in: ${codes}`);
+  for (const c of codes) {
+    await pick.selectOption(c);
+    if (await P.locator('.copy-sentence').textContent() !== consent[c].read) errors.push(`${c} shows other words to read`);
+    if (await P.locator('.copy-means').isVisible() !== (c !== `${lang}-IN`)) errors.push(`${c}: the meaning is wrong`);
+  }
+  await pick.selectOption(readIn);
+  await P.locator('.copy-read').scrollIntoViewIfNeeded();
+  await snap(P, '60-voice-language', lang);
   const start = btn('Start recording', 'रिकॉर्डिंग शुरू करें');
   if (await start.isEnabled()) errors.push('a sample can be recorded without agreeing');
   const read = async () => { await P.locator('input[name="agree"]').check(); await start.click(); await btn('I have read it', 'पढ़ लिया').waitFor(); await P.waitForTimeout(5400); await snap(P, '61-voice-reading', lang); await btn('I have read it', 'पढ़ लिया').click(); };
@@ -1175,13 +1289,15 @@ async function copying(browser, lang, { base, fake }) {
   await read();
   await P.getByText(t('We could not hear that sentence.', 'वह वाक्य सुनाई नहीं दिया।')).waitFor();
   await snap(P, '62-voice-refused', lang);
-  fake.state.transcript = sentence;
+  fake.state.transcript = consent[readIn].read;
   await btn('Try again', 'फिर कोशिश करें').click();
+  if (await pick.inputValue() !== readIn) errors.push('trying again forgot the language');
   await read();
   await P.getByText(t('Your voice sample is ready.', 'आपकी आवाज़ का नमूना तैयार है।')).waitFor();
   await btn('Got it', 'समझ गए').click();
-  const use = P.getByLabel(t('Read it in a copy of my voice', 'मेरी आवाज़ की नकल में सुनाओ'));
+  const use = P.getByLabel(t('AI copy of Nani’s voice', 'नानी की आवाज़ की AI नकल'));
   await use.waitFor();
+  if (!await use.isChecked()) errors.push('the saved voice is not picked');
   await snap(P, '63-write-with-voice', lang);
   await btn('Write the story', 'कहानी लिखें').click();
   const label = t('Written by the app · AI copy of Nani’s voice', 'ऐप ने लिखी · नानी की आवाज़ की AI नकल');
@@ -1238,6 +1354,16 @@ async function copying(browser, lang, { base, fake }) {
   // The sample belongs to Nani only, and can be deleted.
   await P.locator('.bottombar [data-nav="family"]').click();
   await btn('Delete my voice sample', 'मेरी आवाज़ का नमूना हटाएँ').waitFor();
+  fake.state.cloneStatus = 0;
+  const cloned = fake.calls.clone;
+  const hear = btn('Hear my copy', 'मेरी नकल सुनें');
+  for (const [c, calls] of [['te-IN', 1], ['gu-IN', 2], ['te-IN', 2]]) {
+    await P.locator('#v-hello-nani').selectOption(c);
+    await hear.click();
+    await P.waitForFunction(() => !document.querySelector('.btn-try-copy').hasAttribute('aria-busy'));
+    if (fake.calls.clone !== cloned + calls) errors.push(`hello in ${c}: ${fake.calls.clone - cloned} calls, not ${calls}`);
+  }
+  await hear.scrollIntoViewIfNeeded();
   await snap(P, '68-family-voice', lang);
   await P.getByText(t('Dada', 'दादा'), { exact: true }).click();
   await btn('Save', 'सहेजें').click();
@@ -1266,6 +1392,7 @@ async function whole(browser, lang, { base, fake }) {
   await a('Finish story', 'कहानी पूरी हुई').waitFor();
   await A.waitForTimeout(5700);
   await a('Finish story', 'कहानी पूरी हुई').click();
+  await A.locator('.btn-how').click();
   await a('Send to child', 'बच्चे को भेजें').click();
   await A.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
   const link = await A.locator('#share-link').inputValue();
@@ -2061,6 +2188,7 @@ async function swiping(browser, lang, { base, fake }) {
   if (!await four.P.locator('.recording .rec-btn.on').count()) errors.push('phone Back lost a recording');
   await four.P.waitForTimeout(1500);
   await four.P.locator('.rec-btn').tap();
+  await four.P.locator('.btn-how').tap();
   await four.P.locator('.lesson-cover').waitFor({ timeout: 15000 });
   await four.left();
   await four.isAt(0, 'a swipe in the grandparent’s lesson');
@@ -2422,6 +2550,7 @@ async function waiting(browser, lang, { base, fake }) {
     await btn('Start recording', 'रिकॉर्डिंग शुरू करें').click();
     await P.waitForTimeout(5700);
     await btn('Finish story', 'कहानी पूरी हुई').click();
+    await P.locator('.btn-how').click();
   };
   // Holds one answer back, to look at the screen in between.
   const hold = async (url) => { let go; const gate = new Promise((r) => { go = r; }); await P.route(url, async (r) => { await gate; await r.continue(); }); return async () => { go(); await P.unroute(url, undefined, { behavior: 'wait' }).catch(() => {}); }; };
@@ -2446,6 +2575,7 @@ async function waiting(browser, lang, { base, fake }) {
   await P.route('**/api/lesson', (r) => r.fulfill({ status: 503, json: { error: 'no_credits' } }));
   await P.locator('.patch-draft .patch-btn').click();
   await P.locator('dialog[open] .btn-main').click();
+  await P.locator('.btn-how').click();
   await P.getByText(t('The app is resting right now.', 'ऐप अभी आराम कर रहा है।')).waitFor();
   if ((await P.locator('.message .btn-main').innerText()).trim() !== t('Go to quilt', 'रज़ाई पर जाएँ')) errors.push('without credits, "Try again" is the main choice');
   await snap(P, '73-no-credits', lang);
@@ -2567,6 +2697,7 @@ async function small(browser, lang, { base }) {
       shelf: [shelf, () => ({ shares: createMemoryShares() })],
       videos: [videos, () => ({ shares: createMemoryShares() })],
       auto: [playsItself, () => ({ shares: createMemoryShares() })],
+      told: [told, () => ({ shares: createMemoryShares() })],
       voices: [choosing, () => ({ shares: createMemoryShares() })],
       products: [products, () => ({ shares: createMemoryShares() })],
       iphone: [likeIphone, () => ({ shares: createMemoryShares() })],

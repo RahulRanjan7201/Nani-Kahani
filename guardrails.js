@@ -240,12 +240,15 @@ async function makeSafely({ write, judge, storyLang, childLang, log = () => {}, 
 
 // ---------- trust ----------
 
+// A quiz question as it is read aloud, with its answers. play.js has the same.
+const askAloud = ({ q, choices }) => { const all = `${q} ${choices.join('. ')}.`; return [...all].length <= 300 ? all : q; };
+
 // Signs approved stories and the texts that may be read aloud.
 function createSealer(secret) {
   const key = crypto.createHmac('sha256', String(secret || crypto.randomBytes(32).toString('hex'))).update('nani-kahani-seal').digest();
   const sign = (kind, value) => crypto.createHmac('sha256', key).update(`${kind}\n${JSON.stringify(value)}`).digest('base64url');
   const same = (a, b) => typeof a === 'string' && a.length === b.length && Buffer.byteLength(a) === Buffer.byteLength(b) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-  const core = (s) => [s.lesson, s.translation || null, s.storyLang, s.childLang, s.written === true, s.ready === true, ...(s.voice ? [s.voice] : []), ...(s.letter ? ['letter'] : [])];
+  const core = (s) => [s.lesson, s.translation || null, s.storyLang, s.childLang, s.written === true, s.ready === true, ...(s.voice ? [s.voice] : []), ...(s.letter ? ['letter'] : []), ...(s.told ? ['told'] : [])];
   const pass = (text, lang) => sign('speak', [text, lang]);
   const hash = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
   return {
@@ -259,6 +262,8 @@ function createSealer(secret) {
         pages: (voice ? voice.pages : lesson.pages.map((p) => p.text)).map((x) => pass(x, lang)),
         words: (voice ? voice.words : lesson.words.map((w) => w.word)).map((x) => pass(x, lang)),
         ask: ask ? pass(ask, lang) : null,
+        // A Maithili question has no Hindi text to read.
+        questions: voice ? null : (lesson.questions || []).map((q) => pass(askAloud(q), lang)),
         title: voice ? null : pass(lesson.title, lang), // there is no Hindi title
       };
     },
@@ -271,15 +276,19 @@ function createSealer(secret) {
   };
 }
 
-// Did this person read the consent sentence? `sentences` are the ones on
-// screen. Most of its words must be heard, and the words that carry it all.
-const CONSENT_WORDS = [['agree', 'voice'], ['सहमत', 'आवाज']];
-function heardConsent(transcript, sentences) {
+// Did this person read the consent sentence? `sentence` is the one that was on
+// screen, from public/consent.json. The words that carry it all must be heard
+// ("a|b" are two spellings), no word may turn it round, and most of the rest
+// must be there. Word ends may differ: that is how these languages are heard.
+function heardConsent(transcript, sentence) {
   const words = (s) => plain(s).split(/[^\p{L}\p{M}]+/u).filter(Boolean);
-  const said = new Set(words(transcript));
-  if (!CONSENT_WORDS.some((must) => must.every((w) => said.has(plain(w))))) return false;
-  if (said.has('not') || said.has("don't") || said.has('don') || said.has('नही') || said.has('नहीं')) return false;
-  return sentences.some((s) => { const want = [...new Set(words(s))]; return want.filter((w) => said.has(w)).length >= want.length * 0.6; });
+  const said = [...new Set(words(transcript))];
+  const { read, must, no } = sentence;
+  if (!must.every((w) => w.split('|').some((form) => said.some((x) => x.startsWith(plain(form)))))) return false;
+  if (no.some((w) => said.includes(plain(w)))) return false;
+  const close = (a, b) => { let n = 0; while (n < a.length && a[n] === b[n]) n++; return n >= Math.max(a.length, b.length) * 0.7; };
+  const want = [...new Set(words(read))];
+  return want.filter((w) => said.some((x) => close(w, x))).length >= want.length * 0.6;
 }
 
 // Finds MongoDB operators and prototype tricks anywhere in a request.

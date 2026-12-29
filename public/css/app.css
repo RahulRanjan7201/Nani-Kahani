@@ -239,6 +239,28 @@ main { max-width: var(--page); margin: 0 auto; padding: 20px 16px; }
 .copy-read { padding: 14px 16px; background: var(--marigold-l); border: 2px dashed var(--ink); border-radius: var(--radius); }
 .copy-read .hint { margin: 0 0 6px; }
 .copy-sentence { margin: 0; font-size: 1.3rem; font-weight: 600; line-height: 1.45; }
+.copy-read .copy-means { margin: 10px 0 0; padding-top: 8px; border-top: 1px dashed var(--ink); }
+.copy-speaks .hint, .copy-langs { margin: 0; }
+.copy-langs { margin-top: 4px; font-weight: 600; line-height: 1.6; }
+.copy-langs span { white-space: nowrap; }
+.copy-hello { margin-top: 18px; }
+.family-voice.field .btn { margin-top: 10px; }
+.saved-voice { margin-top: 14px; padding: 14px; background: var(--paper); border: 2px dashed var(--ink); border-radius: var(--radius); }
+.saved-voice h3 { margin: 0; font-family: var(--head); font-size: 1.1rem; }
+.choices.topic-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 8px; }
+.topic-choices legend { grid-column: 1 / -1; }
+.choice.topic-choice { justify-content: flex-start; padding: 6px 12px; border-radius: var(--radius); }
+.reader-choices { display: grid; gap: 10px; }
+.reader-choices .choice { display: flex; border-radius: var(--radius); padding: 8px 14px; }
+.join-in { display: grid; grid-template-columns: 44px 1fr; gap: 2px 12px; align-items: center; width: 100%; max-width: 480px; min-height: 64px; padding: 10px 14px; text-align: start; font: inherit; color: var(--ink); background: var(--marigold-l); border: 3px dashed var(--ink); border-radius: var(--radius); cursor: pointer; }
+.join-in .icon { grid-row: span 2; width: 36px; height: 36px; color: var(--marigold); }
+.join-in b { font-family: var(--head); font-size: 1rem; }
+.join-in span { font-size: 1.15rem; font-weight: 600; line-height: 1.3; }
+.join-in.did { background: var(--paper); border-style: solid; }
+.join-in:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+.answers.nudge .answer:not(:disabled) { animation: nudge 1.1s ease-in-out 2; }
+@keyframes nudge { 50% { transform: scale(1.03); box-shadow: inset 0 0 0 5px var(--marigold); } }
+@media (prefers-reduced-motion: reduce) { .answers.nudge .answer { animation: none; } }
 .voice-setup .lead { margin: 0; }
 .family-install .btn { width: 100%; margin-top: 10px; }
 .install-steps { margin: 0; padding-left: 1.6em; display: grid; gap: 12px; font-size: 1.15rem; }

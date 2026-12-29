@@ -4,7 +4,7 @@
 
 const AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/aac'];
 const MAX_RECORDING_BYTES = 3 * 1024 * 1024;
-const MAX_PIECES = 8; // as many as a long story has pages
+const MAX_PIECES = 12; // as many as the longest story has pages
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 function baseType(mime) {
