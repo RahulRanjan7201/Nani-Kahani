@@ -497,9 +497,10 @@ story is.
   translated by AI on 29 December 2026, and no native speaker has checked them. In those
   four, the pictures in the child's story maker do not say their names.
 - The nine consent sentences that are not Hindi or English were written by AI too, and no
-  native speaker has checked them. The check has been tried only with pretend replies in them.
-- The 12-page story, the story told in another language and the questions read aloud were
-  tested with a pretend Sarvam server, not yet with the real one.
+  native speaker has checked them. On 29 December the real Sarvam heard the consent in all 11 languages, read by
+  a computer voice, and a Hindi "I do not agree" was refused. No real person has read them yet.
+- The 12-page story, the story told in another language and the questions read aloud each worked
+  with the real Sarvam on 29 December. A 12-page plot can be a bit loose, and a retold story can change a small detail.
 - The pictures are fixed drawings made for this app. The model picks one for each page
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
@@ -518,8 +519,8 @@ story is.
 - Automatic play has been tested in a desktop browser only, not yet on a real iPhone or Android
   phone. Opening a sent story now reads all of it, so it uses up to 11 text-to-speech calls the
   first time (the server keeps the sound for later).
-- The Story Director is tested with a pretend Sarvam server only. How well the real
-  model's choices fit a story has not been checked yet.
+- The Story Director has worked with the real model in a few stories. Some of its choices are only a rough
+  match, such as a fish on a page about a cow.
 - Voice cloning: one real four-page Hindi story was made and shared
   on the live site, with a computer voice as the sample. No real person's voice has been
   tried yet, so how close a copy sounds to a grandparent is not known.
