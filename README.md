@@ -65,8 +65,9 @@ language the child reads, then tap **Save**.
    **Add my voice**, tick the box, tap **Start recording** and read the sentence aloud.
    Then keep **Read it in a copy of my voice** ticked. Use only your own voice.
 4. **Send it.** Tap **Send to child**. If the story uses a copy of your voice, listen to
-   all of it first. Read the message, tap **Send**, then **Send on WhatsApp** or
-   **Copy link**. The link works for 7 days.
+   all of it first. Read the message, tap **Send**, then **Send on WhatsApp**,
+   **Share another way** (your phone's own share menu) or **Copy link**. The link works
+   for 7 days. It is private, so please don't post it in public.
 5. **See the stars.** When the child has finished and tapped **Tell Nani**, your quilt
    shows it, with an idea for the next story.
 
@@ -294,7 +295,8 @@ under `unchecked` in `index.json` still need a native speaker's check.
 - `public/`: vanilla JS app (`js/scenes.js` has the storybook pictures,
   drawn as fixed SVG, `js/art.js` the icons, `js/guide.js` the walkthrough,
   `js/maker.js` the child's story maker, `js/voice.js` the page reader,
-  `js/voice-copy.js` the voice sample and its consent,
+  `js/voice-copy.js` the voice sample and its consent, `js/play.js` the sparkles and
+  soft sounds,
   `js/call.js` the call button, `js/word-art.js` the picture on a word card)
 - `chat.js`: one chat call, to check that the Sarvam key works
 

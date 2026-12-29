@@ -1139,6 +1139,73 @@ async function whole(browser, lang, { base, fake }) {
   return errors;
 }
 
+// The phone's share menu, and the sparkles and soft sounds of a lesson.
+async function delight(browser, lang, { base }) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
+  await ctx.addInitScript(() => {
+    window.shared = [];
+    Object.defineProperty(navigator, 'share', { value: async (x) => { window.shared.push(x); if (window.shared.length === 1) throw new DOMException('closed', 'AbortError'); }, configurable: true });
+    window.notes = 0;
+    const make = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () { window.notes += 1; return make.call(this); };
+  });
+  const notes = () => P.evaluate(() => window.notes);
+  await P.goto(base + '/');
+  await P.locator('.home .btn-main').click();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await btn('Write the story', 'कहानी लिखें').click();
+  await btn('Send to child', 'बच्चे को भेजें').click();
+  await btn('Send without a name', 'बिना नाम के भेजें').click();
+  await P.locator('dialog[open]').getByRole('button', { name: t('Send', 'भेजें'), exact: true }).click();
+  const more = btn('Share another way', 'किसी और तरीके से भेजें');
+  await more.click(); // closing the menu is not an error
+  await more.click();
+  await snap(P, '78-share-menu', lang);
+  const link = await P.locator('#share-link').inputValue();
+  const shared = await P.evaluate(() => window.shared);
+  if (shared.length !== 2 || !shared[1].text.includes(link)) errors.push('the share menu did not get the link');
+  if ((await P.locator('dialog[open] .send-error').innerText()).trim()) errors.push('closing the share menu shows an error');
+
+  await P.goto(link);
+  await P.locator('.btn-open').waitFor();
+  if (await notes()) errors.push('a sound before the first tap');
+  await P.locator('.btn-open').click();
+  if (!await P.locator('.sparkle').count()) errors.push('no sparkles from the gift');
+  await P.locator('.lesson-cover').waitFor();
+  if (!await notes()) errors.push('the gift opened without a sound');
+  while (!await P.locator('.lesson-question').count()) await next();
+  let n = await notes();
+  await P.locator('.answer').nth(2).click();
+  if (await notes() === n) errors.push('no sound for a wrong answer');
+  await P.locator('.answer').nth(0).click();
+  if (!await P.locator('.sparkle').count()) errors.push('no sparkles for a right answer');
+  await P.locator('.sparkles').waitFor({ state: 'detached' });
+  await next();
+  await P.locator('.answer').nth(1).click();
+  await next();
+  await P.locator('.answer').nth(2).click();
+  await next();
+  await P.locator('.lesson-finish').waitFor();
+  await P.locator('.sparkle').first().waitFor();
+  await snap(P, '79-stars', lang);
+
+  // Less movement: no sparkles. While a voice speaks: no sounds over it.
+  await P.emulateMedia({ reducedMotion: 'reduce' });
+  await P.goto(link);
+  await P.locator('.btn-open').click();
+  await P.locator('.lesson-cover').waitFor();
+  await next();
+  if (await P.locator('.sparkles').count()) errors.push('sparkles with reduced motion');
+  await P.evaluate(() => { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; });
+  await P.getByRole('button', { name: /^(Listen|सुनो)/ }).click();
+  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  n = await notes();
+  await next();
+  if (await btn('Stop listening', 'सुनना रोकें').count() && await notes() !== n) errors.push('a sound played over a voice');
+  await ctx.close();
+  return errors;
+}
+
 // Things that go wrong: a refused microphone, a link past its 7 days, too many
 // tries, and a server without a database.
 async function trouble(browser, lang, { base, clock }) {
@@ -1354,6 +1421,7 @@ async function small(browser, lang, { base }) {
       languages: [languages, () => ({ shares: createMemoryShares() })],
       sample: [sampleStory, () => ({ apiKey: '' })],
       whole: [whole, () => ({ shares: createMemoryShares() })],
+      delight: [delight, () => ({ shares: createMemoryShares() })],
       trouble: [trouble, () => { const clock = { ms: 0 }; return { shares: createMemoryShares(), clock, now: () => Date.now() + clock.ms }; }],
       copying: [copying, () => ({ shares: createMemoryShares() })],
       waiting: [waiting, () => ({ shares: createMemoryShares() })],

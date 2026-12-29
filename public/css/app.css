@@ -490,7 +490,7 @@ dialog.sheet::backdrop { background: rgba(29, 53, 87, .55); }
 .send-title { font-family: var(--head); font-weight: 700; font-size: 1.2rem; margin: 0; }
 .send-error { margin: 0; min-height: 0; font-weight: 600; }
 .send-error:empty { display: none; }
-.link-box { font-size: 1rem !important; color: var(--ink-2) !important; }
+.link-box { margin-top: 10px; font-size: 1rem !important; color: var(--ink-2) !important; }
 @media (min-width: 600px) {
   dialog.sheet { inset: 0; margin: auto; width: min(520px, 92vw); height: fit-content; border: 3px solid var(--ink); border-radius: 20px; padding: 0; }
 }
@@ -512,6 +512,28 @@ dialog.sheet[open] { animation: sheet-up 240ms ease-out; }
 .gift-flap, .gift-inside { transition: transform 600ms ease-in-out, opacity 600ms ease-in-out; }
 .gift-patch.opening .gift-flap { transform: rotateX(-170deg); opacity: 0; }
 .gift-patch.opening .gift-inside { opacity: 1; transform: none; }
+
+/* Small delights for a child. All of it stops with reduced motion, below. */
+.lesson { overflow-x: clip; }
+@keyframes turn-next { from { transform: translateX(28px) rotate(1deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes turn-back { from { transform: translateX(-28px) rotate(-1deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.turn-next .lesson-body { animation: turn-next 280ms ease-out; }
+.turn-back .lesson-body { animation: turn-back 280ms ease-out; }
+@keyframes twinkle { 50% { transform: scale(1.18) rotate(8deg); filter: brightness(1.15); } }
+.star-row.big .star.got .icon { animation: twinkle 1.4s ease-in-out 1.2s 4; }
+.star-row.big .star.got:nth-child(2) .icon { animation-delay: 1.5s; }
+.star-row.big .star.got:nth-child(3) .icon { animation-delay: 1.8s; }
+@keyframes wiggle { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.answer.tried { animation: wiggle 160ms ease-in-out 2; }
+@keyframes present { 0%, 84%, 100% { transform: none; } 88%, 96% { transform: rotate(-2.5deg); } 92% { transform: rotate(2.5deg); } }
+.gift-patch:not(.small, .opening) { animation: present 3.2s ease-in-out 1s 4; }
+.word-patch { transition: transform 160ms ease-out; }
+.word-patch:active { transform: scale(.97); }
+.sparkles { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 60; }
+.sparkle { position: absolute; width: 24px; height: 24px; }
+.sparkle .icon { width: 24px; height: 24px; color: var(--ink); fill: var(--marigold); }
+.sparkle-1 .icon { fill: var(--pink); }
+.sparkle-2 .icon { fill: var(--leaf-l); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

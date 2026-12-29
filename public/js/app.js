@@ -7,6 +7,7 @@ import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy } from './voice-copy.js';
+import { chime, sparkle } from './play.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
@@ -777,6 +778,11 @@ function openLesson(story, mode, opts = {}) {
     ls.at = n;
     render();
     if (whole) reader.start(steps[n].i, true);
+    main.querySelector('.lesson')?.classList.add(d > 0 ? 'turn-next' : 'turn-back');
+    if (player) return; // a voice is speaking: no sounds over it
+    if (steps[n].type !== 'finish' || !right()) return chime('page');
+    chime('finish');
+    setTimeout(() => sparkle(main.querySelector('.star-row.big'), 14), 500);
   }
 
   function textBlock(text, trans, cls = 'story-text') {
@@ -929,10 +935,13 @@ function openLesson(story, mode, opts = {}) {
         const star = stars.children[i];
         star.classList.add('got', 'stitch-in');
         stars.setAttribute('aria-hidden', 'true');
+        if (!player) chime('star');
+        sparkle(star);
       } else {
         a.tries += 1;
         buttons[k].disabled = true;
         buttons[k].classList.add('tried');
+        if (!player) chime('retry');
         if (a.tries >= 2) { a.done = true; msg.textContent = t('lesson.reveal', { answer: q.choices[q.answer] }); }
         else msg.textContent = t('lesson.wrong');
       }
@@ -1181,10 +1190,17 @@ function openSend(story) {
             msg.textContent = '';
           }, 2000);
         });
+        // The phone's own share menu: any app the family uses.
+        const more = !navigator.share ? null : button(t('send.more'), { kind: 'soft', iconName: 'send', onclick: async () => {
+          try { await navigator.share({ text }); } catch (e) {
+            if (e.name !== 'AbortError') { msg.className = 'send-error'; msg.textContent = t('send.moreFail'); }
+          }
+        } });
         area.replaceChildren(
           el('p', { class: 'sheet-text', text: name ? t('send.readyFor', { name }) : t('send.ready') }),
-          el('div', { class: 'stack' }, wa, copy),
+          el('div', { class: 'stack' }, wa, more, copy),
           linkInput,
+          el('p', { class: 'hint', text: t('send.private') }),
           el('p', { class: 'hint', text: t('send.until', { date: formatDate(story.share.expiresAt) }) }),
           msg,
           button(t('send.done'), { kind: 'quiet', onclick: () => d.close() }));
@@ -1282,9 +1298,11 @@ function showGift(story, id, sample = null) {
     open.disabled = true;
     // The first sound only plays after this tap.
     if (story.recording.length) playAudio(story.recording, 'story');
+    else chime('gift');
     const go = () => (sample ? openLesson(story, 'sample', sample) : openLesson(story, 'child', { shareId: id }));
     if (reducedMotion()) return go();
     patch.classList.add('opening');
+    sparkle(patch, 14);
     setTimeout(go, 620);
   });
   root.append(el('section', { class: 'gift' },
