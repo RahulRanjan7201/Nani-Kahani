@@ -99,7 +99,7 @@ Each one was tried once with the real Sarvam on 29 December: see [Honest limits]
 - [Swipe through a story, and pick one from the story shelf](#easy-to-move-through-for-a-child-who-cannot-read-yet), without reading a word.
 - [Story videos](#story-videos-swipe-without-the-risks-of-a-video-site): five short animated stories, with no adverts and no endless feed.
 - [The Story Director](#the-story-director-pages-that-come-alive): pages that move, with effects chosen from a safe list.
-- [A sent story plays by itself](#a-sent-story-plays-by-itself) after one tap on **Open**, with **Pause**.
+- [A sent story plays by itself](#the-whole-story-with-one-tap) after one tap on **Open**, with **Pause**.
 - [Saying the answer](#saying-the-answer) in the quiz works more reliably, and in the sample too.
 - Soft background music under a story, with a box to turn it off.
 - Sparkles, soft sounds, and a surprise for each tap.
