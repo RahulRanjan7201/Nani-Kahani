@@ -9,7 +9,17 @@ export function canRecord() {
 }
 
 export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1024, onLevel, onTick, onAutoStop } = {}) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  // The meter is made before the wait for permission: an iPhone lets it run
+  // only if it began with the tap itself.
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = AC ? new AC() : null;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    ctx?.close().catch(() => {});
+    throw err;
+  }
   const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t)) || '';
   const pieces = [];
   let bytes = 0;
@@ -20,8 +30,6 @@ export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1
   const done = new Promise((r) => { finish = r; });
 
   // Mic level from the real signal.
-  const AC = window.AudioContext || window.webkitAudioContext;
-  const ctx = AC ? new AC() : null;
   let analyser = null;
   if (ctx) {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -87,11 +95,13 @@ export function createEar({ quietMs = 1100, now = () => performance.now() } = {}
   let loudest = 0;
   let last = 0;
   let heard = 0; // one loud moment is a knock, not a word
-  return (level) => {
+  const ear = (level) => {
     loudest = Math.max(loudest, level);
     if (level > 0.08 && level > loudest * 0.3) { last = now(); heard += 1; }
     return heard > 1 && now() - last >= quietMs;
   };
+  ear.hears = () => heard > 1;
+  return ear;
 }
 
 // How long each piece is, in seconds. A recording made in the browser often

@@ -23,6 +23,49 @@ test('a spoken answer is found, also with other spellings and words around it', 
   ]) assert.equal(whichAnswer(choices, said), want, said);
 });
 
+test('answers in the asked order: exact, in a sentence, close spelling, number', async () => {
+  const { whichAnswer } = await load('heard.js');
+  const toy = [['पतंग', 'A kite'], ['चिड़िया', 'A bird'], ['गुब्बारा', 'A balloon']];
+  const fruit = [['आम', 'Mango'], ['केला', 'Banana'], ['सेब', 'Apple']];
+  const tree = [['आम', 'Mango'], ['आम का पेड़', 'A mango tree'], ['नदी', 'River']];
+  const count = [['तीन', 'Three'], ['एक', 'One'], ['दो', 'Two']];
+  const colour = [['लाल पतंग', 'Red kite'], ['नीली पतंग', 'Blue kite'], ['हरी पतंग', 'Green kite']];
+  for (const [name, choices, said, want] of [
+    ['Hindi', fruit, 'आम', 0], ['Hindi', fruit, 'सेब।', 2], ['English', toy, 'A kite.', 0], ['English', fruit, 'banana', 1],
+    ['a short answer that is one', fruit, 'आम', 0],
+    ['Hinglish', toy, 'patang', 0], ['Hinglish', toy, 'chidiya', 1], ['Hinglish', toy, 'mujhe lagta hai patang', 0], ['Hinglish', toy, 'काइट', 0], ['Hinglish', toy, 'बलून था', 2], ['Hinglish', fruit, 'मैंगो', 0], ['Hinglish', fruit, 'kela', 1],
+    ['sentence', toy, 'मुझे लगता है वो पतंग थी', 0], ['sentence', toy, 'I think it was a balloon', 2], ['sentence', tree, 'वो आम का पेड़ था', 1], ['sentence', colour, 'उसकी नीली पतंग थी', 1],
+    ['close spelling', toy, 'चिडीया', 1], ['close spelling', toy, 'baloon', 2],
+    ['number', toy, 'दूसरा', 1], ['number', toy, 'दूसरा वाला', 1], ['number', toy, 'number two', 1], ['number', toy, 'Option 3', 2], ['number', toy, 'दो नंबर', 1], ['number', toy, 'pehla wala', 0], ['number', toy, 'the third one', 2], ['number', toy, '2', 1], ['number', toy, '२', 1], ['number', toy, 'দ্বিতীয়', 1],
+    ['a number that is an answer', count, 'दो', 2], ['a number that is an answer', count, 'one', 1],
+    ['number out of range', toy.slice(0, 2), 'number three', null], ['two numbers', toy, 'पहला या दूसरा', null], ['a number in a sentence', toy, 'एक हाथी था', null],
+    ['noise', toy, 'हम', null], ['noise', toy, 'a', null], ['noise', toy, 'uh', null], ['noise', toy, 'हम्म', null], ['noise', toy, 'and the', null], ['noise', tree, 'and', null],
+    ['two matches', toy, 'पतंग या चिड़िया', null], ['two matches', toy, 'kite and balloon', null], ['two matches', toy, 'पतंग नहीं चिडिया', null], ['two matches', colour, 'पतंग', null], ['two the same', [['आम'], ['आम'], ['सेब']], 'आम', null],
+    ['not that one', toy, 'पतंग नहीं', null], ['not that one', toy, 'not the kite', null],
+    ['silence', toy, '', null], ['silence', toy, ' … ', null], ['silence', toy, null, null],
+  ]) assert.equal(whichAnswer(choices, said), want, `${name}: ${said}`);
+});
+
+test('an iPhone recording (audio/mp4) is accepted for an answer', async (t) => {
+  const app = await startApp({});
+  t.after(() => app.close());
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 28]), Buffer.from('ftypiso5'), Buffer.alloc(200, 1)]).toString('base64');
+  for (const mime of ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4; codecs=opus']) {
+    assert.equal((await app.api('POST', '/api/transcribe', { purpose: 'answer', lang: 'hi-IN', audio: [{ mime, data: mp4 }] })).status, 200, mime);
+    assert.match(app.fake.last.stt, /filename="piece-0\.m4a"/);
+  }
+});
+
+test('the ear says when it hears somebody', async () => {
+  const { createEar } = await load('recorder.js');
+  let ms = 0;
+  const ear = createEar({ now: () => (ms += 200) });
+  ear(0.02); ear(0.5);
+  assert.equal(ear.hears(), false); // a knock
+  ear(0.5);
+  assert.equal(ear.hears(), true);
+});
+
 test('the microphone closes after the answer, not before it', async () => {
   const { createEar } = await load('recorder.js');
   let ms = 1;

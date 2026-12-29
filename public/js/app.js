@@ -1225,11 +1225,12 @@ function openLesson(story, mode, opts = {}) {
     const msg = el('p', { class: 'answer-msg', role: 'status', 'aria-live': 'polite' });
     const list = el('div', { class: 'answers', role: 'group', 'aria-label': q.q });
     next.disabled = !a.done;
+    let stopSaying = () => {};
     const buttons = q.choices.map((c, k) => {
       const b = el('button', { type: 'button', class: 'answer', lang: tag(story.storyLang) },
         el('span', { class: 'answer-text', text: c }),
         tq && tq.choices[k] !== c ? el('span', { class: 'answer-trans', lang: tag(story.childLang), text: tq.choices[k] }) : null);
-      b.addEventListener('click', () => pick(k));
+      b.addEventListener('click', () => { stopSaying(); pick(k); }); // a tap always wins
       return b;
     });
     list.append(...buttons);
@@ -1272,7 +1273,7 @@ function openLesson(story, mode, opts = {}) {
       tq && tq.q !== q.q ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: tq.q }) : null,
       list, msg);
     // In the sample too, if there is a key: each try is a Sarvam call.
-    if ((mode === 'child' || (mode === 'sample' && state.making)) && !ls.sayOff && !a.done && canRecord()) body.append(sayButton(q, tq, pick, msg));
+    if ((mode === 'child' || (mode === 'sample' && state.making)) && !ls.sayOff && !a.done && canRecord()) { const say = sayButton(q, tq, pick, msg); stopSaying = say.quit; body.append(say.b); }
   }
 
   // The child can say the answer. The voice goes to speech-to-text and is then
@@ -1282,19 +1283,25 @@ function openLesson(story, mode, opts = {}) {
     const label = (key) => { b.querySelector('.btn-label').textContent = t(key); };
     const choices = q.choices.map((c, i) => [c, tq?.choices[i]]);
     let rec = null;
+    let turn = 0; // goes up when the child taps an answer, so a late voice is dropped
+    const ready = () => { b.disabled = false; b.classList.remove('hearing'); label('lesson.sayIt'); };
+    const quit = () => { turn += 1; rec?.cancel(); rec = null; ready(); };
     const end = async () => {
       if (!rec) return;
       const r = rec;
+      const mine = turn;
       rec = null;
       b.disabled = true;
       b.classList.remove('hearing');
       label('lesson.sayChecking');
       msg.textContent = t('lesson.sayChecking');
       const out = await r.stop();
-      if (b.isConnected) hear(out);
+      if (b.isConnected && mine === turn) hear(out, mine);
     };
     b.addEventListener('click', async () => {
       if (rec) return end();
+      if (!navigator.onLine) { msg.textContent = t('lesson.sayOffline'); return; }
+      const mine = turn;
       // Nothing may play into the microphone, not even Nani.
       stopAudio();
       hush();
@@ -1302,43 +1309,50 @@ function openLesson(story, mode, opts = {}) {
       b.disabled = true;
       const done = createEar();
       try {
-        rec = await startRecording({ maxMs: 8000, onAutoStop: end, onLevel: (level) => {
+        const started = await startRecording({ maxMs: 10000, onAutoStop: end, onLevel: (level) => {
           if (!b.isConnected) { rec?.cancel(); rec = null; return; } // the page was turned
           b.style.setProperty('--level', level.toFixed(2));
-          if (done(level)) end();
+          const over = done(level);
+          // The child sees that the microphone works.
+          if (rec && done.hears()) { const line = t('lesson.sayHears'); if (msg.textContent !== line) msg.textContent = line; }
+          if (over) end();
         } });
+        // They tapped an answer, or turned the page, while the phone was asking.
+        if (mine !== turn || !b.isConnected) return started.cancel();
+        rec = started;
         msg.textContent = t('lesson.sayListening');
         label('lesson.sayStop');
         b.classList.add('hearing');
-      } catch { msg.textContent = t('lesson.sayNoMic'); }
+      } catch { if (mine === turn) msg.textContent = t('lesson.sayNoMic'); }
       b.disabled = false;
     });
-    async function hear(out) {
+    async function hear(out, mine) {
       let k = null;
-      let line = t('lesson.sayMiss');
+      let line = t('lesson.sayQuiet');
       try {
         // First in the language of the story, then in the child's own.
         const { storyLang, childLang } = story;
         for (const lang of [...new Set([storyLang, tq ? childLang : storyLang])]) {
           const hints = choices.map((c) => (lang === storyLang ? c[0] : c[1]) || c[0]);
-          const said = await api.transcribe(out.pieces.slice(0, 1), 'answer', { lang, hints, ...(mode === 'sample' ? { sample: true } : {}) }).catch((err) => { if (err.code === 'no_speech') return null; throw err; });
-          if (!said) break; // silence is silence in any language
+          if (!out.pieces.length) break; // stopped before there was any sound
+          const said = await api.transcribe(out.pieces.slice(0, 1), 'answer', { lang, hints, ...(mode === 'sample' ? { sample: true } : {}) }).catch((err) => { if (['no_speech', 'bad_audio'].includes(err.code)) return null; throw err; });
+          if (!said || mine !== turn) break; // silence is silence in any language
+          line = t('lesson.sayUnsure');
           k = whichAnswer(choices, said.transcript);
           if (k !== null) break;
-          if (lang === storyLang) line = t('lesson.sayHeard', { text: [...said.transcript].slice(0, 40).join('') });
         }
       } catch (err) {
         // Today's calls are used up: the button goes, tapping still works.
-        if (['daily_limit', 'no_credits', 'no_key'].includes(err.code)) { ls.sayOff = true; line = t('lesson.sayRest'); } else line = errorLine(err.code);
+        if (['daily_limit', 'no_credits', 'no_key'].includes(err.code)) { ls.sayOff = true; line = t('lesson.sayRest'); }
+        else line = t({ offline: 'lesson.sayOffline', slow_down: 'lesson.sayWait' }[err.code] || 'lesson.sayMiss');
       }
-      if (!b.isConnected) return;
+      if (!b.isConnected || mine !== turn) return;
       if (ls.sayOff) { msg.textContent = line; return b.remove(); }
       if (k !== null) pick(k); else msg.textContent = line;
-      b.disabled = false;
-      label('lesson.sayIt');
+      ready();
       msg.scrollIntoView({ block: 'nearest' });
     }
-    return b;
+    return { b, quit };
   }
 
   // One question to ask on a call, read aloud in the plain computer voice.

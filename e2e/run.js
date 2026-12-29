@@ -482,6 +482,28 @@ async function maker(browser, lang, { base, fake }) {
   await B.waitForFunction(() => /4/.test(document.querySelector('.lesson-progress').textContent.replace(/\D*(\d+).*/s, '$1')), null, { timeout: 9000 });
   await b('Play', 'सुनो').waitFor({ timeout: 8000 }); // stops by itself on the last page
   if (fake.calls.tts !== tts + 3) errors.push(`three pages cost ${fake.calls.tts - tts} sounds`);
+  // One page at a time: Next reads on after a tap on Play, and only then.
+  const reading = () => b('Pause', 'रुको').count();
+  await B.locator('.nav-back').click();
+  await B.locator('.nav-back').click();
+  await B.waitForTimeout(700);
+  if (!await reading()) { await b('Play', 'सुनो').click(); await b('Pause', 'रुको').waitFor(); }
+  await next.click();
+  await b('Pause', 'रुको').waitFor({ timeout: 3000 }).catch(() => errors.push('Next does not read the next page'));
+  await b('Pause', 'रुको').click();
+  await next.click();
+  await B.waitForTimeout(700);
+  if (await reading()) errors.push('it reads on after Pause');
+  await b('Play', 'सुनो').click();
+  await b('Pause', 'रुको').waitFor();
+  const paid = fake.calls.tts;
+  await next.click();
+  await B.locator('.lesson-word').waitFor();
+  await B.waitForTimeout(500);
+  if (fake.calls.tts !== paid) errors.push('the reading goes on into the words');
+  await B.locator('.nav-back').click();
+  await B.waitForTimeout(700);
+  if (await reading()) errors.push('it reads on after the words');
   await finishLesson(B);
   await snap(B, '58-made-finish', lang);
 
@@ -507,6 +529,8 @@ async function maker(browser, lang, { base, fake }) {
   fake.state.soundMs = 4000;
   const turn = b('Next', 'आगे');
   await turn.click();
+  await B.waitForTimeout(700);
+  if (await reading()) errors.push('a page is read before the first tap');
   await b('Play', 'सुनो').click();
   await b('Pause', 'रुको').waitFor();
   await turn.click();
@@ -795,6 +819,58 @@ async function choosing(browser, lang, { base, fake }) {
   await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
   await P.waitForFunction(() => document.querySelector('#w-speaker')?.value === 'kabir');
   if (!await P.locator('input[value="long"]').isChecked()) errors.push('the chosen length was forgotten');
+  await ctx.close();
+  return errors;
+}
+
+// What an iPhone does differently: it records audio/mp4, and has a home bar
+// under the page. Chromium plays the part; a real iPhone is still to be tried.
+async function likeIphone(browser, lang, { base, fake }) {
+  const { ctx, P, t, btn, errors } = await onePhone(browser, lang);
+  await P.addInitScript(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (x) => x.startsWith('audio/mp4') && real(x);
+    window.order = [];
+    const AC = window.AudioContext;
+    window.AudioContext = class extends AC { constructor(...a) { super(...a); window.order.push('meter'); } };
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (x) => { window.order.push('ask'); return ask(x); };
+  });
+  const cdp = await ctx.newCDPSession(P);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, topMax: 47, bottom: 34, bottomMax: 34 } });
+  // The buttons stay above the home bar, and the page ends above the buttons.
+  const above = async (sel, name) => {
+    await P.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const m = await P.evaluate((s) => {
+      const bar = document.querySelector(s);
+      const low = Math.max(...[...bar.querySelectorAll('a, button')].filter((b) => b.offsetParent || b.getClientRects().length).map((b) => b.getBoundingClientRect().bottom));
+      const last = Math.max(0, ...[...document.querySelectorAll('main button, main a')].filter((b) => !bar.contains(b) && b.getClientRects().length).map((b) => b.getBoundingClientRect().bottom));
+      return { room: innerHeight - low, over: last - bar.getBoundingClientRect().top };
+    }, sel);
+    if (m.room < 34) errors.push(`${name}: buttons are ${m.room}px from the bottom, inside the home bar`);
+    if (m.over > 0) errors.push(`${name}: the bar covers ${m.over}px of the last button`);
+  };
+  await P.goto(base + '/');
+  await P.locator('.home').waitFor();
+  await above('.bottombar', 'home');
+  await snap(P, 'b0-iphone-home', lang);
+  await P.goto(base + '/sample');
+  await P.locator('.btn-open').click();
+  await P.locator('.lesson-cover').waitFor();
+  await above('.lesson-nav', 'story');
+  while (!await P.locator('.lesson-question').count()) await P.locator('.nav-next').click();
+  await above('.lesson-nav', 'quiz');
+  await P.evaluate(() => { window.order = []; });
+  fake.state.transcript = await P.locator('.answer-text').nth(0).innerText();
+  await P.locator('.say').click();
+  await btn('Done', 'हो गया').waitFor();
+  await P.waitForTimeout(900);
+  await btn('Done', 'हो गया').click();
+  await P.locator('.answer.right, .answer.tried').first().waitFor({ timeout: 5000 });
+  if (!/filename="piece-0\.m4a"/.test(fake.last.stt)) errors.push('the iPhone recording was not sent as mp4');
+  const order = await P.evaluate(() => window.order.filter((x, i, l) => l.indexOf(x) === i));
+  if (order[0] !== 'meter') errors.push(`the meter starts after the question for permission: ${order}`);
+  await snap(P, 'b1-iphone-quiz', lang);
   await ctx.close();
   return errors;
 }
@@ -1719,14 +1795,38 @@ async function saying(browser, lang, { base, fake }) {
     await P.waitForFunction((x) => document.querySelector('.answer-msg').textContent.includes(x), text, { timeout: 5000 }).catch(async () => errors.push(`said "${transcript}": "${await msg.innerText()}"`));
   };
   const answers = await P.locator('.answer-text').allInnerTexts();
-  // Not one of the answers: it says what it heard, and nothing is marked wrong.
+  // Not one of the answers: it asks for a tap, and nothing is marked wrong.
   let calls = fake.calls.stt;
-  await speak('हाथी', 'हाथी');
+  const unsure = t('Did you mean one of these? Tap it.', 'क्या इनमें से कोई है? उसे छुओ।');
+  await speak('हाथी', unsure);
   // Story and child in one language: one try. In two languages: two.
   const tries = lang === 'hi' ? 2 : 1;
   if (fake.calls.stt !== calls + tries) errors.push(`${lang}: a miss made ${fake.calls.stt - calls} calls, not ${tries}`);
   if (await P.locator('.answer.tried').count()) errors.push('a word that was not heard well counts as wrong');
   await snap(P, '87-say-miss', lang);
+  // Two answers at once, and noise, are not wrong either.
+  await speak(`${answers[0]} ${answers[1]}`, unsure);
+  await speak('हम', unsure);
+  if (await P.locator('.answer.tried').count()) errors.push('an unclear answer counts as wrong');
+  // The microphone shows that it hears something.
+  await say.click();
+  await P.getByText(t('I can hear you!', 'आवाज़ आ रही है!')).waitFor({ timeout: 5000 }).catch(() => errors.push('no sign that the microphone hears'));
+  // A tap while it listens or checks wins; the voice that comes late is dropped.
+  fake.state.transcript = answers[2];
+  fake.state.delay = 700;
+  await btn('Done', 'हो गया').click();
+  await P.waitForTimeout(150);
+  await P.locator('.answer').nth(1).click();
+  await P.waitForTimeout(1500);
+  fake.state.delay = 0;
+  if (await P.locator('.answer.tried').count() !== 1) errors.push('a late voice answered after a tap');
+  if (!await say.isEnabled()) errors.push('Say it is stuck after a tap');
+  // The pictures take time, so this one may run to its 10 seconds.
+  fake.state.transcript = 'हाथी';
+  await say.click();
+  await P.getByText(t('I can hear you!', 'आवाज़ आ रही है!')).waitFor();
+  await snap(P, '88-say-hears', lang);
+  await P.locator('.say:not(.hearing):enabled').waitFor({ timeout: 15000 });
   // The answer, with more words around it.
   calls = fake.calls.stt;
   await speak(`मुझे लगता है ${answers[0]}`, t('Well done', 'शाबाश'));
@@ -1754,7 +1854,24 @@ async function saying(browser, lang, { base, fake }) {
   await say2.close();
   // Silence, then a phone that refuses the microphone. Tapping still works.
   await next();
-  await speak('', t('I did not catch that', 'समझ नहीं आया'));
+  await speak('', t('I could not hear you.', 'आवाज़ सुनाई नहीं दी।'));
+  // Each trouble has its own short words, and the answers can still be tapped.
+  const trouble = async (reply, text) => {
+    await P.route('**/api/transcribe', reply);
+    await say.click();
+    await btn('Done', 'हो गया').waitFor();
+    await P.waitForTimeout(500);
+    await btn('Done', 'हो गया').click();
+    await P.getByText(text).waitFor({ timeout: 5000 }).catch(async () => errors.push(`expected "${text}", got "${await msg.innerText()}"`));
+    if (await P.locator('.answer:disabled').count()) errors.push(`"${text}" blocks an answer`);
+    await P.unroute('**/api/transcribe');
+  };
+  await trouble((r) => r.fulfill({ status: 429, json: { error: 'slow_down' } }), t('Too many tries. Wait a minute, or tap your answer.', 'बहुत बार कोशिश हो गई। एक मिनट रुको, या अपना जवाब छुओ।'));
+  await trouble((r) => r.fulfill({ status: 502, json: { error: 'sarvam_failed' } }), t('I did not catch that. Tap your answer.', 'समझ नहीं आया। अपना जवाब छुओ।'));
+  await ctx.setOffline(true);
+  await say.click();
+  await P.getByText(t('No internet. Tap your answer.', 'इंटरनेट नहीं है। अपना जवाब छुओ।')).waitFor({ timeout: 5000 }).catch(() => errors.push('no words for no internet'));
+  await ctx.setOffline(false);
   await P.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });
   await say.click();
   await P.getByText(t('The microphone is off. Tap your answer.', 'माइक बंद है। अपना जवाब छुओ।')).waitFor({ timeout: 5000 });
@@ -1986,6 +2103,7 @@ async function small(browser, lang, { base }) {
       auto: [playsItself, () => ({ shares: createMemoryShares() })],
       voices: [choosing, () => ({ shares: createMemoryShares() })],
       products: [products, () => ({ shares: createMemoryShares() })],
+      iphone: [likeIphone, () => ({ shares: createMemoryShares() })],
       saying: [saying, () => ({ shares: createMemoryShares() })],
       alive: [alive, () => ({ shares: createMemoryShares() })],
       trouble: [trouble, () => { const clock = { ms: 0 }; return { shares: createMemoryShares(), clock, now: () => Date.now() + clock.ms }; }],

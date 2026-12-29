@@ -235,7 +235,7 @@ which words belong to which page, so each page gets a share of the time that fit
 a page can turn a little early or late. If no voice can be had, each page stays long enough to read.
 
 ### Listening goes on with Next
-This is for the grandparent's own look at a story. After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
+This is for the grandparent's own look at a story, and for a story the child made. After one tap on **Listen**, each **Next** or **Back** reads the new page by itself. **Stop
 listening** ends that, and so does leaving the story pages. Nothing is read before the first tap.
 
 ### Short or long, and who reads it
@@ -261,8 +261,22 @@ the greeting by native speakers.
 In the quiz a child can tap **Say it** and speak. The app tells Sarvam's `saaras:v4` which
 language to expect and sends the answers on the screen as hints (`keyterms`). It stops by
 itself when the child is quiet, allows for other spellings, and tries the child's own language
-if the first try does not fit. If it is not sure, it says what it heard and marks nothing wrong.
-Tapping an answer always works. The public sample has **Say it** too, with its own limit of 30
+if the first try does not fit. It listens for up to 10 seconds and says **I can hear you!** once the
+microphone hears a voice.
+
+It accepts an answer only if exactly one fits, in this order (`public/js/heard.js`):
+
+1. the exact answer, in the story's or the child's language
+2. the answer inside a sentence ("मुझे लगता है पतंग")
+3. a close spelling, also Hindi in English letters ("patang") or English in Hindi letters ("काइट")
+4. its number ("दूसरा", "number two")
+
+If it is not sure, it says **Did you mean one of these? Tap it.** and marks nothing wrong. Results of
+one or two letters are treated as noise, unless they are exactly an answer, like आम. A blocked
+microphone, silence, no internet and a used-up limit each have their own short message. Tapping an
+answer always works, and a tap wins over a voice that comes late.
+What was wrong before: numbers in a sentence and Hinglish were not understood, a late voice could count
+as a second wrong try, and on an iPhone the microphone meter could stay at zero. The public sample has **Say it** too, with its own limit of 30
 calls a day (`DAILY_SAMPLE_ANSWERS`), so its visitors cannot use up the calls real recordings need.
 
 ### Story videos: swipe, without the risks of a video site
