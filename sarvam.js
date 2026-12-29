@@ -2,7 +2,7 @@
 // All calls to Sarvam AI live here. SARVAM_BASE_URL can point at the pretend
 // server in test/ so tests never spend credits.
 
-const { cleanLesson, cleanTranslation, PICTURES, LANGUAGES } = require('./lesson');
+const { cleanLesson, cleanTranslation, PICTURES, PLAY, LANGUAGES } = require('./lesson');
 const { asData, readVerdict, STORY_RULES, SAFETY_PROMPT, SCRIPTS } = require('./guardrails');
 
 const LANGUAGE_NAMES = {
@@ -13,7 +13,7 @@ const LANGUAGE_NAMES = {
 // and male (shubh); swap here after listening in Sarvam's playground.
 const VOICES = { nani: 'ishita', dadi: 'ishita', nana: 'shubh', dada: 'shubh' };
 const ELDER_WORDS = { nani: 'Nani (mother\'s mother)', dadi: 'Dadi (father\'s mother)', nana: 'Nana (mother\'s father)', dada: 'Dada (father\'s father)' };
-const LESSON_SHAPE = `{"title":string,"pages":[{"text":string,"picture":string}],"words":[{"word":string,"meaning":string}],"questions":[{"q":string,"choices":[string,string,string],"answer":number}]}`;
+const LESSON_SHAPE = `{"title":string,"pages":[{"text":string,"picture":string,"play":{"move":string,"air":string,"sound":string,"camera":string}}],"words":[{"word":string,"meaning":string}],"questions":[{"q":string,"choices":[string,string,string],"answer":number}]}`;
 const CALL_SHAPE = LESSON_SHAPE.replace(/}$/, ',"ask":string,"idea":string}');
 const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' };
 
@@ -122,7 +122,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
       },
       messages: [
         { role: 'system', content: SAFETY_PROMPT },
-        { role: 'user', content: asData('Story to check', JSON.stringify(lesson)) },
+        { role: 'user', content: asData('Story to check', JSON.stringify(lesson, (key, v) => (key === 'play' ? undefined : v))) },
       ],
     });
     return readVerdict(content);
@@ -137,6 +137,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
       shape,
       `Rules: 3 to 5 pages, each 1 or 2 short sentences in ${story}, simple words, kind tone.`,
       `"picture" must be one of: ${PICTURES.join(', ')}. Pick the closest one.`,
+      `"play" brings the page to life, gently, to fit what happens on it. Choose one name for each: ${Object.entries(PLAY).map(([kind, names]) => `"${kind}": ${names.join(', ')}`).join('; ')}. Vary them from page to page. For a sad or quiet page choose "none".`,
       `Title, pages, words, questions and choices: only ${story}, in ${letters(storyLang)}. Do not mix in words or letters of another language.`,
       `5 words from the story in ${story}; "meaning" is a very short meaning in ${child}, in ${letters(childLang)}.`,
       `3 questions in ${story} about the story, 3 short choices each, "answer" is the index (0, 1 or 2) of the right choice.`,
@@ -148,7 +149,7 @@ function createSarvam({ apiKey, baseUrl = 'https://api.sarvam.ai', fetchImpl = f
     const content = await chat({
       model: 'sarvam-105b-conversations',
       temperature: 0.4,
-      max_tokens: 2400,
+      max_tokens: 2700,
       messages: [
         { role: 'system', content: system.join('\n') },
         { role: 'user', content: user },
@@ -249,7 +250,7 @@ function fromLines(back, lesson, { words = false, idea = false }) {
   let i = 0;
   return {
     title: back[i++],
-    pages: lesson.pages.map((p) => ({ text: back[i++], picture: p.picture })),
+    pages: lesson.pages.map((p) => ({ text: back[i++], picture: p.picture, play: p.play })),
     questions: lesson.questions.map((q) => ({ q: back[i++], choices: q.choices.map(() => back[i++]), answer: q.answer })),
     ...(lesson.ask ? { ask: back[i++] } : {}),
     ...(idea && lesson.idea ? { idea: back[i++] } : {}),

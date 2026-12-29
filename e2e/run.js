@@ -1206,6 +1206,68 @@ async function delight(browser, lang, { base }) {
   return errors;
 }
 
+// The Story Director: pages that come alive, calmly and only with our effects.
+async function alive(browser, lang, { base }) {
+  const { ctx, P, t, btn, next, errors } = await onePhone(browser, lang);
+  const outside = [];
+  P.on('request', (r) => { if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+  await ctx.addInitScript(() => {
+    window.notes = 0;
+    for (const make of ['createOscillator', 'createBufferSource']) {
+      const old = AudioContext.prototype[make];
+      AudioContext.prototype[make] = function () { window.notes += 1; return old.call(this); };
+    }
+  });
+  const notes = () => P.evaluate(() => window.notes);
+  const stage = P.locator('.stage');
+  const isLive = () => stage.evaluate((n) => n.classList.contains('live'));
+  const running = () => stage.evaluate((n) => n.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length);
+  await P.goto(base + '/');
+  await P.locator('.home .btn-main').click();
+  await btn('Write a story for me', 'मेरे लिए कहानी लिखो').click();
+  await btn('Write the story', 'कहानी लिखें').click();
+  await P.locator('.lesson-cover').waitFor();
+  if (await stage.getAttribute('aria-label') !== t('Tap the picture for magic', 'तस्वीर छूकर जादू देखो')) errors.push('the picture button has no name');
+  const chosen = await stage.evaluate((n) => ({ ...n.dataset }));
+  if (chosen.move !== 'butterfly' || chosen.camera !== 'float') errors.push(`the cover ignored the director: ${JSON.stringify(chosen)}`);
+  await next();
+  if (!await isLive() || await running() < 5) errors.push('the page did not come alive');
+  await P.waitForTimeout(1500);
+  await snap(P, '85-alive', lang);
+  // It rests by itself within five seconds, and a tap wakes it with its sound.
+  await P.waitForTimeout(3700);
+  if (await isLive() || await running()) errors.push('the page still moves after five seconds');
+  const n = await notes();
+  await stage.click();
+  if (!await isLive()) errors.push('a tap did not wake the picture');
+  if (await notes() === n) errors.push('a tap on the picture made no sound');
+  if (!await P.locator('.sparkle').count()) errors.push('no sparkles from the picture');
+  await P.waitForTimeout(700);
+  await snap(P, '86-magic', lang);
+  // The second page asked for nonsense: it gets what suits the picture.
+  await next();
+  const second = await stage.evaluate((x) => ({ ...x.dataset }));
+  if (second.move !== 'parrot' || second.sound !== 'drum' || second.air !== 'leaves' || second.camera !== 'closer') errors.push(`a wrong choice got through: ${JSON.stringify(second)}`);
+  // While a voice reads, it moves but makes no sound of its own.
+  await P.evaluate(() => { HTMLMediaElement.prototype.play = function () { return Promise.resolve(); }; });
+  await P.locator('.btn-read').click();
+  await btn('Stop listening', 'सुनना रोकें').waitFor();
+  const m = await notes();
+  await stage.click();
+  if (await notes() !== m) errors.push('a picture sound over a voice');
+  if (!await isLive()) errors.push('the picture rests while a voice reads');
+  await btn('Stop listening', 'सुनना रोकें').click();
+  // Less movement: a still picture, without visitors.
+  await P.emulateMedia({ reducedMotion: 'reduce' });
+  await next();
+  await stage.click();
+  if (await running()) errors.push('movement with reduced motion');
+  if (await P.locator('.stage .mv, .stage .air').first().isVisible().catch(() => false)) errors.push('visitors with reduced motion');
+  if (outside.length) errors.push(`asked another site: ${outside[0]}`);
+  await ctx.close();
+  return errors;
+}
+
 // Things that go wrong: a refused microphone, a link past its 7 days, too many
 // tries, and a server without a database.
 async function trouble(browser, lang, { base, clock }) {
@@ -1362,6 +1424,8 @@ async function small(browser, lang, { base }) {
       });
     }
     const look = async (name) => {
+      // Measure the page once it has swung in, not on its way.
+      await P.waitForFunction(() => !document.querySelector('.lesson-body').getAnimations().length);
       for (const [width, height] of [[360, 640], [360, 740], [390, 844]]) {
         await P.setViewportSize({ width, height });
         await P.waitForTimeout(120);
@@ -1422,6 +1486,7 @@ async function small(browser, lang, { base }) {
       sample: [sampleStory, () => ({ apiKey: '' })],
       whole: [whole, () => ({ shares: createMemoryShares() })],
       delight: [delight, () => ({ shares: createMemoryShares() })],
+      alive: [alive, () => ({ shares: createMemoryShares() })],
       trouble: [trouble, () => { const clock = { ms: 0 }; return { shares: createMemoryShares(), clock, now: () => Date.now() + clock.ms }; }],
       copying: [copying, () => ({ shares: createMemoryShares() })],
       waiting: [waiting, () => ({ shares: createMemoryShares() })],

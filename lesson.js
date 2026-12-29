@@ -4,6 +4,14 @@
 
 const PICTURES = ['home', 'tree', 'river', 'sun', 'moon', 'cow', 'bird', 'kite', 'food', 'diya', 'mango', 'rain',
   'elephant', 'parrot', 'girl', 'boy', 'grandmother', 'cloud', 'village', 'train', 'mango_garden', 'fair', 'moonlit_roof'];
+// How a page may come alive. The model only picks names from these lists; the
+// app draws and plays each one itself (public/js/stage.js has the same lists).
+const PLAY = {
+  move: ['none', 'bird', 'parrot', 'butterfly', 'kite', 'balloon', 'lantern', 'fish'],
+  air: ['none', 'stars', 'fireflies', 'rain', 'snow', 'leaves', 'petals', 'sparkles', 'sunrays'],
+  sound: ['none', 'birds', 'water', 'rain', 'wind', 'bells', 'train', 'drum', 'night'],
+  camera: ['still', 'closer', 'left', 'right', 'float'],
+};
 const LANGUAGES = ['hi-IN', 'en-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'od-IN', 'pa-IN', 'ta-IN', 'te-IN', 'mai-IN'];
 // Sarvam has no Maithili voice, and does not list Maithili for its chat models.
 // So a Maithili story is written and checked in Hindi, then translated, and
@@ -31,6 +39,17 @@ function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
+// Only known names pass. A wrong or missing one is left out, never an error:
+// the app then uses the effect that goes with the picture.
+function cleanPlay(input) {
+  if (!isPlainObject(input)) return null;
+  const play = {};
+  for (const [kind, names] of Object.entries(PLAY)) {
+    if (Object.hasOwn(input, kind) && typeof input[kind] === 'string' && names.includes(input[kind])) play[kind] = input[kind];
+  }
+  return Object.keys(play).length ? play : null;
+}
+
 function cleanLesson(input) {
   if (!isPlainObject(input)) return null;
   const title = cleanText(input.title, LIMITS.title);
@@ -43,7 +62,8 @@ function cleanLesson(input) {
     const text = cleanText(p.text, LIMITS.pageText);
     if (!text) return null;
     const picture = typeof p.picture === 'string' && PICTURES.includes(p.picture) ? p.picture : 'home';
-    pages.push({ text, picture });
+    const play = cleanPlay(p.play);
+    pages.push({ text, picture, ...(play ? { play } : {}) });
   }
 
   const words = [];
@@ -101,7 +121,7 @@ function cleanTranslation(input, lesson) {
   // The idea is for the grandparent, so it is not translated.
   delete t.idea;
   if (Boolean(t.ask) !== Boolean(lesson.ask)) return undefined;
-  t.pages.forEach((p, i) => { p.picture = lesson.pages[i].picture; });
+  t.pages.forEach((p, i) => { p.picture = lesson.pages[i].picture; delete p.play; });
   return t;
 }
 
@@ -125,4 +145,4 @@ function cleanNickname(value) {
   return name;
 }
 
-module.exports = { PICTURES, LANGUAGES, VOICE_LANGUAGES, cleanVoice, ELDERS, LIMITS, cleanText, cleanLesson, cleanTranslation, cleanNickname, isPlainObject };
+module.exports = { PICTURES, PLAY, LANGUAGES, VOICE_LANGUAGES, cleanVoice, ELDERS, LIMITS, cleanText, cleanLesson, cleanTranslation, cleanNickname, isPlainObject };

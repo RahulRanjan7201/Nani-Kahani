@@ -154,6 +154,22 @@ This is off until the grandparent turns it on, with **Add my voice**.
 - **Easy to undo.** **Family** has "Delete my voice sample". Stories already sent are
   deleted after 7 days, or at once with **Stop sharing**.
 
+### The Story Director: pages that come alive
+Sarvam has no image model, so none is used. In the same reply that writes the lesson,
+`sarvam-105b-conversations` also chooses how each page moves: a visitor (a bird, a
+lantern…), something in the air (leaves, stars…), a sound and a slow camera.
+
+- **It only picks names from our lists.** It cannot send a picture, a link, a file or
+  code. The server drops anything that is not on the list (`cleanPlay`).
+- **The app has the last word.** A choice that does not suit the picture is swapped, so
+  no parrot flies through a kitchen. Without a choice, each picture has its own effect.
+- **Calm.** A page moves for under 5 seconds, after a tap, or while a voice reads, then
+  rests. Its sounds come only from a tap and never play over a voice. Phones set to
+  less movement show a still picture.
+- **Nothing extra is sent or stored about the child**, and there is no extra Sarvam call.
+
+It makes one set of choices per story; it is not a free-running agent.
+
 ## Privacy
 
 - Stories and recordings live in the grandparent's browser (IndexedDB). To make the
@@ -230,6 +246,8 @@ story is.
   from a list, so a picture can be only a rough match. They are not made by an image model.
 - The consent sentence shows that the person in the recording agreed. It cannot show who
   they are: there is no login, and another voice clone could read it.
+- The Story Director is tested with a pretend Sarvam server only. How well the real
+  model's choices fit a story has not been checked yet.
 - Voice cloning is a beta at Sarvam. One real four-page Hindi story was made and shared
   on the live site, with a computer voice as the sample. No real person's voice has been
   tried yet, so how close a copy sounds to a grandparent is not known.
@@ -301,6 +319,7 @@ under `unchecked` in `index.json` still need a native speaker's check.
   `js/maker.js` the child's story maker, `js/voice.js` the page reader,
   `js/voice-copy.js` the voice sample and its consent, `js/play.js` the sparkles and
   soft sounds,
+  `js/stage.js` the moving pictures,
   `js/call.js` the call button, `js/word-art.js` the picture on a word card)
 - `chat.js`: one chat call, to check that the Sarvam key works
 

@@ -516,10 +516,11 @@ dialog.sheet[open] { animation: sheet-up 240ms ease-out; }
 
 /* Small delights for a child. All of it stops with reduced motion, below. */
 .lesson { overflow-x: clip; }
-@keyframes turn-next { from { transform: translateX(28px) rotate(1deg); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes turn-back { from { transform: translateX(-28px) rotate(-1deg); opacity: 0; } to { transform: none; opacity: 1; } }
-.turn-next .lesson-body { animation: turn-next 280ms ease-out; }
-.turn-back .lesson-body { animation: turn-back 280ms ease-out; }
+/* A page swings in like the page of a cloth book. */
+@keyframes turn-next { from { transform: perspective(900px) translateX(60px) rotateY(48deg); opacity: 0; } 70% { transform: perspective(900px) rotateY(-5deg); opacity: 1; } to { transform: perspective(900px) rotateY(0); } }
+@keyframes turn-back { from { transform: perspective(900px) translateX(-60px) rotateY(-48deg); opacity: 0; } 70% { transform: perspective(900px) rotateY(5deg); opacity: 1; } to { transform: perspective(900px) rotateY(0); } }
+.turn-next .lesson-body { animation: turn-next 460ms ease-out; }
+.turn-back .lesson-body { animation: turn-back 460ms ease-out; }
 @keyframes twinkle { 50% { transform: scale(1.18) rotate(8deg); filter: brightness(1.15); } }
 .star-row.big .star.got .icon { animation: twinkle 1.4s ease-in-out 1.2s 4; }
 .star-row.big .star.got:nth-child(2) .icon { animation-delay: 1.5s; }
@@ -536,7 +537,105 @@ dialog.sheet[open] { animation: sheet-up 240ms ease-out; }
 .sparkle-1 .icon { fill: var(--pink); }
 .sparkle-2 .icon { fill: var(--leaf-l); }
 
+.confetti { position: absolute; top: 0; width: 11px; height: 15px; border-radius: 3px 8px; background: var(--marigold); }
+.confetti-1 { background: var(--pink); }
+.confetti-2 { background: var(--leaf); }
+.confetti-3 { background: #6fb7e6; }
+@keyframes hooray { 30% { transform: scale(1.05) rotate(-1deg); } 60% { transform: scale(1.03) rotate(1deg); } }
+.answer.hooray { animation: hooray 460ms ease-in-out; }
+@keyframes hey { 25% { transform: scale(.95); } 60% { transform: scale(1.04) rotate(1deg); } }
+.stage.hey, .word-patch.hey .word-pic { animation: hey 420ms ease-out; }
+
+/* ---------- a page that comes alive (stage.js) ----------
+   Everything below is still until the picture is .live. */
+.stage { display: block; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+.a-blink { opacity: 0; }
+.stage [class^="a-"], .stage .mv, .stage .mv g, .stage .air, .stage .cam, .stage .tap-star { transform-box: fill-box; transform-origin: center; animation: 4s ease-in-out infinite paused; }
+.stage.live [class^="a-"], .stage.live .mv, .stage.live .mv g, .stage.live .air, .stage.live .cam, .stage.live .tap-star { animation-play-state: running; }
+@keyframes drift { 50% { transform: translateX(16px); } }
+@keyframes sway { 25% { transform: rotate(-2.5deg); } 75% { transform: rotate(2.5deg); } }
+@keyframes kite { 25% { transform: rotate(-5deg) translateY(-3px); } 75% { transform: rotate(5deg) translateY(2px); } }
+@keyframes pulse { 50% { transform: scale(1.12); } }
+@keyframes flicker { 20% { transform: scale(.94, 1.1) rotate(-3deg); } 50% { transform: scale(1.06, .92) rotate(3deg); } 80% { transform: scale(.97, 1.06) rotate(-1deg); } }
+@keyframes blink { 0%, 44%, 50%, 100% { opacity: 0; } 45%, 49% { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes unspin { to { transform: rotate(-360deg); } }
+@keyframes rock { 25% { transform: rotate(-5deg) translateX(-3px); } 75% { transform: rotate(5deg) translateX(4px); } }
+@keyframes nod { 25% { transform: rotate(-4deg); } 60% { transform: rotate(4deg) translateY(2px); } }
+@keyframes hop { 0%, 40%, 100% { transform: none; } 12% { transform: translateY(-9px) rotate(-3deg); } 24% { transform: none; } 32% { transform: translateY(-5px) rotate(2deg); } }
+@keyframes beat { 15%, 45% { transform: scale(1.18); } 30%, 60% { transform: none; } }
+@keyframes shower { from { transform: translate(5px, -14px); opacity: 0; } 30%, 70% { opacity: 1; } to { transform: translate(-6px, 18px); opacity: 0; } }
+@keyframes glimmer { 50% { opacity: .35; } }
+.stage .a-drift { animation-name: drift; animation-duration: 9s; }
+.stage .a-sway { animation-name: sway; transform-origin: 50% 100%; }
+.stage .a-kite { animation-name: kite; animation-duration: 3s; }
+.stage .a-pulse { animation-name: pulse; animation-duration: 3s; }
+.stage .a-flicker { animation-name: flicker; animation-duration: 1.4s; transform-origin: 50% 100%; }
+.stage .a-blink { animation-name: blink; animation-duration: 3.2s; }
+.stage .a-spin { animation: spin 16s linear infinite paused; transform-box: view-box; }
+.stage .a-at-sun { transform-origin: 120px 104px; }
+.stage .a-at-wheel { transform-origin: 120px 98px; }
+.stage .a-unspin { animation: unspin 16s linear infinite paused; transform-box: view-box; transform-origin: 0 0; }
+.stage .a-rock { animation-name: rock; animation-duration: 3s; transform-origin: 50% 100%; }
+.stage .a-nod { animation-name: nod; animation-duration: 3s; transform-origin: 40% 100%; }
+.stage .a-hop { animation-name: hop; animation-duration: 2.6s; transform-origin: 50% 100%; }
+.stage .a-beat { animation-name: beat; animation-duration: 1.6s; }
+.stage .a-rain { animation: shower 900ms linear infinite paused; }
+.stage .a-twinkle { animation-name: glimmer; animation-duration: 2.4s; }
+
+/* The slow camera. */
+@keyframes closer { 50% { transform: scale(1.13); } }
+@keyframes pan-left { 0%, 100% { transform: scale(1.1) translateX(-9px); } 50% { transform: scale(1.1) translateX(9px); } }
+@keyframes pan-right { 0%, 100% { transform: scale(1.1) translateX(9px); } 50% { transform: scale(1.1) translateX(-9px); } }
+@keyframes float { 0%, 100% { transform: scale(1.08) translateY(6px); } 50% { transform: scale(1.08) translateY(-6px); } }
+.stage .cam { transform-box: view-box; transform-origin: 120px 120px; animation-duration: 9s; }
+.cam-closer .cam { animation-name: closer; }
+.cam-left .cam { animation-name: pan-left; }
+.cam-right .cam { animation-name: pan-right; }
+.cam-float .cam { animation-name: float; }
+
+/* Visitors: they wait outside the picture until it moves. */
+@keyframes fly { from { transform: translate(-40px, 96px); } 50% { transform: translate(120px, 40px); } to { transform: translate(290px, 78px); } }
+@keyframes flutter { from { transform: translate(-30px, 120px); } 25% { transform: translate(44px, 44px) rotate(14deg); } 50% { transform: translate(120px, 30px) rotate(-10deg); } 75% { transform: translate(196px, 52px) rotate(12deg); } to { transform: translate(276px, 96px); } }
+@keyframes soar { from { transform: translate(-30px, 130px) rotate(12deg); } 50% { transform: translate(110px, 44px) rotate(-8deg); } to { transform: translate(280px, 20px) rotate(10deg); } }
+@keyframes rise { from { transform: translate(190px, 285px); } 50% { transform: translate(206px, 120px); } to { transform: translate(186px, -70px); } }
+@keyframes leap { 0%, 10% { transform: translate(84px, 226px) rotate(-50deg); opacity: 0; } 14% { opacity: 1; } 32% { transform: translate(118px, 146px); } 50% { opacity: 1; } 54%, 100% { transform: translate(152px, 222px) rotate(55deg); opacity: 0; } }
+@keyframes ring { 0%, 50% { transform: scale(.3); opacity: 0; } 56% { opacity: 1; } 90%, 100% { transform: scale(2); opacity: 0; } }
+@keyframes bob { 50% { transform: translateY(-9px); } }
+@keyframes flap { 50% { transform: scaleY(-.6); } }
+@keyframes wings { 50% { transform: scaleX(.3); } }
+.stage .mv { transform-box: view-box; transform-origin: 0 0; animation-duration: 6s; animation-timing-function: linear; }
+.stage .mv-fly { transform: translate(-40px, 96px); animation-name: fly; }
+.stage .mv-flutter { transform: translate(-30px, 120px); animation-name: flutter; animation-duration: 7s; }
+.stage .mv-soar { transform: translate(-30px, 130px); animation-name: soar; animation-duration: 7s; }
+.stage .mv-rise { transform: translate(190px, 285px); animation-name: rise; animation-duration: 8s; }
+.stage .mv-1 { animation-delay: -5s; translate: -140px 0; }
+.stage .mv-2 { animation-delay: -2.5s; translate: -66px 0; }
+.stage .mv-leap { opacity: 0; animation-name: leap; animation-duration: 3s; transform-origin: 0 0; }
+.stage .mv-ring { opacity: 0; transform-box: fill-box; transform-origin: center; animation-name: ring; animation-duration: 3s; }
+.stage .mv .mv-bob { animation-name: bob; animation-duration: 1.4s; }
+.stage .mv .mv-flap { animation-name: flap; animation-duration: 420ms; transform-origin: 50% 100%; }
+.stage .mv .mv-wing { animation-name: wings; animation-duration: 340ms; }
+
+/* Small things in the air. */
+@keyframes shine { 0%, 100% { transform: scale(.35); opacity: .15; } 50% { transform: scale(1.15) rotate(40deg); opacity: 1; } }
+@keyframes wander { 25% { transform: translate(14px, -12px); opacity: .3; } 50% { transform: translate(-6px, -22px); opacity: 1; } 75% { transform: translate(-16px, -6px); opacity: .4; } }
+@keyframes fall { from { transform: translate(0, -24px) rotate(0); } 50% { transform: translate(22px, 120px) rotate(150deg); } to { transform: translate(-6px, 264px) rotate(320deg); } }
+@keyframes pour { from { transform: translate(14px, -24px); } to { transform: translate(-20px, 264px); } }
+@keyframes rays { 0%, 100% { opacity: .1; } 50% { opacity: .34; } }
+.stage .air-twinkle { animation-name: shine; animation-duration: 2.2s; }
+.stage .air-wander { animation-name: wander; animation-duration: 5s; }
+.stage .air-fall { transform-box: view-box; transform-origin: 0 0; animation-name: fall; animation-duration: 5.5s; animation-timing-function: linear; }
+.stage .air-quick { animation-name: pour; animation-duration: 1.1s; }
+.stage .air-rays { opacity: .1; animation-name: rays; }
+.stage .air-1 { animation-delay: -1.3s; }
+.stage .air-2 { animation-delay: -2.9s; }
+.stage .air-3 { animation-delay: -4.1s; }
+.stage .air-4 { animation-delay: -.6s; }
+.stage .tap-star { animation-name: pulse; animation-duration: 1.6s; }
+
 @media (prefers-reduced-motion: reduce) {
+  .stage .mv, .stage .air { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 

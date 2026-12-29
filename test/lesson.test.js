@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cleanLesson, cleanTranslation, cleanNickname } = require('../lesson');
+const { cleanLesson, cleanTranslation, cleanNickname, PLAY } = require('../lesson');
 const { cleanAudio } = require('../audio');
 const { parseJson, splitNumbered } = require('../sarvam');
 const { SAMPLE_LESSON, webm, piece } = require('./helpers');
@@ -88,4 +88,44 @@ test('a word card shows the page with the word, a matching drawing, or nothing',
   assert.equal(card('নদী', 'the river'), 'river');
   assert.equal(card('शाम', 'evening'), null);
   assert.ok(SCENE_NAMES.includes(card('হাতি', 'elephant')));
+});
+
+test('the director can only pick effects from our own lists', () => {
+  const out = cleanLesson(SAMPLE_LESSON);
+  assert.deepEqual(out.pages[0].play, { move: 'butterfly', air: 'petals', sound: 'bells', camera: 'float' });
+  assert.deepEqual(out.pages[1].play, { move: 'parrot', sound: 'drum' });
+  assert.equal('play' in out.pages[2], false);
+  assert.deepEqual(cleanLesson(out), out);
+  for (const play of ['bird', ['bird'], 7, null, { move: 'constructor', air: '__proto__', sound: 'https://x.example/a.mp3', camera: ['left'] }, { move: { $ne: '' } }, JSON.parse('{"__proto__":{"move":"bird"}}')]) {
+    const l = copy(SAMPLE_LESSON);
+    l.pages[0].play = play;
+    assert.equal('play' in cleanLesson(l).pages[0], false, JSON.stringify(play));
+  }
+  const tr = cleanTranslation(copy(SAMPLE_LESSON), out);
+  assert.ok(tr.pages.every((p) => !('play' in p)));
+});
+
+test('the phone knows every effect, and every picture gets one that suits it', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+  // No browser here, so the two helpers that need one are replaced.
+  const code = read('js/stage.js').replace(/^import .*$/gm, '').replace('const MOVES =', 'export const MOVES =').replace('const AIR =', 'export const AIR =').replace('const HOUSE =', 'export const HOUSE =').replace('const SUITS =', 'export const SUITS =');
+  const s = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+  const { SCENE_NAMES } = await import(`data:text/javascript,${encodeURIComponent(read('js/scenes.js'))}`);
+  assert.deepEqual(s.PLAY, PLAY);
+  assert.deepEqual(['none', ...Object.keys(s.MOVES)].sort(), [...PLAY.move].sort());
+  assert.deepEqual(['none', ...Object.keys(s.AIR)].sort(), [...PLAY.air].sort());
+  for (const name of SCENE_NAMES) assert.ok(s.HOUSE[name], name);
+  for (const name of [...SCENE_NAMES, 'sample_title', 'nonsense']) {
+    const { move, air } = s.SUITS[(s.HOUSE[name] || s.HOUSE.home)[0]];
+    for (const m of [...PLAY.move, 'x']) for (const a of [...PLAY.air, 'constructor']) {
+      const d = s.direct(name, { move: m, air: a, sound: 'bells', camera: 'left' });
+      assert.ok(move.includes(d.move) && air.includes(d.air), `${name} ${m} ${a}`);
+    }
+  }
+  assert.equal(s.direct('moonlit_roof', { move: 'parrot' }).move, 'lantern');
+  assert.equal(s.direct('parrot', { move: 'parrot' }).move, 'butterfly');
+  const css = read('css/app.css');
+  for (const c of PLAY.camera) if (c !== 'still') assert.ok(css.includes(`.cam-${c} .cam`), c);
 });

@@ -11,8 +11,8 @@ const { cleanLesson } = require('../lesson');
 const SAMPLE_LESSON = {
   title: 'नानी का आम का पेड़',
   pages: [
-    { text: 'नानी के गाँव में एक बड़ा आम का पेड़ था।', picture: 'mango' },
-    { text: 'गर्मी में सब बच्चे उसके नीचे खेलते थे।', picture: 'tree' },
+    { text: 'नानी के गाँव में एक बड़ा आम का पेड़ था।', picture: 'mango', play: { move: 'butterfly', air: 'petals', sound: 'bells', camera: 'float' } },
+    { text: 'गर्मी में सब बच्चे उसके नीचे खेलते थे।', picture: 'tree', play: { move: 'parrot', air: '<script>', sound: 'drum', camera: 7, src: 'https://evil.example/x.js' } },
     { text: 'शाम को नानी सबको मीठे आम देती थी।', picture: 'food' },
   ],
   words: [

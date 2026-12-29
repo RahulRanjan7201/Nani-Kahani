@@ -7,7 +7,8 @@ import { canRecord, startRecording, playPieces } from './recorder.js';
 import { createReader } from './voice.js';
 import { createMaker } from './maker.js';
 import { createVoiceCopy, canAgree } from './voice-copy.js';
-import { chime, sparkle } from './play.js';
+import { chime, sparkle, placeSound, hush, confetti } from './play.js';
+import { createStage } from './stage.js';
 import { wordPicture } from './word-art.js';
 import { callButton, demoCallButton } from './call.js';
 import { canInstall, installButton, installCard } from './install.js';
@@ -180,6 +181,7 @@ function playAudio(pieces, kind) {
   const p = playPieces(pieces, { onEnd: () => { if (player === p) { player = null; notifyAudio(); } } });
   p.kind = kind;
   player = p;
+  hush();
   notifyAudio();
   return p;
 }
@@ -696,8 +698,8 @@ function openLesson(story, mode, opts = {}) {
     count: L.pages.length,
     load: async (i) => api.base64ToBlob((await api.speak(aloud.page(i), heardLang, undefined, story.passes?.pages[i])).audio, 'audio/wav'),
     turn: (i) => { ls.at = i + 1; render(); main.querySelector('.btn-play')?.focus({ preventScroll: true }); },
-    claim: () => { if (player !== handle) { stopAudio(); player = handle; } },
-    changed: () => paintPlay(),
+    claim: () => { if (player !== handle) { stopAudio(); player = handle; } hush(); },
+    changed: () => { paintPlay(); notifyAudio(); },
     failed: (err) => announce(errorLine(err.code)),
   });
 
@@ -716,7 +718,23 @@ function openLesson(story, mode, opts = {}) {
     return b;
   }
 
+  // The picture of a page moves by itself for a moment, after a tap, and while
+  // a voice reads. Its sound comes only from a tap, and never over a voice.
+  const speaking = () => Boolean(player && (player !== handle || reader.state.status === 'playing'));
+  let paintStage = () => {};
+  const onVoice = () => { if (paintStage() === false) audioSubs.delete(onVoice); };
+  function stage(name, play) {
+    const s = createStage(name, play, {
+      label: t('play.tap'), speaking,
+      onTap: ({ sound }) => { if (!player) placeSound(sound); sparkle(s.node, 12); },
+    });
+    paintStage = () => { if (s.node.isConnected) s.paint(); else return false; };
+    audioSubs.add(onVoice);
+    return s.node;
+  }
+
   function render() {
+    hush();
     const step = steps[ls.at];
     const root = screen(mode === 'grand' ? 'lesson' : 'child-lesson', { nav: false, rerender: render, keepAudio: true });
     const wrap = el('section', { class: `lesson lesson-${step.type}` });
@@ -782,6 +800,7 @@ function openLesson(story, mode, opts = {}) {
     if (player) return; // a voice is speaking: no sounds over it
     if (steps[n].type !== 'finish' || !right()) return chime('page');
     chime('finish');
+    confetti();
     setTimeout(() => sparkle(main.querySelector('.star-row.big'), 14), 500);
   }
 
@@ -808,7 +827,7 @@ function openLesson(story, mode, opts = {}) {
   }
 
   function cover(body) {
-    put(body, el('div', { class: 'big-pic' }, picture(coverOf(L))),
+    put(body, stage(coverOf(L), L.pages.find((p) => p.picture === coverOf(L))?.play),
       el('h1', { class: 'lesson-title', lang: tag(story.storyLang), text: L.title }),
       T && T.title !== L.title ? el('p', { class: 'trans-text', lang: tag(story.childLang), text: T.title }) : null,
       story.written && mode !== 'made' ? (story.copy ? copyLabel(story.elder) : writtenLabel(story.ready)) : null);
@@ -836,7 +855,7 @@ function openLesson(story, mode, opts = {}) {
   }
 
   function page(body, i) {
-    put(body, el('div', { class: 'big-pic' }, picture(L.pages[i].picture)),
+    put(body, stage(L.pages[i].picture, L.pages[i].play),
       el('h1', { class: 'sr-only', text: t('lesson.page', { n: i + 1, total: L.pages.length }) }),
       ...textBlock(L.pages[i].text, T && T.pages[i].text),
       mode === 'made' ? playButton(i) : story.written || L.pages[i].audio ? readAloudButton(aloud.page(i), `page-${i}`, story.passes?.pages[i], L.pages[i].audio, story.copy?.pages[i].blob) : null,
@@ -898,7 +917,7 @@ function openLesson(story, mode, opts = {}) {
     // A tap anywhere on the card says the word too. "Hear it" is the button
     // for keyboards and screen readers.
     put(body, el('p', { class: 'eyebrow', text: t('lesson.newWord') }),
-      el('div', { class: 'word-patch', onclick: () => { if (!hear.disabled) hear.click(); } }, pic ? el('div', { class: 'word-pic' }, picture(pic)) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
+      el('div', { class: 'word-patch', onclick: (e) => { const card = e.currentTarget; card.classList.remove('hey'); void card.offsetWidth; card.classList.add('hey'); if (!hear.disabled) hear.click(); } }, pic ? el('div', { class: 'word-pic' }, picture(pic)) : null, el('h1', { class: 'word', lang: tag(story.storyLang), text: w.word }),
         w.meaning ? el('p', { class: 'word-meaning', lang: tag(story.childLang), text: w.meaning }) : null),
       hear, voiceNote());
   }
@@ -937,6 +956,7 @@ function openLesson(story, mode, opts = {}) {
         stars.setAttribute('aria-hidden', 'true');
         if (!player) chime('star');
         sparkle(star);
+        buttons[k].classList.add('hooray');
       } else {
         a.tries += 1;
         buttons[k].disabled = true;

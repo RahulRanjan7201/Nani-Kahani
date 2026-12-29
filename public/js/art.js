@@ -15,8 +15,9 @@ function parseSvg(markup) {
 
 // A painted picture with a stitched edge. Pictures are decoration: the
 // story text next to them is what screen readers read.
-export function picture(name) {
-  return parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" class="art" aria-hidden="true" focusable="false">${scene(name)}</svg>`);
+// `extra` is more fixed drawing on top of it (stage.js).
+export function picture(name, extra) {
+  return parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" class="art" aria-hidden="true" focusable="false">${scene(name, extra)}</svg>`);
 }
 
 export const PICTURE_NAMES = SCENE_NAMES;
