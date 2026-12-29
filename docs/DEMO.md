@@ -9,7 +9,7 @@ Sarvam credits, as long as nobody taps **Say it** in the quiz.
   the first visit can be slow.
 - Use a phone, or a browser window about as narrow as one. Turn the sound on.
 - Set the language to English with the globe at the top. If tips appear, tap **Skip**.
-- Keep the [2-minute video](nani-kahani-demo.mp4) open in another tab, in case the
+- Keep the [demo video](nani-kahani-demo.mp4) open in another tab, in case the
   internet fails.
 
 ## The script

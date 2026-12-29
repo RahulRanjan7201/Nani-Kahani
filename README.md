@@ -3,7 +3,7 @@
 **A grandparent tells a story in their own language. The child hears it, learns from it, and calls them back.**
 
 - **Live:** https://nani-kahani.onrender.com
-- **Demo video (2 minutes, with sound):** [docs/nani-kahani-demo.mp4](docs/nani-kahani-demo.mp4)
+- **Demo video (about 2 and a half minutes, with sound):** [docs/nani-kahani-demo.mp4](docs/nani-kahani-demo.mp4): the problem, the answer, and the app working
 - **New today (1.5 minutes, with sound):** [docs/nani-kahani-new-29-dec.mp4](docs/nani-kahani-new-29-dec.mp4)
 - **90-second demo script:** [docs/DEMO.md](docs/DEMO.md)
 - **Version:** 1.1.0-beta.1. It is a beta: it has not been tried by real families yet.
@@ -15,11 +15,52 @@
 
 The screenshots show the built-in sample story.
 
-[![Watch the 2-minute demo video](docs/screenshots/video.png)](docs/nani-kahani-demo.mp4)
+[![Watch the demo video](docs/screenshots/video.png)](docs/nani-kahani-demo.mp4)
 
-The video was recorded on the live site on 29 December 2026. Its app-written story replays a real test from
-28 December 2026 with the waits shortened. The grandparent's voice in it is a Sarvam
-computer voice: no real person's voice was copied.
+The video was recorded on the live site on 29 December 2026, without new Sarvam calls. The story that appears after
+the recording and the link that is sent are examples. The story in a copied voice replays a real test from 28 December 2026.
+That voice is a Sarvam computer voice: no real person's voice was copied.
+
+**On this page:** [What it does](#what-it-does) · [Run it](#run-it) · [Sarvam products used](#sarvam-products-used) · [How to use the app](#how-to-use-the-app) · [Safety](#safety) · [Privacy](#privacy) · [Tests](#tests) · [Honest limits](#honest-limits)
+
+## What it does
+
+1. **The grandparent talks** for up to 2 minutes, in their own language. They can also photograph an old letter, or let the app write a story.
+2. **The app makes a lesson:** picture pages in two languages, up to five new words and three questions.
+3. **The grandparent sends one private link,** on WhatsApp or any other app. It works for 7 days.
+4. **The child, aged 4 to 8, taps once.** The story plays by itself, and the child wins stars.
+5. **The child calls them,** with one question to ask and a big **Call Nani** button.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 20.12 or newer.
+
+```sh
+git clone https://github.com/RahulRanjan7201/Nani-Kahani.git
+cd Nani-Kahani
+npm ci
+cp .env.example .env    # in Windows PowerShell: Copy-Item .env.example .env
+npm start               # http://localhost:3000
+```
+
+The sample story and the story videos work without a key. To make stories, put `SARVAM_API_KEY` in `.env`. To send
+them, add `MONGODB_URI` too. More in [For developers](#for-developers).
+
+## Sarvam products used
+
+| | Product | What it does here |
+| --- | --- | --- |
+| 1 | Speech to text | Hears the grandparent's story, and a child's spoken answer |
+| 2 | Chat (Sarvam 105B) | Turns it into a lesson, writes stories, and checks they are safe for a child |
+| 3 | Translate | Puts the story in the language the child reads |
+| 4 | Text to speech (Bulbul) | Reads words and stories aloud |
+| 5 | Instant Voice Cloning | Reads an app-written story in a copy of the grandparent's voice, if they agree |
+| 6 | Document AI | Reads a photo of a grandparent's letter |
+| 7 | Transliteration | Shows the story in English letters |
+| 8 | Language identification | Finds the language of a typed idea |
+| 9 | Pronunciation dictionary | Tells the English voice how to say Nani or diya |
+
+Every call is in [sarvam.js](sarvam.js). Models and costs: [How each Sarvam model is used](#how-each-sarvam-model-is-used).
 
 ## New today: 29 December 2026
 
