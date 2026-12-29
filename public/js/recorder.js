@@ -8,6 +8,8 @@ export function canRecord() {
   return Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 }
 
+const LOOK_MS = 200; // how often the mic level is read
+
 export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1024, onLevel, onTick, onAutoStop } = {}) {
   // The meter is made before the wait for permission: an iPhone lets it run
   // only if it began with the tap itself.
@@ -34,7 +36,8 @@ export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1
   if (ctx) {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     analyser = ctx.createAnalyser();
-    analyser.fftSize = 1024;
+    // As much sound as fits between two looks, so a short word is not missed.
+    analyser.fftSize = Math.min(32768, 2 ** Math.floor(Math.log2(ctx.sampleRate * LOOK_MS / 1000)));
     ctx.createMediaStreamSource(stream).connect(analyser);
   }
   const data = analyser ? new Uint8Array(analyser.fftSize) : null;
@@ -42,9 +45,15 @@ export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1
   function level() {
     if (!analyser) return 0;
     analyser.getByteTimeDomainData(data);
-    let sum = 0;
-    for (const v of data) { const x = (v - 128) / 128; sum += x * x; }
-    return Math.min(1, Math.sqrt(sum / data.length) * 4);
+    // The loudest short part of it.
+    let most = 0;
+    for (let from = 0; from < data.length; from += 1024) {
+      const part = data.subarray(from, from + 1024);
+      let sum = 0;
+      for (const v of part) { const x = (v - 128) / 128; sum += x * x; }
+      most = Math.max(most, sum / part.length);
+    }
+    return Math.min(1, Math.sqrt(most) * 4);
   }
 
   function nextPiece() {
@@ -68,7 +77,7 @@ export async function startRecording({ maxMs = 120000, maxBytes = 2.9 * 1024 * 1
     onTick && onTick(ms);
     onLevel && onLevel(level());
     if (ms >= maxMs) { onAutoStop && onAutoStop(); stop(); }
-  }, 200);
+  }, LOOK_MS);
   const cutter = setInterval(() => { if (!stopped && recorder && recorder.state === 'recording') recorder.stop(); }, PIECE_MS);
 
   function cleanup() {
