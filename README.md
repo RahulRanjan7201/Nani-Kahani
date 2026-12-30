@@ -113,6 +113,7 @@ Each one works with the real Sarvam: see [Tried for real](#tried-for-real).
 
 **For families**
 
+- [Help and safety](#help-and-safety): who to call, and a family secret word against copied voices.
 - Menus in Bengali, Marathi, Tamil and Telugu, as well as Hindi and English.
 - Send a story with the phone's own share menu, not only WhatsApp.
 
@@ -496,7 +497,30 @@ with the keyboard alone, and nothing moves when the phone asks for reduced motio
 - **Many families at once:** 1, 5, then 15 at the same time, on a computer with real Sarvam calls. All 74 steps
   worked, and a new story took about 3 to 4 seconds.
 
+### Help and safety
+
+One place for the child and the grandparent: **Help and safety** on Home, and **I need help** at the bottom of the
+child's story shelf.
+
+- **Who to call.** Up to two family numbers that a grown-up saves, and a ready message, "I need help. Please call me
+  now." Then 112 (police, fire, ambulance). A child also sees Child Helpline 1098. A grandparent sees Elderline 14567 and
+  1930 for money fraud.
+- **It never calls or sends by itself.** Each button opens the phone's own dialler or messages, so a wrong tap does no harm.
+- **A family secret word.** This app can copy a voice, and so can a cheat. The family agrees on a word face to face. The
+  app never asks for the word: it keeps only a yes or no.
+- **Who is calling?** A short practice with three pretend calls, different for a child and a grandparent. It teaches: ask
+  for the word, hang up, call back on the saved number. There is no score, and a wrong answer can be tried again.
+- **Private.** The names and numbers stay in this browser. Nothing here goes to the server or to Sarvam.
+
+The numbers were checked on 30 December 2026: [112](https://www.mha.gov.in/en/commoncontent/emergency-response-support-system-erss),
+[14567](https://pib.gov.in/PressReleasePage.aspx?PRID=1759358),
+[1930](https://www.mha.gov.in/MHA1/Par2017/pdfs/par2022-pdfs/RS06042022/3908.pdf) and
+[1098](https://childlineindia.org/a/about/childline-india).
+
 ## Honest limits
+
+- **Help and safety** is not an emergency service. It needs a phone that can make calls, and the app needs the internet
+  to open. The numbers work in India only. No real call was made to test them.
 
 - No filter is perfect. An adult should listen to a story before sending it.
 - Blocked-word lists exist for every story language, but they are short and native
@@ -509,7 +533,7 @@ with the keyboard alone, and nothing moves when the phone asks for reduced motio
 - Menus are in Hindi, English, Bengali, Marathi, Tamil and Telugu. The last four were
   translated by AI on 29 December 2026. In those
   four, the pictures in the child's story maker do not say their names.
-- Wording written by AI still needs a native speaker's check: those four menus, their festival greetings,
+- Wording written by AI still needs a native speaker's check: those four menus with their safety page, their festival greetings,
   and the consent sentences that are not in Hindi or English.
 - A 12-page plot can be a bit loose, and a retold story can change a small detail.
 - The pictures are fixed drawings made for this app. The model picks one for each page

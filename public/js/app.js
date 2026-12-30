@@ -21,6 +21,7 @@ import { canInstall, installButton, installCard } from './install.js';
 import { swipeable, ignoreDoubleTaps } from './swipe.js';
 import { setBack, listenBack } from './back.js';
 import { showShelf } from './shelf.js';
+import { showSafe } from './safe.js';
 import { splash, festivalNow, greeting, REGIONS } from './festival.js';
 import { hasTour, autoTour, startTour, refreshTour, resetTours } from './guide.js';
 
@@ -30,7 +31,7 @@ const state = { settings: store.getSettings(), sharing: false, making: true, mod
 // ---------- page frame ----------
 
 // Screens a child uses: bigger buttons, and Home always in the same corner.
-const KID = ['gift', 'child-lesson', 'maker', 'maker-wait', 'videos', 'shelf'];
+const KID = ['gift', 'child-lesson', 'maker', 'maker-wait', 'videos', 'shelf', 'safe-child'];
 const goHome = () => (state.mode === 'child' ? openShelf() : showHome());
 
 // `back`: what the phone's Back button does here. Null leaves the app.
@@ -343,6 +344,7 @@ async function showHome() {
       button(t('home.sample'), { kind: 'soft', iconName: 'play', cls: 'btn-wide btn-sample', onclick: () => openSample({ fromHome: true }) }),
       shelfButton(),
       videosButton(showHome),
+      button(t('safe.open'), { kind: 'soft', iconName: 'shield', cls: 'btn-wide btn-safety', onclick: () => openSafe(false) }),
       festivalCard(),
       nextCard(stories),
       installCard(),
@@ -1919,6 +1921,7 @@ async function openShelf() {
       moved: (n) => { state.shelfAt = n; },
       failed: (err) => announce(errorLine(err.code)),
       ending: [state.making ? maker.makeButton(from) : null, videosButton(openShelf)],
+      help: button(t('safe.openChild'), { kind: 'soft', iconName: 'shield', cls: 'nav-help', onclick: () => openSafe(true) }),
     });
     focusHeading();
   } catch {
@@ -1955,6 +1958,14 @@ async function openVideos(back) {
   } catch {
     messageScreen({ name: 'videos', iconName: 'wifi', title: 'gift.offline', help: 'err.offlineHelp', actionLabel: 'action.tryAgain', action: () => openVideos(back), back: back || null, ...(back ? { secondLabel: 'lesson.close', second: back } : {}) });
   }
+}
+
+// Who to call, and the family secret word. `kid`: opened from the story shelf.
+function openSafe(kid) {
+  const redraw = () => openSafe(kid);
+  const root = screen(kid ? 'safe-child' : 'safe', { nav: !kid, rerender: redraw, back: kid ? openShelf : showHome });
+  showSafe(root, { kid, elder: (kid && state.sent?.story.elder) || state.settings.elder, redraw });
+  focusHeading();
 }
 
 // ---------- start ----------

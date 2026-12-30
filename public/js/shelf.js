@@ -5,7 +5,7 @@ import { silence } from './voice.js';
 import { el, button, reducedMotion } from './ui.js';
 import { t, tag } from './i18n.js';
 
-export function showShelf(root, cards, { at, moved, failed, ending }) {
+export function showShelf(root, cards, { at, moved, failed, ending, help }) {
   const voice = new Audio(); // says the names
   const list = cards.map((c) => {
     const word = t(c.half ? 'shelf.continue' : 'listen.play');
@@ -33,7 +33,7 @@ export function showShelf(root, cards, { at, moved, failed, ending }) {
   const row = el('ul', { class: 'shelf-row', role: 'list' }, list);
   const back = button(t('lesson.back'), { kind: 'soft', iconName: 'back', cls: 'nav-back', onclick: () => glide(now - 1) });
   const next = button(t('lesson.next'), { kind: 'soft', iconName: 'next', cls: 'nav-next', onclick: () => glide(now + 1) });
-  root.append(el('section', { class: 'shelf lesson' }, el('h1', { text: t('shelf.title') }), row), el('div', { class: 'lesson-nav' }, back, next));
+  root.append(el('section', { class: 'shelf lesson' }, el('h1', { text: t('shelf.title') }), row), el('div', { class: 'lesson-nav reel-nav' }, back, help, next));
 
   // The picture in the middle comes alive for a moment, then rests.
   let sleep;

@@ -341,6 +341,93 @@ async function written(browser, lang, { base, fake }) {
   return errors;
 }
 
+// Help and safety: who to call, and the family secret word. All on the phone.
+async function safePlace(browser, lang, { base, fake }) {
+  const t = (en, hi) => (lang === 'hi' ? hi : en);
+  const { elder, child, A, B, errors } = await phones(browser, lang, '');
+  const posts = [];
+  const watch = (p) => p.on('request', (r) => { if (r.method() !== 'GET') posts.push(`${new URL(r.url()).pathname} ${r.postData() || ''}`); });
+  watch(A); watch(B);
+  const href = (p, name) => p.getByRole('link', { name }).first().getAttribute('href');
+
+  // Grandparent: from home, with the helplines for them.
+  await A.goto(base + '/');
+  await A.locator('.btn-safety').click();
+  await A.getByRole('heading', { name: t('Need help?', 'मदद चाहिए?') }).waitFor();
+  if (await href(A, /112/) !== 'tel:112') errors.push('112 is wrong');
+  for (const n of ['14567', '1930']) if (await href(A, new RegExp(n)) !== `tel:${n}`) errors.push(`${n} is wrong`);
+  if (await A.locator('a[href="tel:1098"]').count()) errors.push('the child helpline is on the grandparent page');
+  await snap(A, '60-safe', lang);
+
+  // A family number: checked, kept on the phone, and never sent.
+  await A.locator('.btn-people').click();
+  await A.locator('#safe-name-0').fill('Papa');
+  await A.locator('#safe-number-0').fill('12');
+  await A.locator('dialog[open] .btn-main').click();
+  if (!await A.locator('#safe-err').innerText()) errors.push('a short number was taken');
+  await snap(A, '61-safe-number', lang);
+  await A.locator('#safe-number-0').fill('+91 ९८७६५ 43210');
+  await A.locator('dialog[open] .btn-main').click();
+  if (await href(A, /Papa/) !== 'tel:+919876543210') errors.push('family number is wrong');
+  const sms = await A.locator('a[href^="sms:"]').getAttribute('href');
+  if (!sms.startsWith('sms:+919876543210?&body=') || !decodeURIComponent(sms).includes(t('I need help', 'मुझे मदद चाहिए'))) errors.push('help message is wrong');
+  await A.reload();
+  await A.locator('.btn-safety').click();
+  await A.getByRole('link', { name: /Papa/ }).first().waitFor();
+
+  // The secret word: agreed or not, never typed.
+  if (await A.locator('.safe input').count()) errors.push('the secret word can be typed');
+  await A.locator('.btn-agree').click();
+  await A.locator('.safe-agreed').waitFor();
+  await snap(A, '62-safe-agreed', lang);
+
+  // Practice: a wrong answer can be tried again, then three things to remember.
+  const practise = async (p, shot) => {
+    await p.locator('.btn-practice').click();
+    for (let i = 0; i < 3; i++) {
+      const right = p.locator('.answers .answer').nth(i === 1 ? 1 : 0);
+      if (i === 0) {
+        await p.locator('.answers .answer').nth(1).click();
+        await p.getByText(t('Careful! Try the other answer.', 'ध्यान से! दूसरा जवाब चुनो।')).waitFor();
+        if (await p.locator('.safe-next').isVisible()) errors.push('a wrong answer went on');
+        await snap(p, shot, lang);
+      }
+      await right.click();
+      await p.locator('.safe-next').click();
+    }
+    await p.locator('.safe-rules li').nth(2).waitFor();
+    await snap(p, `${shot}-end`, lang);
+    await p.locator('dialog[open] .btn-main').click();
+  };
+  await practise(A, '63-safe-practice');
+  await A.locator('.btn-agree').click();
+  if (await A.locator('.safe-agreed').count()) errors.push('the word cannot be chosen again');
+  // Cleared numbers are gone.
+  await A.locator('.btn-people').click();
+  await A.locator('#safe-name-0').fill('');
+  await A.locator('#safe-number-0').fill('');
+  await A.locator('dialog[open] .btn-main').click();
+  if (await A.locator('a[href*="9876543210"]').count()) errors.push('a removed number stayed');
+
+  // Child: one tap from any card of the shelf, big buttons, own helpline.
+  await B.goto(base + '/stories');
+  await B.locator('.nav-help').waitFor();
+  await snap(B, '64-shelf-help', lang);
+  await B.locator('.nav-help').click();
+  await B.getByText(t('If a grown-up is near you, shout for them first.', 'पास में कोई बड़ा हो, तो पहले उन्हें ज़ोर से बुलाओ।')).waitFor();
+  if (await href(B, /1098/) !== 'tel:1098' || await B.locator('a[href="tel:1930"]').count()) errors.push('child helplines are wrong');
+  await snap(B, '65-safe-child', lang);
+  await practise(B, '66-safe-child-practice');
+  await B.goBack();
+  await B.locator('.shelf-row').waitFor();
+
+  if (posts.some((p) => /98765|Papa|agreed/.test(p))) errors.push('a safety detail was sent to the server');
+  if (Object.values(fake.calls).some(Boolean)) errors.push('the safety screen called Sarvam');
+  await elder.close();
+  await child.close();
+  return errors;
+}
+
 // Phase 2 checks: an unsuitable idea, a ready-made story when the safety
 // check says no, and a recording that is kept when its lesson fails.
 async function safety(browser, lang, { base, fake }) {
@@ -2684,6 +2771,7 @@ async function small(browser, lang, { base }) {
       journey: [journey, () => ({ shares: createMemoryShares() })],
       written: [written, () => ({ shares: createMemoryShares() })],
       safety: [safety, () => ({ shares: createMemoryShares() })],
+      safe: [safePlace, () => ({ shares: createMemoryShares() })],
       maker: [maker, () => ({ shares: createMemoryShares() })],
       call: [calling, () => ({ shares: createMemoryShares() })],
       tour: [touring, () => ({ shares: createMemoryShares() })],

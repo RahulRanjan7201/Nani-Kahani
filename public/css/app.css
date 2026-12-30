@@ -856,3 +856,26 @@ body[data-screen="child-lesson"] .lesson-body { -webkit-user-select: none; user-
   main { padding-top: 28px; }
   h1 { font-size: 1.9rem; }
 }
+
+/* ---------- help and safety ---------- */
+.safe { display: grid; gap: 20px; max-width: 560px; margin: 0 auto; }
+.safe-card { padding: 16px; background: var(--paper); border: 3px dashed var(--ink); border-radius: var(--radius); box-shadow: var(--lift); }
+.safe-card h1 { margin-bottom: 4px; }
+.safe-card h2 { display: flex; align-items: center; gap: 8px; font-size: 1.3rem; }
+.safe-word { background: var(--leaf-l); }
+.safe-near { font-weight: 700; }
+.safe-card .btn { justify-content: flex-start; text-align: left; }
+.safe-card .btn-label { display: grid; }
+.safe-small { font-family: var(--body); font-size: 1rem; font-weight: 400; line-height: 1.35; }
+.btn-safe { min-height: 76px; font-size: 1.25rem; }
+.btn-112 { background: #a92318; color: #fff; box-shadow: 0 3px 0 var(--ink), 0 8px 16px rgba(58, 36, 18, .18); }
+.safe-agreed { padding: 10px 12px; background: var(--paper); border-radius: 10px; font-weight: 600; }
+.safe-person { margin: 0; padding: 12px; border: var(--stitch); border-radius: var(--radius); display: grid; gap: 12px; min-width: 0; }
+.safe-person .field { margin: 0; }
+.safe-ring { display: grid; place-items: center; width: 84px; height: 84px; margin: 0 auto; background: var(--marigold-l); border: var(--stitch); border-radius: 50%; }
+.safe-ring .icon { width: 40px; height: 40px; animation: phone-ring 900ms ease-in-out 3; }
+.safe-call { margin: 0; font-size: 1.25rem; line-height: 1.4; font-weight: 600; text-align: center; }
+.safe-art { margin: 0 auto; }
+.safe-rules { margin: 0; padding-left: 28px; display: grid; gap: 10px; font-size: 1.15rem; font-weight: 600; }
+.lesson-nav .btn.nav-help { grid-column: 2; background: var(--pink-l); }
+@media (prefers-reduced-motion: reduce) { .safe-ring .icon { animation: none; } }

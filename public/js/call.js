@@ -10,7 +10,7 @@ function numbers() {
   try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 }
 let memory = {}; // private windows may refuse to save: still works for this visit
-const numberOf = (elder) => cleanNumber(numbers()[elder] || memory[elder] || '');
+export const numberOf = (elder) => cleanNumber(numbers()[elder] || memory[elder] || '');
 function keep(elder, number) {
   const next = { ...numbers(), [elder]: number };
   if (!number) delete next[elder];
